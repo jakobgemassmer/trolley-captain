@@ -822,7 +822,7 @@ const SC={st:null,tm:0,n:0,
     try{ms=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false})}
     catch(e){const v=$("scv");if(n===SC.n&&v)v.hidden=true;return msg("Die Kamera ist nicht verfügbar oder nicht erlaubt. Füge stattdessen den Link ein.")}
     if(n!==SC.n){ms.getTracks().forEach(t=>t.stop());return}
-    SC.st=ms;const v=$("scv");v.srcObject=ms;try{await v.play()}catch(e){}
+    SC.st=ms;const v=$("scv");v.srcObject=ms;try{Promise.resolve(v.play()).catch(()=>{})}catch(e){} /* nicht darauf warten: manche Browser antworten erst mit dem ersten Bild */
     let dec;
     try{
       if("BarcodeDetector" in window&&(await BarcodeDetector.getSupportedFormats()).includes("qr_code")){const b=new BarcodeDetector({formats:["qr_code"]});dec=async()=>{const r=await b.detect(v);return r[0]?r[0].rawValue:""}}

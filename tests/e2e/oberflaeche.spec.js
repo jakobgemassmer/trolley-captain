@@ -3,6 +3,7 @@ const { test, expect } = require("./helfer");
 test("Zurück und Escape schließen Fenster, nicht die App", async ({ phone }) => {
   await phone.start(); await phone.add("Milch");
   await phone.$("#gear").click(); await phone.page.waitForTimeout(200); await phone.page.goBack(); await phone.closed(); await expect(phone.$("#lnt")).toBeVisible();
+  await expect(phone.$("#sh")).toBeHidden();
   await phone.$("#gear").click(); expect(await phone.$("#list").evaluate(e => e.inert)).toBe(true);
   await phone.page.keyboard.press("Escape"); await phone.closed(); await expect(phone.$("#gear")).toBeFocused();
   expect(new URL(phone.page.url()).hash).toBe("#secret=" + await phone.secret());
@@ -50,15 +51,28 @@ test("Geteilte Liste über eingefügten Link öffnen", async ({ phone, newPhone 
   await b.$("#lk").fill(new URL(phone.page.url()).href); await b.$("#jn").click(); await b.$("#nms").click(); await b.has("Milch");
 });
 
-test("QR-Code mit der Kamera scannen", async ({ phone, newPhone }) => {
-  await phone.start(); await phone.add("Milch"); await phone.synced(); const sec = await phone.secret();
-  /* Kamera durch ein Bild des QR-Codes ersetzen, erkannt wird er wirklich (jsQR) */
-  const b = await newPhone(); await b.page.addInitScript(() => {
-    delete window.BarcodeDetector; const md = navigator.mediaDevices || {};
-    md.getUserMedia = async () => { const c = document.createElement("canvas"); c.width = c.height = 480; const g = c.getContext("2d"), m = qrMatrix(window.__qr), k = Math.floor(420 / m.length);
-      const draw = () => { g.fillStyle = "#fff"; g.fillRect(0, 0, 480, 480); g.fillStyle = "#000"; m.forEach((r, y) => r.forEach((v, x) => { if (v) g.fillRect(30 + x * k, 30 + y * k, k, k) })) }; draw(); setInterval(draw, 50); return c.captureStream(20) };
-    if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { value: md });
+/* Die Kamera wird nachgestellt, erkannt wird der QR-Code wirklich (jsQR). WebKit kann im Test keinen Videostrom aus
+   einem Bild erzeugen, deshalb gibt es zusätzlich eine Fassung, die nur die einzelnen Kamerabilder ersetzt. */
+function camera(mode) {
+  delete window.BarcodeDetector;
+  const c = document.createElement("canvas"), g = c.getContext("2d"), draw = CanvasRenderingContext2D.prototype.drawImage; c.width = c.height = 480;
+  const paint = () => { const m = qrMatrix(window.__qr), k = Math.floor(420 / m.length); g.fillStyle = "#fff"; g.fillRect(0, 0, 480, 480); g.fillStyle = "#000"; m.forEach((r, y) => r.forEach((v, x) => { if (v) g.fillRect(30 + x * k, 30 + y * k, k, k) })) };
+  const getUserMedia = async () => { paint(); if (mode === "strom") { setInterval(paint, 50); return c.captureStream(20) } return new MediaStream() };
+  if (mode === "bilder") {
+    for (const p of ["videoWidth", "videoHeight"]) Object.defineProperty(HTMLVideoElement.prototype, p, { get: () => 480 });
+    CanvasRenderingContext2D.prototype.drawImage = function (src, ...a) { return draw.call(this, src instanceof HTMLVideoElement ? c : src, ...a) };
+  }
+  if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = getUserMedia; else Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia } });
+}
+for (const [title, mode] of [["QR-Code scannen", "bilder"], ["QR-Code aus dem Kamera-Video scannen @chromium", "strom"]])
+  test(title, async ({ phone, newPhone }) => {
+    await phone.start(); await phone.add("Milch"); await phone.synced(); const sec = await phone.secret();
+    const b = await newPhone(); await b.page.addInitScript(camera, mode); await b.open(); await b.page.evaluate(s => { window.__qr = location.origin + location.pathname + "#secret=" + s }, sec);
+    await b.$("#opn").click(); await expect(b.$("#nmi")).toBeVisible({ timeout: 15_000 });
+    expect(await b.secret()).toBe(sec); expect(await b.page.evaluate(() => SC.st)).toBe(null); await b.$("#nms").click(); await b.has("Milch");
   });
-  await b.open(); await b.page.evaluate(s => { window.__qr = location.origin + location.pathname + "#secret=" + s }, sec);
-  await b.$("#opn").click(); await expect(b.$("#nmi")).toBeVisible({ timeout: 15_000 }); expect(await b.secret()).toBe(sec); expect(await b.page.evaluate(() => SC.st)).toBe(null); await b.$("#nms").click(); await b.has("Milch");
+
+test("Ohne Kamera-Erlaubnis bleibt das Einfügen des Links", async ({ phone }) => {
+  await phone.page.addInitScript(() => { const getUserMedia = () => Promise.reject(new DOMException("nein", "NotAllowedError")); if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = getUserMedia; else Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia } }) });
+  await phone.open(); await phone.$("#opn").click(); await expect(phone.$("#scm")).toContainText("Füge stattdessen den Link ein"); await expect(phone.$("#lk")).toBeVisible();
 });

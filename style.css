@@ -124,8 +124,8 @@ h4{display:flex;align-items:center;gap:8px;margin:22px 8px 4px;font-size:1.25rem
 #ov{z-index:3;position:fixed;inset:0;background:var(--scrim);opacity:0;pointer-events:none;transition:opacity .22s}
 #sh{z-index:4;position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;
   background:var(--card);border-radius:28px 28px 0 0;padding:10px 20px calc(22px + env(safe-area-inset-bottom,0px));
-  transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);box-shadow:0 -4px 24px rgba(0,0,0,.18)}
-.so #ov{opacity:1;pointer-events:auto}.so #sh{transform:none}
+  transform:translateY(105%);visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility 0s .28s;box-shadow:0 -4px 24px rgba(0,0,0,.18)}
+.so #ov{opacity:1;pointer-events:auto}.so #sh{transform:none;visibility:visible;transition-delay:0s}
 .gz{margin:-10px -20px 0;padding:10px 0 16px;touch-action:none;cursor:grab}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--ring);opacity:.55;margin:0 auto}
 #sh.drag{transition:none}#sh:focus{outline:0}
