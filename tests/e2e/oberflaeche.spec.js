@@ -53,16 +53,9 @@ test("Über & Datenschutz ist auch ohne Liste erreichbar", async ({ phone }) => 
   for (const t of ["Verschlüsselt", "Supabase in Irland", "IP-Adresse", "Wer dahintersteckt", "Open-Source-Projekt auf GitHub, Lizenz: AGPL-3.0"]) await expect(sh).toContainText(t);
   await expect(phone.$("#abm")).toHaveAttribute("href", mail); await expect(phone.$("#abg")).toHaveAttribute("href", "https://github.com/jakobgemassmer/trolley-captain"); await expect(phone.$("#abg")).toHaveAttribute("rel", /noopener/);
   await phone.$("#abd").click(); await expect(sh.locator("h3")).toHaveText(["Verantwortlich", "Kurz gesagt", "Auf deinem Gerät", "Abgleich", "Teilen", "Hosting", "Speicherdauer", "Rechtsgrundlage", "Deine Rechte"]);
-  expect(await sh.evaluate(e => e.scrollTop)).toBe(0); await expect(phone.$("#abx")).toHaveCount(0);
+  expect(await sh.evaluate(e => e.scrollTop)).toBe(0); await expect(sh).toContainText("„Liste für alle löschen“");
   expect(await phone.$("#sh a").evaluateAll(l => l.map(a => a.getAttribute("href")))).toEqual([mail]);
   await phone.$("#abk").click(); await expect(sh.getByRole("heading")).toHaveText("Über & Datenschutz"); await phone.$("#ok").click(); await phone.closed(); await expect(phone.$("#mk")).toBeVisible();
-});
-
-test("Löschung per Mail nennt die Kennung der Liste, nie den Schlüssel", async ({ phone }) => {
-  await phone.start(); await phone.add("Milch"); await phone.$("#gear").click(); await phone.$("#ab").click(); await phone.$("#abd").click();
-  const [href, id, sec] = await phone.page.evaluate(() => [$("abx").href, L.id, L.sec]), url = new URL(href);
-  expect(url.protocol + url.pathname).toBe("mailto:gemassmer.apps@gmail.com"); expect(url.searchParams.get("body")).toContain("Kennung: " + id);
-  expect(decodeURIComponent(href)).not.toContain(sec); expect(href).not.toContain("secret");
 });
 
 test("Installieren auf Android öffnet den echten Dialog", async ({ newPhone }) => {

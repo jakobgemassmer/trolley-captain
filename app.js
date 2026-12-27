@@ -223,9 +223,10 @@ async function pull(c){
   const p={s:[],i:[]},ppl=[],seen=[];let mx=Date.parse(y.cur)||0,nm=null;
   for(const r of all){
     if(!isObj(r)||typeof r.id!=="string"||typeof r.data!=="string"||r.data.length>16384)continue;
-    const k=r.id[0],id=r.id.slice(1);if(!ID.test(id)||(k!=="i"&&k!=="s"&&k!=="p"&&r.id!=="mname"))continue;
+    const k=r.id[0],id=r.id.slice(1);if(!ID.test(id)||(k!=="i"&&k!=="s"&&k!=="p"&&r.id!=="mname"&&r.id!=="mlist"))continue;
     let o;try{o=await unseal(r.id,r.data,c.L)}catch(e){continue}
     if(!isObj(o))continue;
+    if(r.id==="mlist"){if(o.x)throw{gone:o.x};continue}
     const t=cts(o.t);if(t!==Number(r.t))continue;
     if(k==="i")p.i.push([id,o.n,o.a,o.d?1:0,t,o.x?1:0,o.s,o.q,o.o,typeof o.q!=="string"]);
     else if(k==="s")p.s.push([id,o.name,o.f?1:0,o.al,t,o.x?1:0]);
@@ -266,13 +267,15 @@ function outbox({L,S,SY}){
   }
   return w;
 }
-async function push(c){
-  const w=outbox(c);
+async function post(l,ch){
+  const body=[];
+  for(const [rid,o,t,del] of ch)body.push({list_id:l.id,id:rid,data:await seal(rid,o,l),deleted:del,t});
+  const r=await fetch(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true,l),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
+  if(!r.ok)throw{status:r.status};
+}
+async function push(c,w=outbox(c)){
   for(let x=0;x<w.length;x+=100){
-    const ch=w.slice(x,x+100),body=[];
-    for(const [rid,o,t,del] of ch)body.push({list_id:c.L.id,id:rid,data:await seal(rid,o,c.L),deleted:del,t});
-    const r=await fetch(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true,c.L),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
-    if(!r.ok)throw{status:r.status};
+    const ch=w.slice(x,x+100);await post(c.L,ch);
     ch.forEach(([rid,,t])=>{c.SY.k[rid]=Math.max(c.SY.k[rid]||0,t)});
   }
   saveSY(c);return w.length;
@@ -300,6 +303,7 @@ async function sync(){
       fetch(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,c.L)}).catch(()=>{})}
   }catch(e){
     if(L!==c.L)return;
+    if(e&&e.gone){await finishDelete(c.L,e.gone);return}
     const s=e&&e.status;net=s===-1?"bad":(s===401||s===403)?"deny":"off"}
   busy=false;stat();
   if(again&&L)setTimeout(sync,300);
@@ -314,7 +318,9 @@ async function flushOthers(){
       const c={L:{k:e.k,sec:e.sec},S:s,SY:y};
       if(!y.cur||!outbox(c).length)continue;
       const d=await derive(e.sec);if(e.k===CK)continue;
-      c.L={k:e.k,sec:e.sec,id:d.id,key:d.key};await push(c);
+      c.L={k:e.k,sec:e.sec,id:d.id,key:d.key};
+      const g=await deleted(c.L);if(g){await finishDelete(c.L,g);continue}
+      await push(c);
     }catch(x){}
   }
 }
@@ -344,7 +350,8 @@ const RT={ws:null,hb:0,tm:0,rc:0,seq:0,
   bye(c){
     const w=RT.ws,tp=L?RT.topic():"";if(w)w.onclose=w.onmessage=null;RT.ws=null;RT.close();
     const end=n=>{if(w)try{if(n&&w.readyState===1)w.send(JSON.stringify(RT.msg(tp)));w.close()}catch(e){}};
-    if(c.L)push(c).then(end,()=>end(0));else end(0);
+    /* sofort zusammenstellen: Beim Verlassen ist die Liste gleich nicht mehr im Verzeichnis */
+    const o=c.L?outbox(c):[];if(o.length)deleted(c.L).then(g=>g?0:push(c,o)).then(end,()=>end(0));else end(0);
   }
 };
 /* Adresse zeigt immer auf die offene Liste, damit Neuladen und Lesezeichen funktionieren */
@@ -378,12 +385,76 @@ async function leaveList(){
   clearTimeout(kt);
   if(S.ppl[e.me]){S.ppl[e.me].x=1;S.ppl[e.me].t=Math.max(now(),S.ppl[e.me].t+1)}
   RT.bye({L,S,SY});
-  lxDo(x=>{x.l=x.l.filter(z=>z.k!==e.k)});
-  [KS(e.k),YS(e.k),...(e.k?[]:["tc-secret"])].forEach(k=>{try{localStorage.removeItem(k)}catch(x){}});
-  L=null;CK=null;S=fin({});SY={cur:"",k:{}};net="";busy=false;EX=null;HOLD.clear();WK.end();
+  await dropList(e.k);
+}
+/* Liste nur von diesem Gerät entfernen */
+async function dropList(k){
+  lxDo(x=>{x.l=x.l.filter(z=>z.k!==k)});
+  [KS(k),YS(k),...(k?[]:["tc-secret"])].forEach(x=>{try{localStorage.removeItem(x)}catch(z){}});
+  if(CK!==k)return;
+  L=null;CK=null;S=fin({});SY={cur:"",k:{}};net="";busy=false;EX=null;HOLD.clear();WK.end();JN=ASK=false;
   closeSheet();
   if(LX.l.length){await openList(LX.l[0].sec);return}
   setHash();render();document.body.classList.add("st");ibShow();
+}
+/* ---- Liste für alle löschen ----
+   Der Server löscht nur Zeilen, die seit 30 Tagen als gelöscht markiert sind. Deshalb:
+   1. Vermerk in der Zeile "mlist" (x:1). Ab jetzt lädt kein Gerät mehr etwas hoch.
+   2. Alle anderen Zeilen mit leerem Inhalt überschreiben, danach Vermerk x:2. Bricht das ab, macht das nächste Gerät weiter.
+   3. Jedes Gerät, das den Vermerk sieht, entfernt die Liste bei sich. Nach 30 Tagen räumt sweep() die leeren Zeilen weg.
+   Der Vermerk selbst bleibt, sonst könnte ein lange unbenutztes Gerät die Liste wiederbeleben. */
+async function deleted(l){
+  const r=await fetch(SB+"/rest/v1/items?select=id,data&id=eq.mlist",{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
+  const j=await r.json();let o=null;try{o=await unseal("mlist",j[0].data,l)}catch(e){}
+  return isObj(o)&&o.x||0;
+}
+const mark=(l,x)=>{const t=now()+x;return post(l,[["mlist",{v:1,x,t},t,false]])};
+const BLANK={i:{n:"x",a:"",s:"",d:0,x:1,q:""},s:{name:"x",f:0,al:[],x:1},p:{n:"",x:1},m:{n:""}};
+async function wipe(l){
+  const done={};
+  /* Mehrere Runden, falls ein anderes Gerät genau jetzt noch etwas hochgeladen hat */
+  for(let n=0;n<5;n++){
+    const all=[];let c;
+    do{
+      const r=await fetch(SB+"/rest/v1/items?select=id,t&order=id.asc&limit=1000&offset="+all.length,{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
+      const j=await r.json();c=j.length;all.push(...j);
+    }while(c===1000&&all.length<6000);
+    const w=all.filter(r=>r.id!=="mlist"&&done[r.id]!==Number(r.t)).map(r=>{const t=Math.max(now(),Number(r.t)+1);return[r.id,{...BLANK[r.id[0]],t},t,true]});
+    if(!w.length)return mark(l,2);
+    for(let x=0;x<w.length;x+=100)await post(l,w.slice(x,x+100));
+    w.forEach(([id,,t])=>{done[id]=t});
+  }
+  throw{status:0};
+}
+/* Vermerk ist gesetzt: Inhalte auf dem Server leeren, dann die Liste hier entfernen */
+async function finishDelete(l,g,own){
+  const open=()=>L===l,n=lname(entry(l.k));
+  if(open()){busy=true;clearTimeout(kt)}
+  try{if(g<2)await wipe(l)}catch(e){if(open()){busy=false;net="off";stat()}if(own)toast("„"+n+"“ ist gelöscht. Der Rest wird erledigt, sobald du wieder Netz hast.",5000);return}
+  try{const d=sweepList();if(!d.some(x=>x.id===l.id))d.push({id:l.id,t:now()});localStorage.setItem("tc-del",JSON.stringify(d.slice(-60)))}catch(e){}
+  if(open()){if(own)RT.ping();RT.close()}
+  await dropList(l.k);
+  toast(own?"„"+n+"“ ist für alle gelöscht":"„"+n+"“ wurde für alle gelöscht",5000);
+}
+async function deleteList(){
+  const l=L,b=$("dlk");if(!l||!entry(CK))return;
+  if(b){b.disabled=true;b.textContent="Wird gelöscht …"}
+  clearTimeout(kt);
+  for(let n=0;busy&&L===l&&n<100;n++)await new Promise(f=>setTimeout(f,100));
+  if(L!==l)return;
+  const no=()=>{closeSheet();toast("Keine Verbindung. Die Liste wurde nicht gelöscht.",5000)};
+  if(busy)return no();
+  busy=true;
+  try{await mark(l,1)}catch(e){busy=false;if(L===l)no();return}
+  await finishDelete(l,1,true);
+}
+/* Leere Zeilen gelöschter Listen nach 30 Tagen vom Server entfernen */
+function sweepList(){try{const d=JSON.parse(localStorage.getItem("tc-del"));return Array.isArray(d)?d.filter(x=>isObj(x)&&/^[0-9a-f]{64}$/.test(x.id)&&Number.isFinite(x.t)):[]}catch(e){return[]}}
+async function sweep(){
+  for(const x of sweepList().filter(x=>x.t<now()-31*864e5))try{
+    const r=await fetch(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,x)});
+    if(r.ok)localStorage.setItem("tc-del",JSON.stringify(sweepList().filter(y=>y.id!==x.id)));
+  }catch(e){}
 }
 /* Kurze Meldung unten, auf Wunsch mit einem Knopf (z. B. Rückgängig) */
 function toast(m,ms,act){
@@ -662,8 +733,6 @@ function aboutSheet(){
 /* Beschreibt, was die App wirklich tut. Bei Änderungen an Speicher, Abgleich oder Anbietern mit anpassen. */
 function privacySheet(){
   const t=(h,x)=>`<h3>${h}</h3><p>${x}</p>`;
-  /* Nur die Kennung, nie den Schlüssel: Damit lässt sich die Liste auf dem Server finden, aber nicht lesen */
-  const del=L?`<a class="add2 wi" id="abx" href="mailto:${MAIL}?subject=${encodeURIComponent("Trolley Captain: Liste löschen")}&body=${encodeURIComponent("Bitte lösche diese Liste vom Server.\n\nKennung: "+L.id)}">Löschung per Mail anfragen</a><p class="hint sm">Öffnet eine Mail, in der die Kennung von „${esc(lname(entry(CK)))}“ schon steht. Die Liste wird dann für alle vom Server gelöscht.</p>`:"";
   sheet(`<h2>Datenschutzerklärung</h2><div class="tx">`
     +t("Verantwortlich",`Jakob Gemassmer, <a href="mailto:${MAIL}">${MAIL}</a>`)
     +t("Kurz gesagt","Kein Konto, keine Werbung, keine Tracker, keine Cookies.")
@@ -671,7 +740,7 @@ function privacySheet(){
     +t("Abgleich","Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Geschäfte und Gänge werden verschlüsselt gespeichert.")
     +t("Teilen","Wer Link oder QR-Code hat, kann die Liste lesen und ändern.")
     +t("Hosting","GitHub Pages (GitHub Inc., USA) verarbeitet beim Aufruf deine IP-Adresse. GitHub ist nach dem EU-US Data Privacy Framework zertifiziert.")
-    +t("Speicherdauer","Gelöschte Einträge werden frühestens nach 30 Tagen entfernt, sobald jemand die Liste wieder öffnet. „Liste verlassen“ löscht nur die Daten auf deinem Gerät. Zum Löschen der ganzen Liste schreib mir. Nenne dabei die Kennung der Liste, nicht den Link. Wie lange Supabase und GitHub IP-Adressen aufbewahren, legen sie selbst fest.")+del
+    +t("Speicherdauer","Gelöschte Einträge werden frühestens nach 30 Tagen entfernt, sobald jemand die Liste wieder öffnet. „Liste verlassen“ löscht nur die Daten auf deinem Gerät. „Liste für alle löschen“ (über das Teilen-Symbol) überschreibt alle Inhalte auf dem Server sofort. Von den anderen Geräten verschwindet die Liste, sobald sie dort mit Netz geöffnet wird. Leere technische Einträge werden frühestens nach 30 Tagen entfernt. Dauerhaft bleibt nur der Vermerk, dass die Liste gelöscht ist. Wie lange Supabase und GitHub IP-Adressen aufbewahren, legen sie selbst fest.")
     +t("Rechtsgrundlage","Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse am Betrieb der App).")
     +t("Deine Rechte","Auskunft, Berichtigung, Löschung, Einschränkung und Beschwerde bei einer Aufsichtsbehörde. Der Verarbeitung kannst du aus Gründen deiner besonderen Situation jederzeit widersprechen.")
     +`<p class="dt">Stand: Dezember 2026</p></div><button class="fin" id="abk">Zurück</button>`);
@@ -813,7 +882,7 @@ function pplSheet(){
   sheet(`<h2>${esc(lname(e))}</h2><p class="hint">Diese Personen sehen und ändern die Liste. Alle Einträge und Namen sind verschlüsselt.</p>`
     +`<div class="lr">${av(ME,us)}<span class="lt"><b>${esc(ME||"Du")}</b><small>${ME?"Du":"Noch kein Name"}</small></span><button class="gb2" id="nmb">${ME?"Ändern":"Eintragen"}</button></div>`
     +o.map(p=>`<div class="lr">${av(p.n,us)}<span class="lt"><b>${esc(p.n||"Ohne Namen")}</b><small>${ago(p.t)}</small></span></div>`).join("")
-    +`<button class="add2" id="gqr">+ Person einladen</button><button class="del" id="gx">Liste auf diesem Gerät verlassen</button>`);
+    +`<button class="add2" id="gqr">+ Person einladen</button><button class="skip" id="gx">Liste auf diesem Gerät verlassen</button><button class="del" id="dl">Liste für alle löschen</button>`);
 }
 let NMT=null;
 /* Einmalige Frage nach dem Namen, beim ersten Teilen oder Beitreten. next = womit es danach weitergeht */
@@ -851,6 +920,12 @@ async function shareLink(){
 function leaveSheet(){
   sheet(`<h2>„${esc(lname(entry(CK)))}“ verlassen?</h2><p class="hint warn">Die Liste verschwindet von diesem Gerät. Ohne QR-Code oder Link von jemandem, der sie noch hat, kommst du nicht mehr hinein.</p>`
     +`<button class="fin m0" id="qok">Abbrechen</button><button class="del" id="lvk">Ja, Liste verlassen</button>`);
+}
+function deleteSheet(){
+  const e=entry(CK),o=others(S,e),nm=o.filter(p=>p.n).map(p=>p.n);
+  const w=o.length?"auch bei "+(nm.length===o.length&&nm.length<4?nm.length>1?nm.slice(0,-1).join(", ")+" und "+nm[nm.length-1]:nm[0]:"allen anderen Personen"):"auch auf allen anderen Geräten";
+  sheet(`<h2>„${esc(lname(e))}“ für alle löschen?</h2><p class="hint warn">Bist du sicher? Die Liste wird mit allen Produkten und Geschäften komplett gelöscht, ${esc(w)}. Das lässt sich nicht rückgängig machen.</p>`
+    +`<button class="fin m0" id="qok">Abbrechen</button><button class="del" id="dlk">Ja, für alle löschen</button>`);
 }
 /* ---- QR-Code scannen (nötig für die installierte App auf dem iPhone, dort öffnet die Kamera immer Safari) ---- */
 const SC={st:null,tm:0,n:0,
@@ -1021,6 +1096,8 @@ $("sh").onclick=e=>{
   if(b.id==="qok"){closeSheet();return}
   if(b.id==="lvk"){leaveList();return}
   if(b.id==="gx"){leaveSheet();return}
+  if(b.id==="dl"){deleteSheet();return}
+  if(b.id==="dlk"){deleteList();return}
   if(b.id==="back"){EMO_OPEN=null;setSheet();return}
   const sr=b.closest(".sr");
   if(sr){
@@ -1150,7 +1227,7 @@ render();
   if(hs)await openList(hs,{join:!known});
   else if(e0)await openList(e0.sec);
   else document.body.classList.add("st");
-  ibShow();setTimeout(flushOthers,4000);
+  ibShow();setTimeout(()=>{flushOthers();sweep()},4000);
 })();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
