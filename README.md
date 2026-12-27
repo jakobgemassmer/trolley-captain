@@ -24,6 +24,8 @@ Es gibt kein Konto. Teilen-Symbol > „Person einladen“ zeigt einen QR-Code un
 
 Einträge, Listennamen und Personennamen werden im Browser verschlüsselt, bevor sie gespeichert werden. Lesen kann sie nur, wer den Schlüssel hat. Ist er auf allen Geräten verloren, lässt sich die Liste nicht wiederherstellen.
 
+Die Datenbank liegt bei Supabase (Irland), die App wird über GitHub Pages ausgeliefert. Die ganze Datenschutzerklärung steht in der App unter Einstellungen > „Über & Datenschutz“.
+
 ## Entwicklung
 
 Die App ist reines HTML, CSS und JavaScript, ohne Build.
@@ -35,3 +37,7 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | `sw.js` | Offline-Zwischenspeicher, lädt immer zuerst die neueste Version aus dem Netz |
 | `tests/unit` | Unit-Tests für `kern.js` |
 | `tests/e2e` | Tests der ganzen App im Browser, auch mit mehreren Handys gleichzeitig |
+
+## Lizenz
+
+[AGPL-3.0](LICENSE). Wer die App verändert und weitergibt oder online anbietet, muss den Quellcode unter derselben Lizenz offenlegen. Ausgenommen ist der QR-Leser `vendor/jsQR.js`, er steht unter [Apache-2.0](vendor/jsQR-LICENSE.txt).

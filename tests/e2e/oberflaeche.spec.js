@@ -20,12 +20,12 @@ test("Wolke zeigt den Abgleich, mit rotem X ohne Verbindung", async ({ phone, se
 });
 
 test("Geschäft löschen ist umkehrbar", async ({ phone }) => {
-  await phone.start(["REWE", "dm"]); await phone.$("#gear").click(); await phone.$('.sr [data-m="x"]').nth(1).click();
+  await phone.start(["REWE", "dm"]); await phone.$("#gear").click(); await phone.$("#ms").click(); await phone.$('.sr [data-m="x"]').nth(1).click();
   await expect(phone.$(".sr")).toHaveCount(1); await phone.$("#ts button").click(); await expect(phone.$(".sr")).toHaveCount(2);
 });
 
 test("Gang-Namen sind beim Bearbeiten ganz lesbar", async ({ phone }) => {
-  await phone.start(); await phone.$("#gear").click(); await phone.$(".sr [data-g]").first().click(); await expect(phone.$(".gg input").first()).toBeVisible();
+  await phone.start(); await phone.$("#gear").click(); await phone.$("#ms").click(); await phone.$(".sr [data-g]").first().click(); await expect(phone.$(".gg input").first()).toBeVisible();
   expect(await phone.$(".gg input").evaluateAll(l => l.filter(i => i.scrollWidth > i.clientWidth + 1).map(i => i.value))).toEqual([]);
 });
 
@@ -37,7 +37,26 @@ for (const [name, o] of [["schmales Handy", { viewport: { width: 320, height: 64
     await p.add("Tiefgekühlte Himbeer-Joghurt-Schnitten Familienpackung 2 Pck, Milch"); await p.add("Milch"); await expect(p.$("#ts")).toContainText("Neue Menge: 2"); expect(await fits()).toBe(true);
     const [green, toast, bubble] = await p.page.evaluate(() => ["#add", "#ts", "#co"].map(q => getComputedStyle(document.querySelector(q)).backgroundColor)); expect(toast).toBe(green); expect(bubble).toBe(green);
     await p.row("Milch").locator(".mo").click(); expect(await fits()).toBe(true); await p.$("#xf").click(); await p.$("#shr").click(); expect(await fits()).toBe(true);
+    await p.page.keyboard.press("Escape"); await p.closed(); await p.$("#gear").click(); expect(await fits()).toBe(true); await p.$("#ab").click(); expect(await fits()).toBe(true); await p.$("#abd").click(); expect(await fits()).toBe(true);
   });
+
+test("Einstellungen: Geschäfte, Name und Datenschutz an einem Ort", async ({ phone }) => {
+  await phone.start(["REWE", "dm"]); await phone.$("#gear").click(); const sh = phone.$("#sh");
+  await expect(sh.getByRole("heading")).toHaveText("Einstellungen"); await expect(phone.$("#ms")).toContainText("REWE, dm"); await expect(phone.$("#mn")).toContainText("Noch kein Name");
+  await phone.$("#mn").click(); await phone.name("Jona"); await expect(phone.$("#mn")).toContainText("Jona");
+  await phone.$("#inst").click(); await expect(sh.getByRole("heading")).toHaveText(/App installieren|App nutzen/); await phone.page.keyboard.press("Escape"); await phone.closed();
+  await phone.$("#gear").click(); await phone.$("#ms").click(); await expect(phone.$(".sr")).toHaveCount(2); await phone.$("#ok").click(); await phone.closed();
+});
+
+test("Über & Datenschutz ist auch ohne Liste erreichbar", async ({ phone }) => {
+  await phone.open(); await phone.$("#abs").click(); const sh = phone.$("#sh");
+  for (const t of ["Verschlüsselt", "Supabase in Irland", "IP-Adresse", "AGPL-3.0"]) await expect(sh).toContainText(t);
+  await phone.$("#abd").click(); for (const t of ["Wer verantwortlich ist", "Supabase", "GitHub", "Deine Rechte"]) await expect(sh).toContainText(t);
+  expect(await sh.evaluate(e => e.scrollTop)).toBe(0);
+  await expect(sh).not.toContainText("@"); await expect(phone.$('#sh a[href^="mailto:"]')).toHaveCount(0);
+  expect(await phone.$("#sh a").evaluateAll(l => l.every(a => a.protocol === "https:" && a.target === "_blank" && /noopener/.test(a.rel)))).toBe(true);
+  await phone.$("#abk").click(); await expect(sh.getByRole("heading")).toHaveText("Über & Datenschutz"); await phone.$("#ok").click(); await phone.closed(); await expect(phone.$("#mk")).toBeVisible();
+});
 
 test("Installieren auf Android öffnet den echten Dialog", async ({ newPhone }) => {
   const p = await newPhone({ userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36" }); await p.start();

@@ -636,8 +636,43 @@ function newStore(n){
 }
 function setSheet(){
   const m=S.stores.length;
-  sheet(`<h2>Geschäfte</h2><p class="hint">Mit dem Kompass-Schalter werden die Produkte eines Geschäfts nach Gängen sortiert. Die Reihenfolge der Gänge stellst du für jedes Geschäft einzeln ein.</p>${S.stores.map(s=>`<div class="ar sr" data-s="${esc(s.id)}"><input value="${esc(s.name)}" aria-label="Name des Geschäfts"><button data-g="1"${s.s?"":' class="off"'} aria-pressed="${s.s?"true":"false"}" aria-label="Nach Gängen sortieren">${IC.cmp}</button>${s.s?`<button data-e="1" class="gb">Gänge ›</button>`:""}<button data-m="x" aria-label="Geschäft löschen"${m>1?"":" disabled"}>${IC.x}</button></div>`).join("")}${NSO?`<div class="nsb"><input class="fi" id="nsn" placeholder="Name, z. B. REWE" autocomplete="off" aria-label="Name des neuen Geschäfts"><div class="chips" id="nss">${storeSug("")}</div><button class="add2" id="nsa">Hinzufügen</button></div>`:`<button class="add2" id="ns">+ Neues Geschäft</button>`}<button class="fin" id="ok">Fertig</button>${STANDALONE?"":`<button class="skip" id="inst">Als App installieren</button>`}`);
+  sheet(`<h2>Geschäfte</h2><p class="hint">Mit dem Kompass-Schalter werden die Produkte eines Geschäfts nach Gängen sortiert. Die Reihenfolge der Gänge stellst du für jedes Geschäft einzeln ein.</p>${S.stores.map(s=>`<div class="ar sr" data-s="${esc(s.id)}"><input value="${esc(s.name)}" aria-label="Name des Geschäfts"><button data-g="1"${s.s?"":' class="off"'} aria-pressed="${s.s?"true":"false"}" aria-label="Nach Gängen sortieren">${IC.cmp}</button>${s.s?`<button data-e="1" class="gb">Gänge ›</button>`:""}<button data-m="x" aria-label="Geschäft löschen"${m>1?"":" disabled"}>${IC.x}</button></div>`).join("")}${NSO?`<div class="nsb"><input class="fi" id="nsn" placeholder="Name, z. B. REWE" autocomplete="off" aria-label="Name des neuen Geschäfts"><div class="chips" id="nss">${storeSug("")}</div><button class="add2" id="nsa">Hinzufügen</button></div>`:`<button class="add2" id="ns">+ Neues Geschäft</button>`}<button class="fin" id="ok">Fertig</button>`);
   if(NSO){const x=$("nsn");if(x&&x.focus)x.focus()}
+}
+/* ---- Einstellungen, Über & Datenschutz ---- */
+const svg=d=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const IM={shop:svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),me:svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/>'),dl:svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+  lock:svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),eye:svg('<path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.3M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.4 0 2.7-.3 3.8-.8"/>'),
+  srv:svg('<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>'),who:svg('<path d="M4 5h16v11H10l-4 4v-4H4z"/>')};
+const REPO="https://github.com/jakobgemassmer/trolley-captain";
+const lnk=(u,t)=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+function menuSheet(){
+  const r=(id,ic,t,s)=>`<button class="lr" id="${id}"><span class="le">${ic}</span><span class="lt"><b>${t}</b><small>${esc(s)}</small></span></button>`;
+  sheet(`<h2>Einstellungen</h2>${r("ms",IM.shop,"Geschäfte und Gänge",S.stores.map(s=>s.name).join(", "))}${r("mn",IM.me,"Dein Name",ME||"Noch kein Name")}${STANDALONE?"":r("inst",IM.dl,"Als App installieren","Auch ohne Netz nutzen")}${r("ab",IM.lock,"Über & Datenschutz","Was gespeichert wird")}`);
+}
+function aboutSheet(){
+  const p=(ic,t,s)=>`<div class="pt"><span class="pi">${ic}</span><p><b>${t}</b>${s}</p></div>`;
+  sheet(`<h2>Über & Datenschutz</h2>`
+    +p(IM.lock,"Verschlüsselt","Produkte und Namen kann nur lesen, wer den Schlüssel zur Liste hat. Er steckt im QR-Code und im Link.")
+    +p(IM.eye,"Kein Konto, kein Tracking","Keine Werbung, keine Auswertung, keine Cookies.")
+    +p(IM.srv,"Wo es liegt","Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.")
+    +p(IM.who,"Privates, kostenloses Projekt",`Fragen und Fehler: ${lnk(REPO+"/issues","Kontakt über GitHub")}<br>${lnk(REPO,"Quellcode")} unter der Lizenz ${lnk(REPO+"/blob/main/LICENSE","AGPL-3.0")}`)
+    +`<button class="add2" id="abd">Ganze Datenschutzerklärung</button><button class="fin" id="ok">Fertig</button>`);
+  $("sh").scrollTop=0;
+}
+/* Beschreibt, was die App wirklich tut. Bei Änderungen an Speicher, Abgleich oder Anbietern mit anpassen. */
+function privacySheet(){
+  const t=(h,...x)=>`<h3>${h}</h3>${x.map(y=>`<p>${y}</p>`).join("")}`;
+  sheet(`<h2>Datenschutzerklärung</h2><div class="tx">`
+    +t("Wer verantwortlich ist",`Trolley Captain ist ein privates, kostenloses Projekt. Du erreichst den Betreiber über ${lnk(REPO+"/issues","GitHub")}. Beiträge dort sind öffentlich, schreib also keine Listen-Links und nichts Persönliches hinein.`)
+    +t("Was auf dem Server liegt","Produkte mit Menge und Notiz, Geschäfte, Gänge, Listennamen und die Namen der Personen. Alles wird auf deinem Gerät verschlüsselt, bevor es gespeichert wird. Den Schlüssel hat nur, wer den QR-Code oder Link der Liste hat. Der Server bekommt ihn nie.","Unverschlüsselt sind nur technische Angaben: zufällig wirkende Kennungen der Liste und der Einträge, wann ein Eintrag geändert wurde und ob er gelöscht ist.")
+    +t("Was auf deinem Gerät liegt","Deine Listen mit ihren Schlüsseln, dein Name und welche Hinweise du schon gesehen hast. Das liegt im Speicher des Browsers und ist nötig, damit die App auch ohne Netz läuft. Cookies setzt die App nicht.","Beim Scannen eines QR-Codes wird das Kamerabild nur auf deinem Gerät ausgewertet und nicht gespeichert.")
+    +t("Wer Daten verarbeitet",`<b>Supabase</b> stellt die Datenbank bereit, der Server steht in Irland. ${lnk("https://supabase.com/privacy","Datenschutz bei Supabase")}`,`<b>GitHub</b> liefert die App aus. ${lnk("https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement","Datenschutz bei GitHub")}`,"Beide verarbeiten dabei technisch bedingt deine IP-Adresse und Angaben zu deinem Browser. Beide Unternehmen sitzen außerhalb der EU, eine Verarbeitung dort ist deshalb möglich.")
+    +t("Wozu","Damit die App funktioniert, die Listen auf allen Geräten gleich sind und der Betrieb sicher bleibt. Rechtsgrundlage ist Art. 6 Abs. 1 Buchst. b und f DSGVO. Werbung, Tracking oder Auswertungen gibt es nicht.")
+    +t("Wie lange","Gelöschte Produkte werden nach 30 Tagen vom Server entfernt, sobald jemand die Liste danach mit Netz öffnet. „Liste verlassen“ entfernt die Liste nur von deinem Gerät. Auf dem Server bleibt sie verschlüsselt, auch wenn niemand sie mehr nutzt.")
+    +t("Deine Rechte","Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch und Übertragung deiner Daten. Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren.","Weil alles verschlüsselt ist und es kein Konto gibt, lässt sich von außen nicht erkennen, welche Liste zu dir gehört. Am schnellsten änderst oder löschst du Einträge selbst in der App.")
+    +`<p class="dt">Stand: Dezember 2026</p></div><button class="fin" id="abk">Zurück</button>`);
+  $("sh").scrollTop=0;
 }
 function aisleSheet(id){
   ce=id;const s=st(id),n=s.aisles.length;
@@ -974,6 +1009,10 @@ $("sh").onclick=e=>{
   if(b.id==="nmk"){nameGo();return}
   if(b.id==="nms"){nameGo(true);return}
   if(b.id==="lks"){shareLink();return}
+  if(b.id==="ms"){setSheet();return}
+  if(b.id==="mn"){nameSheet(menuSheet);return}
+  if(b.id==="ab"||b.id==="abk"){aboutSheet();return}
+  if(b.id==="abd"){privacySheet();return}
   if(b.id==="inst"){closeSheet();setTimeout(installGo,80);return}
   if(b.id==="gqr"){qrSheet();return}
   if(b.id==="qok"){closeSheet();return}
@@ -1055,7 +1094,7 @@ $("ln").onclick=()=>{if(L)listSheet()};
 $("cl").onclick=()=>toast(NET[net],net==="ok"?3000:5000,net==="ok"?null:{t:"Neu versuchen",f:sync});
 $("wk").onclick=()=>toast("Der Bildschirm bleibt beim Einkaufen an",3000);
 $("cok").onclick=()=>coachDone("l");$("cqk").onclick=()=>coachDone("q");
-$("gear").onclick=setSheet;
+$("gear").onclick=menuSheet;
 $("shr").onclick=()=>{if(!L)return;if(ME===null)nameSheet(pplSheet);else pplSheet()};
 const go=()=>{const v=$("in").value;if(v.trim()){coachDone("q");add(v);$("in").value="";$("in").focus();showSg()}};
 $("add").onclick=go;
@@ -1073,13 +1112,14 @@ addEventListener("beforeinstallprompt",e=>{e.preventDefault();IP=e;ibShow()});
 addEventListener("appinstalled",()=>{IP=null;ibOff()});
 $("ib").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.id==="ibx"){ibOff();if(L)toast("Du findest „Als App installieren“ weiter bei den Geschäften",3500);return}
+  if(b.id==="ibx"){ibOff();if(L)toast("Du findest „Als App installieren“ weiter in den Einstellungen",3500);return}
   if(b.id==="ibi")installGo();
 };
 $("start").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.id==="mk"){CNEW=true;openList(newSec(),{S:fin({ob:1})});return}
   if(b.id==="opn"){scanSheet();return}
+  if(b.id==="abs"){aboutSheet();return}
 };
 addEventListener("hashchange",()=>{const s=parseSecret(location.hash);if(!s||(L&&s===L.sec))return;const has=LX.l.some(e=>e.sec===s);closeSheet();openList(s,{join:!has})});
 addEventListener("storage",e=>{if(e.key===LXK)LX=lxRead()});
