@@ -1,4 +1,4 @@
-# Trolley Captain <img src="icons/favicon.svg" alt="" height="36" align="center">
+# Trolley Captain <img src="icons/favicon.svg" alt="" height="36" align="absmiddle">
 
 App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, auf Wunsch nach Gängen sortiert. Änderungen erscheinen sofort bei allen, die die Liste nutzen.
 
