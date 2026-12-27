@@ -44,7 +44,7 @@ test("Einstellungen: Geschäfte, Name und Datenschutz an einem Ort", async ({ ph
   await phone.start(["REWE", "dm"]); await phone.$("#gear").click(); const sh = phone.$("#sh");
   await expect(sh.getByRole("heading")).toHaveText("Einstellungen"); await expect(phone.$("#ms")).toContainText("REWE, dm"); await expect(phone.$("#mn")).toContainText("Noch kein Name");
   await phone.$("#mn").click(); await phone.name("Jona"); await expect(phone.$("#mn")).toContainText("Jona");
-  await phone.$("#inst").click(); await expect(sh.getByRole("heading")).toHaveText(/App installieren|App nutzen/); await phone.page.keyboard.press("Escape"); await phone.closed();
+  await phone.$("#inst").click(); await expect(sh.getByRole("heading")).toHaveText(/^(Als App installieren|So kommt die App auf dein iPhone)$/); await phone.page.keyboard.press("Escape"); await phone.closed();
   await phone.$("#gear").click(); await phone.$("#ms").click(); await expect(phone.$(".sr")).toHaveCount(2); await phone.$("#ok").click(); await phone.closed();
 });
 
