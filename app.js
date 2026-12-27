@@ -644,7 +644,7 @@ const svg=d=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
 const IM={shop:svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),me:svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/>'),dl:svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   lock:svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),eye:svg('<path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.3M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.4 0 2.7-.3 3.8-.8"/>'),
   srv:svg('<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>')};
-const MAIL="gemassmer.apps@gmail.com";
+const MAIL="gemassmer.apps@gmail.com",REPO="https://github.com/jakobgemassmer/trolley-captain";
 function menuSheet(){
   const r=(id,ic,t,s)=>`<button class="lr" id="${id}"><span class="le">${ic}</span><span class="lt"><b>${t}</b><small>${esc(s)}</small></span></button>`;
   sheet(`<h2>Einstellungen</h2>${r("ms",IM.shop,"Geschäfte und Gänge",S.stores.map(s=>s.name).join(", "))}${r("mn",IM.me,"Dein Name",ME||"Noch kein Name")}${STANDALONE?"":r("inst",IM.dl,"Als App installieren","Auch ohne Netz nutzen")}${r("ab",IM.lock,"Über & Datenschutz","Was gespeichert wird")}`);
@@ -655,7 +655,7 @@ function aboutSheet(){
     +p(IM.lock,"Verschlüsselt","Produkte und Namen kann nur lesen, wer den Schlüssel zur Liste hat. Er steckt im QR-Code und im Link.")
     +p(IM.eye,"Kein Konto, kein Tracking","Keine Werbung, keine Auswertung, keine Cookies.")
     +p(IM.srv,"Wo es liegt","Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.")
-    +`<a class="lr on" id="abm" href="mailto:${MAIL}"><span class="le">${IM.me}</span><span class="lt"><small>Wer dahintersteckt</small><b>Jakob Gemassmer</b><small class="ml">${MAIL}</small></span></a><p class="hint sm lz">Lizenz: AGPL-3.0</p>`
+    +`<a class="lr on" id="abm" href="mailto:${MAIL}"><span class="le">${IM.me}</span><span class="lt"><small>Wer dahintersteckt</small><b>Jakob Gemassmer</b><small class="ml">${MAIL}</small></span></a><p class="hint sm lz">Open-Source-Projekt auf <a id="abg" href="${REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>, Lizenz: AGPL-3.0</p>`
     +`<button class="add2" id="abd">Ganze Datenschutzerklärung</button><button class="fin" id="ok">Fertig</button>`);
   $("sh").scrollTop=0;
 }

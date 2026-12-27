@@ -50,8 +50,8 @@ test("Einstellungen: Geschäfte, Name und Datenschutz an einem Ort", async ({ ph
 
 test("Über & Datenschutz ist auch ohne Liste erreichbar", async ({ phone }) => {
   await phone.open(); await phone.$("#abs").click(); const sh = phone.$("#sh"), mail = "mailto:gemassmer.apps@gmail.com";
-  for (const t of ["Verschlüsselt", "Supabase in Irland", "IP-Adresse", "Wer dahintersteckt", "AGPL-3.0"]) await expect(sh).toContainText(t);
-  await expect(phone.$("#abm")).toHaveAttribute("href", mail);
+  for (const t of ["Verschlüsselt", "Supabase in Irland", "IP-Adresse", "Wer dahintersteckt", "Open-Source-Projekt auf GitHub, Lizenz: AGPL-3.0"]) await expect(sh).toContainText(t);
+  await expect(phone.$("#abm")).toHaveAttribute("href", mail); await expect(phone.$("#abg")).toHaveAttribute("href", "https://github.com/jakobgemassmer/trolley-captain"); await expect(phone.$("#abg")).toHaveAttribute("rel", /noopener/);
   await phone.$("#abd").click(); await expect(sh.locator("h3")).toHaveText(["Verantwortlich", "Kurz gesagt", "Auf deinem Gerät", "Abgleich", "Teilen", "Hosting", "Speicherdauer", "Rechtsgrundlage", "Deine Rechte"]);
   expect(await sh.evaluate(e => e.scrollTop)).toBe(0); await expect(phone.$("#abx")).toHaveCount(0);
   expect(await phone.$("#sh a").evaluateAll(l => l.map(a => a.getAttribute("href")))).toEqual([mail]);
