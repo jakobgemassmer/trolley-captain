@@ -38,6 +38,34 @@ function splitQ(t){
   if(m&&(!m[3]||uni(m[3])!==undefined)&&!/(^|\s)(typ|type|größe|gr\.?|lsf|nr\.?|stufe|omega|faktor|vitamin( \w+)?)$/i.test(m[1])){const r=ok(m[1],m[2],m[3]);if(r)return r}
   return no;
 }
+/* ---- Merken und Notizen: „Brot?“, „Brot viel“, „Sahne für Kuchen“ ---- */
+/* Name ohne Sonderzeichen am Rand. So merkt sich die App ein Produkt, auf der Liste bleibt es wie eingegeben. */
+function clean(n){
+  let s=String(n||"").replace(/^[^\p{L}\p{N}]+/u,"");
+  for(;;){const x=s.replace(/[^\p{L}\p{N}%)]+$/u,""),y=x.endsWith(")")&&!x.includes("(")?x.slice(0,-1):x;if(y===s)return s;s=y}
+}
+const VW="viele?|wenige?|(?:ein )?paar|(?:ein )?bisschen|etwas|mehr|genug|reichlich",VM="(?:(?:ganz|sehr|nicht zu|nicht so|möglichst|extra) )?",END="[\\s?!.…]*$";
+const NB=/^(.+?)\s*\(([^()]+)\)([\s?!.…]*)$/,
+  NC=/^(.+?),?\s+((?:für|fürs|zum|falls|wenn|aber|nur|oder|am besten)\s.+|im angebot.*)$/i,
+  NE=new RegExp("^(.+?)\\s+("+VM+"(?:"+VW+"|gro(?:ß|ss)(?:e[rsn]?)?|kleine?[rsn]?|vielleicht|eventuell|evtl\\.?|dringend|wichtig|eilig|bitte|günstig|reduziert)"+END+")","i"),
+  NS=new RegExp("^("+VM+"(?:"+VW+"))\\s+(.+)$","i");
+function splitO(t){
+  t=t.trim().replace(/\s+/g," ");const no={n:t,o:""};
+  if(KNOWN.has(clean(t).toLowerCase()))return no;
+  const ok=(n,o)=>/\p{L}{2}/u.test(n)?{n:n.trim(),o:o.trim()}:null;
+  let m=NB.exec(t);if(m){const r=ok(m[1]+m[3].trim(),m[2]);if(r)return r}
+  m=NC.exec(t);if(m){const r=ok(m[1],m[2]);if(r)return r}
+  m=NE.exec(t);if(m){const r=ok(m[1],m[2]);if(r)return r}
+  m=NS.exec(t);if(m){const r=ok(m[2],m[1]);if(r)return r}
+  return no;
+}
+/* Eingabe in Name, Menge und Notiz zerlegen */
+function parse(t){
+  let {n,o}=splitO(t),q="",r=splitQ(n);
+  if(!r.q){const m=/^(.*?)([?!]+)$/.exec(n),x=m&&splitQ(m[1]);if(x&&x.q)r={n:x.n+m[2],q:x.q}}
+  n=r.n;q=r.q;if(!o&&q)({n,o}=splitO(n));
+  return{n,q,o};
+}
 const BASE={kg:["g",1000],l:["ml",1000],cl:["ml",10]};
 const toB=a=>BASE[a.u]?{v:a.v*BASE[a.u][1],u:BASE[a.u][0]}:a;
 const fromB=(v,u)=>u==="g"&&v>=1000?qf(v/1000,"kg"):u==="ml"&&v>=1000?qf(v/1000,"l"):qf(v,u);

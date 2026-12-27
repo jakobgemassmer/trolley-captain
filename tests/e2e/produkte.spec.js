@@ -15,6 +15,30 @@ test("Vorschläge: Oft Gekauftes und Ergänzen behält die Menge", async ({ phon
   await expect(phone.$("#in")).toHaveValue("500 g Hackfleisch, "); await phone.$("#add").click(); await phone.has("Milch", "Butter", "Hackfleisch|500 g");
 });
 
+test("Sonderzeichen bleiben auf der Liste, werden aber nicht gemerkt", async ({ phone }) => {
+  await phone.start(); await phone.add("Quark?, Milch!!"); await phone.has("Quark?", "Milch!!"); await phone.synced();
+  await phone.$("#in").click(); await expect(phone.$('#sg [data-a="Milch"]')).toHaveCount(0);
+  await phone.$("#in").fill("Qua"); await expect(phone.$('#sg [data-n="Quark"]')).toBeVisible(); await expect(phone.$("#sg")).not.toContainText("?"); await phone.$("#in").fill("");
+  await phone.add("Quark"); await expect(phone.$("#ts")).toContainText("Neue Menge: 2"); await phone.has("Quark?|2", "Milch!!");
+  /* Früher so Gemerktes wird beim Laden aufgeräumt und zusammengezählt */
+  const n = await phone.page.evaluate(() => { const h = fin({ hist: { "brot?": ["Brot?", 3], brot: ["Brot", 2], "!": ["!", 1] } }).hist; return [Object.keys(h), h.brot] });
+  expect(n).toEqual([["brot"], ["Brot", 5]]);
+});
+
+test("Zusätze landen in der Notiz und werden nicht gemerkt", async ({ phone, newPhone }) => {
+  await phone.start(); await phone.$("#in").fill("Brot viel"); await expect(phone.$("#sg")).toContainText("Notiz: viel"); await phone.$("#add").click();
+  await phone.add("Hackfleisch 500 g für Bolognese"); await phone.has("Brot", "Hackfleisch|500 g");
+  await expect(phone.row("Brot").locator(".nt")).toHaveText("viel"); await expect(phone.row("Hackfleisch").locator(".nt")).toHaveText("für Bolognese");
+  expect(await phone.page.evaluate(() => Object.values(S.hist).map(x => x[0]).sort())).toEqual(["Brot", "Hackfleisch"]);
+  /* Schon vorhanden: Notiz kommt dazu, Menge bleibt, Rückgängig nimmt nur das zurück */
+  await phone.add("Brot für Samstag"); await expect(phone.$("#ts")).toContainText("Notiz: viel, für Samstag"); await phone.has("Brot", "Hackfleisch|500 g"); await expect(phone.row("Brot").locator(".nt")).toHaveText("viel, für Samstag");
+  await phone.$("#ts button").click(); await expect(phone.row("Brot").locator(".nt")).toHaveText("viel");
+  /* Ein Vorschlag behält Menge und Notiz */
+  await phone.$("#in").fill("2 Butt für Kuchen"); await phone.$('#sg [data-n="Butter"]').click(); await phone.$("#add").click();
+  await phone.has("Brot", "Hackfleisch|500 g", "Butter|2"); await expect(phone.row("Butter").locator(".nt")).toHaveText("für Kuchen"); await phone.synced();
+  const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.has("Brot", "Hackfleisch|500 g", "Butter|2"); await expect(anna.row("Brot").locator(".nt")).toHaveText("viel");
+});
+
 test("Doppeltes Produkt erhöht die Menge, Rückgängig nimmt nur das zurück", async ({ phone }) => {
   await phone.start(); await phone.add("Milch"); await phone.add("milch");
   await expect(phone.$("#ts")).toContainText("Produkt war schon vorhanden. Neue Menge: 2"); await phone.has("Milch|2");

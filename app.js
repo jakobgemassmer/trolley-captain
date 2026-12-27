@@ -82,7 +82,7 @@ const mkSt=()=>[{id:"sm",name:"Supermarkt",s:0,aisles:[],t:0}];
 const storeCat=n=>CX.st.get(nst(n))||null;
 function emoSug(text){const t=text.toLowerCase(),pos=k=>Math.min(...k.split(" ").filter(Boolean).map(w=>{const i=t.indexOf(w);return i<0?1e9:i}));return CX.emo.map(([e,k],x)=>[pos(k),x,e]).filter(x=>x[0]<1e9).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2])}
 const K="tc-v1";
-function hbump(h,n){const k=n.toLowerCase();if(k==="__proto__")return;h[k]=[n,(h[k]?h[k][1]:0)+1];const ks=Object.keys(h).filter(x=>x!==k);if(ks.length>400){ks.sort((a,b)=>h[a][1]-h[b][1]);ks.slice(0,50).forEach(x=>delete h[x])}}
+function hbump(h,n,c=1){n=clean(n);const k=n.toLowerCase();if(!k||k==="__proto__")return;h[k]=[n,(h[k]?h[k][1]:0)+c];const ks=Object.keys(h).filter(x=>x!==k);if(ks.length>400){ks.sort((a,b)=>h[a][1]-h[b][1]);ks.slice(0,50).forEach(x=>delete h[x])}}
 let S=fin({}),ce=null,qrOn=false,qt=null;
 /* Jede Liste hat eigene Speicherschlüssel. Die erste (vor der Mehrlisten-Version angelegte) behält die alten. */
 const KS=k=>K+(k?"."+k:""),YS=k=>"tc-sy"+(k?"."+k:"");
@@ -126,7 +126,7 @@ function fin(j){
     if(k==="__proto__"||k.length>200||k.indexOf("|")<1)return;const v=cid(j.learn[k]);if(v)R.learn[k]=v});
   if(isObj(j.hist))Object.keys(j.hist).slice(0,LIM.hist).forEach(k=>{
     const e=j.hist[k];if(k==="__proto__"||!Array.isArray(e))return;
-    const n=cstr(e[0],LIM.name),c=Math.min(Math.max(Math.floor(Number(e[1]))||1,1),1e6);if(n)R.hist[k.slice(0,LIM.name)]=[n,c]});
+    const n=cstr(e[0],LIM.name),c=Math.min(Math.max(Math.floor(Number(e[1]))||1,1),1e6);if(n)hbump(R.hist,n,c)});
   else R.items.forEach(i=>hbump(R.hist,i.n));
   const sd=R.stores.some(s=>s.id===j.sel);R.sel=sd?j.sel:(R.stores[0]?R.stores[0].id:"");
   R.view=(j.view==="all"||R.stores.some(s=>s.id===j.view))?j.view:"all";
@@ -475,30 +475,32 @@ function undoer(items){
 const has=(s,id)=>s.aisles.some(a=>a.id===id);
 function guess(n,sd){
   const s=st(sd);if(!s||!s.s)return "";
-  const k=n.toLowerCase().trim(),L=S.learn[sd+"|"+k];
+  n=clean(n);const k=n.toLowerCase(),L=S.learn[sd+"|"+k];
   if(L&&has(s,L))return L;
   return mapAisle(s,catAisle(n));
 }
-const openHas=n=>{const k=n.toLowerCase();return S.items.some(i=>!i.x&&!i.d&&i.n.toLowerCase()===k)};
+const openHas=n=>S.items.some(i=>!i.x&&!i.d&&same(i.n,n));
+/* Gemerkte Produkte ohne ältere Einträge, in denen noch Menge oder Notiz steckt */
+const remembered=()=>Object.values(S.hist).filter(([n])=>{const p=parse(n);return!p.q&&!p.o});
 function sugg(f){
-  f=f.trim().toLowerCase();
+  f=clean(f).toLowerCase();
   if(!f)return[];
   const out=[],seen=new Set();
   const push=(n,sc)=>{const k=n.toLowerCase();if(seen.has(k)||k===f)return;seen.add(k);out.push([sc,n])};
-  Object.values(S.hist).filter(([n])=>!splitQ(n).q).concat(S.items.map(i=>[i.n,1])).forEach(([n,c])=>{const k=n.toLowerCase();if(k.startsWith(f))push(n,1000+c);else if(f.length>1&&k.includes(" "+f))push(n,500+c)});
+  remembered().concat(S.items.map(i=>[clean(i.n),1])).forEach(([n,c])=>{const k=n.toLowerCase();if(k.startsWith(f))push(n,1000+c);else if(f.length>1&&k.includes(" "+f))push(n,500+c)});
   CX.sug.forEach((n,x)=>{const k=n.toLowerCase();if(k.startsWith(f))push(n,100-x/100);else if(f.length>1&&k.includes(" "+f))push(n,50-x/100)});
   return out.sort((a,b)=>b[0]-a[0]||a[1].localeCompare(b[1],"de")).slice(0,6).map(x=>x[1]);
 }
 /* Oft Gekauftes, das gerade nicht auf der Liste steht. Neue Listen starten mit gängigen Produkten. */
 function often(){
-  const l=Object.values(S.hist).filter(([n])=>!splitQ(n).q).sort((a,b)=>b[1]-a[1]).map(x=>x[0]),seen=new Set();
+  const l=remembered().sort((a,b)=>b[1]-a[1]).map(x=>x[0]),seen=new Set();
   return l.concat(CX.sug).filter(n=>{const k=n.toLowerCase();if(seen.has(k)||openHas(n))return false;seen.add(k);return true}).slice(0,12);
 }
 function showSg(){
   const v=$("in").value,t=v.slice(tailAt(v)),g=$("sg");let h="";
   if(t.trim()){
-    const p=splitQ(t);
-    h=(p.q?`<em>Menge: <b>${esc(p.q)}</b></em>`:"")+sugg(p.n).map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join("");
+    const p=parse(t);
+    h=(p.q?`<em>Menge: <b>${esc(p.q)}</b></em>`:"")+(p.o?`<em>Notiz: <b>${esc(p.o)}</b></em>`:"")+sugg(p.n).map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join("");
   }else if(document.activeElement===$("in")){
     const l=often();if(l.length)h="<em>Oft</em>"+l.map(n=>`<button data-a="${esc(n)}">${esc(n)}</button>`).join("");
   }
@@ -570,25 +572,29 @@ function headr(){
   $("shr").innerHTML=o.length?[ME||"",...o.map(p=>p.n)].slice(0,o.length>1?1+(o.length===2):2).map(n=>av(n,us)).join("")+(o.length>1?`<i class="av pl">+${o.length===2?1:o.length}</i>`:""):IC.shr;
 }
 let AQ=[];
+const same=(a,b)=>(clean(a)||a).toLowerCase()===(clean(b)||b).toLowerCase();
 function add(txt){
   const unk=[],dup=[],s=st(S.sel);
   segs(txt).forEach(t=>{
-    let {n,q}=splitQ(t);n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);if(!n)return;
-    const old=S.items.find(i=>!i.x&&!i.d&&sid(i)===S.sel&&i.n.toLowerCase()===n.toLowerCase());
+    let {n,q,o}=parse(t);n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);o=cstr(o,LIM.note);if(!n)return;
+    const old=S.items.find(i=>!i.x&&!i.d&&sid(i)===S.sel&&same(i.n,n));
     hbump(S.hist,n);
     if(old){
-      dup.push({i:old,q:old.q||"",u:undoer([old])});
-      const nq=qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;old.t=now()}
+      dup.push({i:old,q:old.q||"",o:old.o||"",u:undoer([old])});
+      /* Nur eine Notiz dazu, etwa „Brot viel“: Menge bleibt, Notiz kommt dazu */
+      const add=o&&!(old.o||"").toLowerCase().includes(o.toLowerCase());
+      if(add){old.o=cstr(old.o?old.o+", "+o:o,LIM.note);old.t=now()}
+      const nq=add&&!q?old.q||"":qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;old.t=now()}
       return;
     }
-    const it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};if(q)it.q=q;
+    const it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};if(q)it.q=q;if(o)it.o=o;
     S.items.push(it);
     if(s&&s.s&&s.aisles.length&&!it.a)unk.push(it.id);
   });
   if(dup.length){
-    const d=dup[dup.length-1],ch=dup.filter(x=>(x.i.q||"")!==x.q);FL=d.i.id;
-    if(dup.length>1)toast(dup.length+" Produkte waren schon vorhanden. Mengen angepasst",5000,ch.length?{t:"Rückgängig",f:()=>ch.slice().reverse().forEach(x=>x.u())}:null);
-    else if(ch.length)toast("Produkt war schon vorhanden. Neue Menge: "+d.i.q,5000,{t:"Rückgängig",f:d.u});
+    const d=dup[dup.length-1],ch=dup.filter(x=>(x.i.q||"")!==x.q||(x.i.o||"")!==x.o);FL=d.i.id;
+    if(dup.length>1)toast(dup.length+" Produkte waren schon vorhanden. Angaben ergänzt",5000,ch.length?{t:"Rückgängig",f:()=>ch.slice().reverse().forEach(x=>x.u())}:null);
+    else if(ch.length)toast("Produkt war schon vorhanden. "+((d.i.q||"")!==d.q?"Neue Menge: "+d.i.q:"Notiz: "+d.i.o),5000,{t:"Rückgängig",f:d.u});
     else toast("Produkt war schon vorhanden. Menge: "+d.q);
     setTimeout(()=>{FL=null;const r=rowEl(d.i.id);if(r)r.firstElementChild.nextElementSibling.classList.remove("hi")},1800);
   }
@@ -802,7 +808,7 @@ function merge(p){
   /* Gleiches Produkt gleichzeitig auf zwei Geräten eingetragen: Alle Geräte behalten denselben Eintrag (kleinste Kennung) */
   const neu=new Set(rows.filter(r=>!r.x&&!r.d).map(r=>r.id)),keep=new Map();
   S.items.filter(i=>!i.x&&!i.d).sort((a,b)=>a.id<b.id?-1:1).forEach(i=>{
-    const k=sid(i)+"|"+i.n.toLowerCase(),o=keep.get(k);
+    const k=sid(i)+"|"+(clean(i.n)||i.n).toLowerCase(),o=keep.get(k);
     if(!o){keep.set(k,i);return}
     if(!neu.has(i.id)&&!neu.has(o.id))return;
     const t=Math.max(o.t,i.t)+1,q=qMax(o.q||"",i.q||""),no=o.o||i.o||"";
@@ -1005,7 +1011,7 @@ $("list").onclick=e=>{
     if(b.id==="xg"||b.id==="xg2"){XG=true;render();return}
     if(b.id==="xm"||b.id==="xp"){const q=qStep(i.q||"",b.id==="xp"?1:-1);if(q)i.q=q;else delete i.q}
     else if(b.dataset.s){i.s=b.dataset.s;i.a=guess(i.n,i.s);XG=false}
-    else if(b.dataset.a){i.a=b.dataset.a;XG=false;const k=sid(i)+"|"+i.n.toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.a}
+    else if(b.dataset.a){i.a=b.dataset.a;XG=false;const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.a}
     else return;
     i.t=Math.max(now(),i.t+1);save();render();return;
   }
@@ -1057,7 +1063,7 @@ $("sh").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.q!==undefined){
     const i=S.items.find(x=>x.id===AQ[0]),s=i&&st(sid(i));
-    if(i&&s&&has(s,b.dataset.q)){i.a=b.dataset.q;i.t=now();const k=sid(i)+"|"+i.n.toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.q;save();render()}
+    if(i&&s&&has(s,b.dataset.q)){i.a=b.dataset.q;i.t=now();const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.q;save();render()}
     AQ.shift();askNext();return;
   }
   if(b.id==="qskip"){AQ.shift();askNext();return}
@@ -1166,8 +1172,8 @@ $("in").onblur=()=>setTimeout(()=>{if(document.activeElement!==$("in"))showSg()}
 $("sg").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.a){add(b.dataset.a);showSg();return}
-  const v=$("in").value,i=tailAt(v),q=splitQ(v.slice(i)).q;
-  $("in").value=(i>0?v.slice(0,i)+" ":"")+(q?q+" ":"")+b.dataset.n+", ";$("in").focus();showSg();
+  const v=$("in").value,i=tailAt(v),{q,o}=parse(v.slice(i));
+  $("in").value=(i>0?v.slice(0,i)+" ":"")+(q?q+" ":"")+b.dataset.n+(o?" ("+o+")":"")+", ";$("in").focus();showSg();
 };
 $("ov").onclick=()=>{AQ=[];closeSheet()};
 $("ln").onclick=()=>{if(L)listSheet()};

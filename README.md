@@ -9,7 +9,8 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, au
 - Mehrere Listen, jede einzeln mit anderen Personen teilbar
 - Mengen gleich mitschreiben: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Apfelsaft“. Mehrere Produkte trennt ein Komma.
 - Steht ein Produkt schon drauf, erhöht sich die Menge
-- Notiz pro Produkt, Vorschläge für oft gekaufte Produkte
+- Zusätze werden zur Notiz: „Brot viel“, „Sahne für Kuchen“, „Butter falls im Angebot“
+- Vorschläge für oft gekaufte Produkte, gemerkt ohne Zusätze und Sonderzeichen wie „?“
 - Nach links wischen löscht, mit „Rückgängig“
 - Mehrere Geschäfte, pro Geschäft auf Wunsch nach Gängen sortiert. Geschäfte, Gänge (samt Emoji) und die Zuordnung der Produkte lassen sich anpassen.
 - Der Bildschirm bleibt beim Einkaufen an, wenn das Gerät es unterstützt
@@ -34,7 +35,7 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 
 | Datei | Inhalt |
 | --- | --- |
-| `kern.js` | Reine Funktionen: Mengen lesen und rechnen, Schlüssel und fremde Daten prüfen, QR-Code erzeugen |
+| `kern.js` | Reine Funktionen: Mengen und Notizen lesen, Mengen rechnen, Schlüssel und fremde Daten prüfen, QR-Code erzeugen |
 | `app.js` | Oberfläche, Speicher, Verschlüsselung und Abgleich |
 | `sw.js` | Offline-Zwischenspeicher, lädt immer zuerst die neueste Version aus dem Netz |
 | `tests/unit` | Unit-Tests für `kern.js` |
