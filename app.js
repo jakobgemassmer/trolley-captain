@@ -643,9 +643,8 @@ function setSheet(){
 const svg=d=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IM={shop:svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),me:svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/>'),dl:svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   lock:svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),eye:svg('<path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.3M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.4 0 2.7-.3 3.8-.8"/>'),
-  srv:svg('<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>'),who:svg('<path d="M4 5h16v11H10l-4 4v-4H4z"/>')};
-const REPO="https://github.com/jakobgemassmer/trolley-captain";
-const lnk=(u,t)=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+  srv:svg('<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>')};
+const MAIL="gemassmer.apps@gmail.com";
 function menuSheet(){
   const r=(id,ic,t,s)=>`<button class="lr" id="${id}"><span class="le">${ic}</span><span class="lt"><b>${t}</b><small>${esc(s)}</small></span></button>`;
   sheet(`<h2>Einstellungen</h2>${r("ms",IM.shop,"Geschäfte und Gänge",S.stores.map(s=>s.name).join(", "))}${r("mn",IM.me,"Dein Name",ME||"Noch kein Name")}${STANDALONE?"":r("inst",IM.dl,"Als App installieren","Auch ohne Netz nutzen")}${r("ab",IM.lock,"Über & Datenschutz","Was gespeichert wird")}`);
@@ -656,21 +655,25 @@ function aboutSheet(){
     +p(IM.lock,"Verschlüsselt","Produkte und Namen kann nur lesen, wer den Schlüssel zur Liste hat. Er steckt im QR-Code und im Link.")
     +p(IM.eye,"Kein Konto, kein Tracking","Keine Werbung, keine Auswertung, keine Cookies.")
     +p(IM.srv,"Wo es liegt","Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.")
-    +p(IM.who,"Privates, kostenloses Projekt",`Fragen und Fehler: ${lnk(REPO+"/issues","Kontakt über GitHub")}<br>${lnk(REPO,"Quellcode")} unter der Lizenz ${lnk(REPO+"/blob/main/LICENSE","AGPL-3.0")}`)
+    +`<a class="lr on" id="abm" href="mailto:${MAIL}"><span class="le">${IM.me}</span><span class="lt"><small>Wer dahintersteckt</small><b>Jakob Gemassmer</b><small class="ml">${MAIL}</small></span></a><p class="hint sm lz">Lizenz: AGPL-3.0</p>`
     +`<button class="add2" id="abd">Ganze Datenschutzerklärung</button><button class="fin" id="ok">Fertig</button>`);
   $("sh").scrollTop=0;
 }
 /* Beschreibt, was die App wirklich tut. Bei Änderungen an Speicher, Abgleich oder Anbietern mit anpassen. */
 function privacySheet(){
-  const t=(h,...x)=>`<h3>${h}</h3>${x.map(y=>`<p>${y}</p>`).join("")}`;
+  const t=(h,x)=>`<h3>${h}</h3><p>${x}</p>`;
+  /* Nur die Kennung, nie den Schlüssel: Damit lässt sich die Liste auf dem Server finden, aber nicht lesen */
+  const del=L?`<a class="add2 wi" id="abx" href="mailto:${MAIL}?subject=${encodeURIComponent("Trolley Captain: Liste löschen")}&body=${encodeURIComponent("Bitte lösche diese Liste vom Server.\n\nKennung: "+L.id)}">Löschung per Mail anfragen</a><p class="hint sm">Öffnet eine Mail, in der die Kennung von „${esc(lname(entry(CK)))}“ schon steht. Die Liste wird dann für alle vom Server gelöscht.</p>`:"";
   sheet(`<h2>Datenschutzerklärung</h2><div class="tx">`
-    +t("Wer verantwortlich ist",`Trolley Captain ist ein privates, kostenloses Projekt. Du erreichst den Betreiber über ${lnk(REPO+"/issues","GitHub")}. Beiträge dort sind öffentlich, schreib also keine Listen-Links und nichts Persönliches hinein.`)
-    +t("Was auf dem Server liegt","Produkte mit Menge und Notiz, Geschäfte, Gänge, Listennamen und die Namen der Personen. Alles wird auf deinem Gerät verschlüsselt, bevor es gespeichert wird. Den Schlüssel hat nur, wer den QR-Code oder Link der Liste hat. Der Server bekommt ihn nie.","Unverschlüsselt sind nur technische Angaben: zufällig wirkende Kennungen der Liste und der Einträge, wann ein Eintrag geändert wurde und ob er gelöscht ist.")
-    +t("Was auf deinem Gerät liegt","Deine Listen mit ihren Schlüsseln, dein Name und welche Hinweise du schon gesehen hast. Das liegt im Speicher des Browsers und ist nötig, damit die App auch ohne Netz läuft. Cookies setzt die App nicht.","Beim Scannen eines QR-Codes wird das Kamerabild nur auf deinem Gerät ausgewertet und nicht gespeichert.")
-    +t("Wer Daten verarbeitet",`<b>Supabase</b> stellt die Datenbank bereit, der Server steht in Irland. ${lnk("https://supabase.com/privacy","Datenschutz bei Supabase")}`,`<b>GitHub</b> liefert die App aus. ${lnk("https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement","Datenschutz bei GitHub")}`,"Beide verarbeiten dabei technisch bedingt deine IP-Adresse und Angaben zu deinem Browser. Beide Unternehmen sitzen außerhalb der EU, eine Verarbeitung dort ist deshalb möglich.")
-    +t("Wozu","Damit die App funktioniert, die Listen auf allen Geräten gleich sind und der Betrieb sicher bleibt. Rechtsgrundlage ist Art. 6 Abs. 1 Buchst. b und f DSGVO. Werbung, Tracking oder Auswertungen gibt es nicht.")
-    +t("Wie lange","Gelöschte Produkte werden nach 30 Tagen vom Server entfernt, sobald jemand die Liste danach mit Netz öffnet. „Liste verlassen“ entfernt die Liste nur von deinem Gerät. Auf dem Server bleibt sie verschlüsselt, auch wenn niemand sie mehr nutzt.")
-    +t("Deine Rechte","Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch und Übertragung deiner Daten. Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren.","Weil alles verschlüsselt ist und es kein Konto gibt, lässt sich von außen nicht erkennen, welche Liste zu dir gehört. Am schnellsten änderst oder löschst du Einträge selbst in der App.")
+    +t("Verantwortlich",`Jakob Gemassmer, <a href="mailto:${MAIL}">${MAIL}</a>`)
+    +t("Kurz gesagt","Kein Konto, keine Werbung, keine Tracker, keine Cookies.")
+    +t("Auf deinem Gerät","Listen, Schlüssel, dein Name und Einstellungen liegen im Browser, bis du sie löschst. Das ist technisch erforderlich (§ 25 Abs. 2 TDDDG). Beim Scannen eines QR-Codes wird das Kamerabild nur auf deinem Gerät ausgewertet und nicht gespeichert.")
+    +t("Abgleich","Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Geschäfte und Gänge werden verschlüsselt gespeichert.")
+    +t("Teilen","Wer Link oder QR-Code hat, kann die Liste lesen und ändern.")
+    +t("Hosting","GitHub Pages (GitHub Inc., USA) verarbeitet beim Aufruf deine IP-Adresse. GitHub ist nach dem EU-US Data Privacy Framework zertifiziert.")
+    +t("Speicherdauer","Gelöschte Einträge werden frühestens nach 30 Tagen entfernt, sobald jemand die Liste wieder öffnet. „Liste verlassen“ löscht nur die Daten auf deinem Gerät. Zum Löschen der ganzen Liste schreib mir. Nenne dabei die Kennung der Liste, nicht den Link. Wie lange Supabase und GitHub IP-Adressen aufbewahren, legen sie selbst fest.")+del
+    +t("Rechtsgrundlage","Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse am Betrieb der App).")
+    +t("Deine Rechte","Auskunft, Berichtigung, Löschung, Einschränkung und Beschwerde bei einer Aufsichtsbehörde. Der Verarbeitung kannst du aus Gründen deiner besonderen Situation jederzeit widersprechen.")
     +`<p class="dt">Stand: Dezember 2026</p></div><button class="fin" id="abk">Zurück</button>`);
   $("sh").scrollTop=0;
 }

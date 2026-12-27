@@ -49,13 +49,20 @@ test("Einstellungen: Geschäfte, Name und Datenschutz an einem Ort", async ({ ph
 });
 
 test("Über & Datenschutz ist auch ohne Liste erreichbar", async ({ phone }) => {
-  await phone.open(); await phone.$("#abs").click(); const sh = phone.$("#sh");
-  for (const t of ["Verschlüsselt", "Supabase in Irland", "IP-Adresse", "AGPL-3.0"]) await expect(sh).toContainText(t);
-  await phone.$("#abd").click(); for (const t of ["Wer verantwortlich ist", "Supabase", "GitHub", "Deine Rechte"]) await expect(sh).toContainText(t);
-  expect(await sh.evaluate(e => e.scrollTop)).toBe(0);
-  await expect(sh).not.toContainText("@"); await expect(phone.$('#sh a[href^="mailto:"]')).toHaveCount(0);
-  expect(await phone.$("#sh a").evaluateAll(l => l.every(a => a.protocol === "https:" && a.target === "_blank" && /noopener/.test(a.rel)))).toBe(true);
+  await phone.open(); await phone.$("#abs").click(); const sh = phone.$("#sh"), mail = "mailto:gemassmer.apps@gmail.com";
+  for (const t of ["Verschlüsselt", "Supabase in Irland", "IP-Adresse", "Wer dahintersteckt", "AGPL-3.0"]) await expect(sh).toContainText(t);
+  await expect(phone.$("#abm")).toHaveAttribute("href", mail);
+  await phone.$("#abd").click(); await expect(sh.locator("h3")).toHaveText(["Verantwortlich", "Kurz gesagt", "Auf deinem Gerät", "Abgleich", "Teilen", "Hosting", "Speicherdauer", "Rechtsgrundlage", "Deine Rechte"]);
+  expect(await sh.evaluate(e => e.scrollTop)).toBe(0); await expect(phone.$("#abx")).toHaveCount(0);
+  expect(await phone.$("#sh a").evaluateAll(l => l.map(a => a.getAttribute("href")))).toEqual([mail]);
   await phone.$("#abk").click(); await expect(sh.getByRole("heading")).toHaveText("Über & Datenschutz"); await phone.$("#ok").click(); await phone.closed(); await expect(phone.$("#mk")).toBeVisible();
+});
+
+test("Löschung per Mail nennt die Kennung der Liste, nie den Schlüssel", async ({ phone }) => {
+  await phone.start(); await phone.add("Milch"); await phone.$("#gear").click(); await phone.$("#ab").click(); await phone.$("#abd").click();
+  const [href, id, sec] = await phone.page.evaluate(() => [$("abx").href, L.id, L.sec]), url = new URL(href);
+  expect(url.protocol + url.pathname).toBe("mailto:gemassmer.apps@gmail.com"); expect(url.searchParams.get("body")).toContain("Kennung: " + id);
+  expect(decodeURIComponent(href)).not.toContain(sec); expect(href).not.toContain("secret");
 });
 
 test("Installieren auf Android öffnet den echten Dialog", async ({ newPhone }) => {
