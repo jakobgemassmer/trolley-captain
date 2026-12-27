@@ -1,6 +1,7 @@
 {
   "name": "trolley-captain",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "Gemeinsame Einkaufslisten fürs Handy. Die App selbst braucht keinen Build, dieses Paket dient nur den Tests.",
   "scripts": {
     "start": "node tests/server.js",

@@ -2,7 +2,7 @@ const test = require("node:test"), assert = require("node:assert/strict"), fs = 
 /* kern.js ist ein normales Browser-Skript. Hier läuft es in einer eigenen Umgebung ohne Browser. */
 const ctx = vm.createContext({ TextEncoder });
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../../kern.js"), "utf8"), ctx);
-const K = vm.runInContext("({splitQ,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,splitName,cid,cstr,cts,isObj,qrMatrix,qrSvg})", ctx);
+const K = vm.runInContext("({splitQ,parse,clean,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,splitName,cid,cstr,cts,isObj,qrMatrix,qrSvg})", ctx);
 const known = names => { ctx.__n = names; vm.runInContext("KNOWN=new Map(__n.map(n=>[n,'x']))", ctx) };
 /* Objekte aus der anderen Umgebung haben einen anderen Prototyp */
 const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
@@ -20,6 +20,26 @@ test("Zahlen, die zum Namen gehören, bleiben im Namen", async t => {
   for (const text of ["Milch", "Mehl Typ 405", "Milch 1,5%", "7 Up", "Vitamin B12", "Sonnencreme LSF 50", "100 % Saft", "H-Milch", "42"])
     await t.test(text, () => same(K.splitQ(text), { n: text, q: "" }));
   await t.test("Produkt aus dem Katalog", () => { known(["duplo 10"]); same(K.splitQ("Duplo 10"), { n: "Duplo 10", q: "" }); known([]); same(K.splitQ("Duplo 10"), { n: "Duplo", q: "10" }) });
+});
+test("Zusätze werden zur Notiz", async t => {
+  const cases = {
+    "Brot viel": ["Brot", "", "viel"], "viel Brot": ["Brot", "", "viel"], "Brot viel?": ["Brot", "", "viel?"], "ganz viel Brot": ["Brot", "", "ganz viel"], "ein paar Äpfel": ["Äpfel", "", "ein paar"],
+    "Brot 2 viel": ["Brot", "2", "viel"], "Brot viel 2": ["Brot", "2", "viel"], "Hackfleisch 500 g für Bolognese": ["Hackfleisch", "500 g", "für Bolognese"], "6 Eier für Kuchen": ["Eier", "6", "für Kuchen"],
+    "Sahne für 4 Personen": ["Sahne", "", "für 4 Personen"], "Reis oder Nudeln": ["Reis", "", "oder Nudeln"], "Butter falls im Angebot": ["Butter", "", "falls im Angebot"], "Butter im Angebot": ["Butter", "", "im Angebot"],
+    "Milch (laktosefrei)": ["Milch", "", "laktosefrei"], "Zahnpasta groß": ["Zahnpasta", "", "groß"], "Kaffee dringend!": ["Kaffee", "", "dringend!"], "Brot vielleicht": ["Brot", "", "vielleicht"], "Brot evtl.": ["Brot", "", "evtl."],
+    "Milch 2?": ["Milch?", "2", ""], "Brot?": ["Brot?", "", ""],
+  };
+  for (const [text, [n, q, o]] of Object.entries(cases)) await t.test(text, () => same(K.parse(text), { n, q, o }));
+});
+test("Was zum Produkt gehört, wird keine Notiz", async t => {
+  known(["erbsen (dose)", "pesto frisch"]);
+  for (const text of ["Erbsen (Dose)", "Erbsen (Dose)?", "Pesto frisch", "Wasser ohne Kohlensäure", "Joghurt mit Erdbeeren", "Milch laktosefrei", "Käse gerieben", "große Tomaten", "Lachs im Ganzen", "Eis am Stiel", "Kräuter der Provence", "Mehrkornbrot", "Mehl Typ 405", "Viel", "für Kuchen", "Milch für", "?"])
+    await t.test(text, () => same(K.parse(text), { n: text, q: "", o: "" }));
+  known([]);
+});
+test("Gemerkt wird ohne Sonderzeichen am Rand", () => {
+  for (const [a, b] of [["Brot?", "Brot"], ["Brot ?!", "Brot"], ["Milch!!!", "Milch"], ["„Käse“", "Käse"], ["Brot 🍞", "Brot"], ["Brot :)", "Brot"], ["- Eier", "Eier"], ["Erbsen (Dose)?", "Erbsen (Dose)"], ["Milch 1,5%", "Milch 1,5%"], ["H-Milch", "H-Milch"], ["Crème fraîche", "Crème fraîche"], ["???", ""], ["", ""]])
+    assert.equal(K.clean(a), b, a);
 });
 test("Gleiches Produkt: Mengen zusammenzählen", () => {
   for (const [a, b, r] of [["", "", "2"], ["2", "3", "5"], ["500 g", "700 g", "1200 g"], ["1 kg", "500 g", "1,5 kg"], ["500 ml", "1 l", "1,5 l"], ["500 g", "", "500 g"], ["", "500 g", "500 g"], ["2", "500 g", "2 + 500 g"], ["1 Dose", "2 Dosen", "3 Dosen"]])

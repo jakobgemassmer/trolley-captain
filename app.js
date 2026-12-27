@@ -82,7 +82,7 @@ const mkSt=()=>[{id:"sm",name:"Supermarkt",s:0,aisles:[],t:0}];
 const storeCat=n=>CX.st.get(nst(n))||null;
 function emoSug(text){const t=text.toLowerCase(),pos=k=>Math.min(...k.split(" ").filter(Boolean).map(w=>{const i=t.indexOf(w);return i<0?1e9:i}));return CX.emo.map(([e,k],x)=>[pos(k),x,e]).filter(x=>x[0]<1e9).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2])}
 const K="tc-v1";
-function hbump(h,n){const k=n.toLowerCase();if(k==="__proto__")return;h[k]=[n,(h[k]?h[k][1]:0)+1];const ks=Object.keys(h).filter(x=>x!==k);if(ks.length>400){ks.sort((a,b)=>h[a][1]-h[b][1]);ks.slice(0,50).forEach(x=>delete h[x])}}
+function hbump(h,n,c=1){n=clean(n);const k=n.toLowerCase();if(!k||k==="__proto__")return;h[k]=[n,(h[k]?h[k][1]:0)+c];const ks=Object.keys(h).filter(x=>x!==k);if(ks.length>400){ks.sort((a,b)=>h[a][1]-h[b][1]);ks.slice(0,50).forEach(x=>delete h[x])}}
 let S=fin({}),ce=null,qrOn=false,qt=null;
 /* Jede Liste hat eigene Speicherschlüssel. Die erste (vor der Mehrlisten-Version angelegte) behält die alten. */
 const KS=k=>K+(k?"."+k:""),YS=k=>"tc-sy"+(k?"."+k:"");
@@ -126,7 +126,7 @@ function fin(j){
     if(k==="__proto__"||k.length>200||k.indexOf("|")<1)return;const v=cid(j.learn[k]);if(v)R.learn[k]=v});
   if(isObj(j.hist))Object.keys(j.hist).slice(0,LIM.hist).forEach(k=>{
     const e=j.hist[k];if(k==="__proto__"||!Array.isArray(e))return;
-    const n=cstr(e[0],LIM.name),c=Math.min(Math.max(Math.floor(Number(e[1]))||1,1),1e6);if(n)R.hist[k.slice(0,LIM.name)]=[n,c]});
+    const n=cstr(e[0],LIM.name),c=Math.min(Math.max(Math.floor(Number(e[1]))||1,1),1e6);if(n)hbump(R.hist,n,c)});
   else R.items.forEach(i=>hbump(R.hist,i.n));
   const sd=R.stores.some(s=>s.id===j.sel);R.sel=sd?j.sel:(R.stores[0]?R.stores[0].id:"");
   R.view=(j.view==="all"||R.stores.some(s=>s.id===j.view))?j.view:"all";
@@ -223,9 +223,10 @@ async function pull(c){
   const p={s:[],i:[]},ppl=[],seen=[];let mx=Date.parse(y.cur)||0,nm=null;
   for(const r of all){
     if(!isObj(r)||typeof r.id!=="string"||typeof r.data!=="string"||r.data.length>16384)continue;
-    const k=r.id[0],id=r.id.slice(1);if(!ID.test(id)||(k!=="i"&&k!=="s"&&k!=="p"&&r.id!=="mname"))continue;
+    const k=r.id[0],id=r.id.slice(1);if(!ID.test(id)||(k!=="i"&&k!=="s"&&k!=="p"&&r.id!=="mname"&&r.id!=="mlist"))continue;
     let o;try{o=await unseal(r.id,r.data,c.L)}catch(e){continue}
     if(!isObj(o))continue;
+    if(r.id==="mlist"){if(o.x)throw{gone:o.x};continue}
     const t=cts(o.t);if(t!==Number(r.t))continue;
     if(k==="i")p.i.push([id,o.n,o.a,o.d?1:0,t,o.x?1:0,o.s,o.q,o.o,typeof o.q!=="string"]);
     else if(k==="s")p.s.push([id,o.name,o.f?1:0,o.al,t,o.x?1:0]);
@@ -266,13 +267,15 @@ function outbox({L,S,SY}){
   }
   return w;
 }
-async function push(c){
-  const w=outbox(c);
+async function post(l,ch){
+  const body=[];
+  for(const [rid,o,t,del] of ch)body.push({list_id:l.id,id:rid,data:await seal(rid,o,l),deleted:del,t});
+  const r=await fetch(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true,l),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
+  if(!r.ok)throw{status:r.status};
+}
+async function push(c,w=outbox(c)){
   for(let x=0;x<w.length;x+=100){
-    const ch=w.slice(x,x+100),body=[];
-    for(const [rid,o,t,del] of ch)body.push({list_id:c.L.id,id:rid,data:await seal(rid,o,c.L),deleted:del,t});
-    const r=await fetch(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true,c.L),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
-    if(!r.ok)throw{status:r.status};
+    const ch=w.slice(x,x+100);await post(c.L,ch);
     ch.forEach(([rid,,t])=>{c.SY.k[rid]=Math.max(c.SY.k[rid]||0,t)});
   }
   saveSY(c);return w.length;
@@ -300,6 +303,7 @@ async function sync(){
       fetch(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,c.L)}).catch(()=>{})}
   }catch(e){
     if(L!==c.L)return;
+    if(e&&e.gone){await finishDelete(c.L,e.gone);return}
     const s=e&&e.status;net=s===-1?"bad":(s===401||s===403)?"deny":"off"}
   busy=false;stat();
   if(again&&L)setTimeout(sync,300);
@@ -314,7 +318,9 @@ async function flushOthers(){
       const c={L:{k:e.k,sec:e.sec},S:s,SY:y};
       if(!y.cur||!outbox(c).length)continue;
       const d=await derive(e.sec);if(e.k===CK)continue;
-      c.L={k:e.k,sec:e.sec,id:d.id,key:d.key};await push(c);
+      c.L={k:e.k,sec:e.sec,id:d.id,key:d.key};
+      const g=await deleted(c.L);if(g){await finishDelete(c.L,g);continue}
+      await push(c);
     }catch(x){}
   }
 }
@@ -344,7 +350,8 @@ const RT={ws:null,hb:0,tm:0,rc:0,seq:0,
   bye(c){
     const w=RT.ws,tp=L?RT.topic():"";if(w)w.onclose=w.onmessage=null;RT.ws=null;RT.close();
     const end=n=>{if(w)try{if(n&&w.readyState===1)w.send(JSON.stringify(RT.msg(tp)));w.close()}catch(e){}};
-    if(c.L)push(c).then(end,()=>end(0));else end(0);
+    /* sofort zusammenstellen: Beim Verlassen ist die Liste gleich nicht mehr im Verzeichnis */
+    const o=c.L?outbox(c):[];if(o.length)deleted(c.L).then(g=>g?0:push(c,o)).then(end,()=>end(0));else end(0);
   }
 };
 /* Adresse zeigt immer auf die offene Liste, damit Neuladen und Lesezeichen funktionieren */
@@ -378,12 +385,76 @@ async function leaveList(){
   clearTimeout(kt);
   if(S.ppl[e.me]){S.ppl[e.me].x=1;S.ppl[e.me].t=Math.max(now(),S.ppl[e.me].t+1)}
   RT.bye({L,S,SY});
-  lxDo(x=>{x.l=x.l.filter(z=>z.k!==e.k)});
-  [KS(e.k),YS(e.k),...(e.k?[]:["tc-secret"])].forEach(k=>{try{localStorage.removeItem(k)}catch(x){}});
-  L=null;CK=null;S=fin({});SY={cur:"",k:{}};net="";busy=false;EX=null;HOLD.clear();WK.end();
+  await dropList(e.k);
+}
+/* Liste nur von diesem Gerät entfernen */
+async function dropList(k){
+  lxDo(x=>{x.l=x.l.filter(z=>z.k!==k)});
+  [KS(k),YS(k),...(k?[]:["tc-secret"])].forEach(x=>{try{localStorage.removeItem(x)}catch(z){}});
+  if(CK!==k)return;
+  L=null;CK=null;S=fin({});SY={cur:"",k:{}};net="";busy=false;EX=null;HOLD.clear();WK.end();JN=ASK=false;
   closeSheet();
   if(LX.l.length){await openList(LX.l[0].sec);return}
   setHash();render();document.body.classList.add("st");ibShow();
+}
+/* ---- Liste für alle löschen ----
+   Der Server löscht nur Zeilen, die seit 30 Tagen als gelöscht markiert sind. Deshalb:
+   1. Vermerk in der Zeile "mlist" (x:1). Ab jetzt lädt kein Gerät mehr etwas hoch.
+   2. Alle anderen Zeilen mit leerem Inhalt überschreiben, danach Vermerk x:2. Bricht das ab, macht das nächste Gerät weiter.
+   3. Jedes Gerät, das den Vermerk sieht, entfernt die Liste bei sich. Nach 30 Tagen räumt sweep() die leeren Zeilen weg.
+   Der Vermerk selbst bleibt, sonst könnte ein lange unbenutztes Gerät die Liste wiederbeleben. */
+async function deleted(l){
+  const r=await fetch(SB+"/rest/v1/items?select=id,data&id=eq.mlist",{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
+  const j=await r.json();let o=null;try{o=await unseal("mlist",j[0].data,l)}catch(e){}
+  return isObj(o)&&o.x||0;
+}
+const mark=(l,x)=>{const t=now()+x;return post(l,[["mlist",{v:1,x,t},t,false]])};
+const BLANK={i:{n:"x",a:"",s:"",d:0,x:1,q:""},s:{name:"x",f:0,al:[],x:1},p:{n:"",x:1},m:{n:""}};
+async function wipe(l){
+  const done={};
+  /* Mehrere Runden, falls ein anderes Gerät genau jetzt noch etwas hochgeladen hat */
+  for(let n=0;n<5;n++){
+    const all=[];let c;
+    do{
+      const r=await fetch(SB+"/rest/v1/items?select=id,t&order=id.asc&limit=1000&offset="+all.length,{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
+      const j=await r.json();c=j.length;all.push(...j);
+    }while(c===1000&&all.length<6000);
+    const w=all.filter(r=>r.id!=="mlist"&&done[r.id]!==Number(r.t)).map(r=>{const t=Math.max(now(),Number(r.t)+1);return[r.id,{...BLANK[r.id[0]],t},t,true]});
+    if(!w.length)return mark(l,2);
+    for(let x=0;x<w.length;x+=100)await post(l,w.slice(x,x+100));
+    w.forEach(([id,,t])=>{done[id]=t});
+  }
+  throw{status:0};
+}
+/* Vermerk ist gesetzt: Inhalte auf dem Server leeren, dann die Liste hier entfernen */
+async function finishDelete(l,g,own){
+  const open=()=>L===l,n=lname(entry(l.k));
+  if(open()){busy=true;clearTimeout(kt)}
+  try{if(g<2)await wipe(l)}catch(e){if(open()){busy=false;net="off";stat()}if(own)toast("„"+n+"“ ist gelöscht. Der Rest wird erledigt, sobald du wieder Netz hast.",5000);return}
+  try{const d=sweepList();if(!d.some(x=>x.id===l.id))d.push({id:l.id,t:now()});localStorage.setItem("tc-del",JSON.stringify(d.slice(-60)))}catch(e){}
+  if(open()){if(own)RT.ping();RT.close()}
+  await dropList(l.k);
+  toast(own?"„"+n+"“ ist für alle gelöscht":"„"+n+"“ wurde für alle gelöscht",5000);
+}
+async function deleteList(){
+  const l=L,b=$("dlk");if(!l||!entry(CK))return;
+  if(b){b.disabled=true;b.textContent="Wird gelöscht …"}
+  clearTimeout(kt);
+  for(let n=0;busy&&L===l&&n<100;n++)await new Promise(f=>setTimeout(f,100));
+  if(L!==l)return;
+  const no=()=>{closeSheet();toast("Keine Verbindung. Die Liste wurde nicht gelöscht.",5000)};
+  if(busy)return no();
+  busy=true;
+  try{await mark(l,1)}catch(e){busy=false;if(L===l)no();return}
+  await finishDelete(l,1,true);
+}
+/* Leere Zeilen gelöschter Listen nach 30 Tagen vom Server entfernen */
+function sweepList(){try{const d=JSON.parse(localStorage.getItem("tc-del"));return Array.isArray(d)?d.filter(x=>isObj(x)&&/^[0-9a-f]{64}$/.test(x.id)&&Number.isFinite(x.t)):[]}catch(e){return[]}}
+async function sweep(){
+  for(const x of sweepList().filter(x=>x.t<now()-31*864e5))try{
+    const r=await fetch(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,x)});
+    if(r.ok)localStorage.setItem("tc-del",JSON.stringify(sweepList().filter(y=>y.id!==x.id)));
+  }catch(e){}
 }
 /* Kurze Meldung unten, auf Wunsch mit einem Knopf (z. B. Rückgängig) */
 function toast(m,ms,act){
@@ -404,30 +475,32 @@ function undoer(items){
 const has=(s,id)=>s.aisles.some(a=>a.id===id);
 function guess(n,sd){
   const s=st(sd);if(!s||!s.s)return "";
-  const k=n.toLowerCase().trim(),L=S.learn[sd+"|"+k];
+  n=clean(n);const k=n.toLowerCase(),L=S.learn[sd+"|"+k];
   if(L&&has(s,L))return L;
   return mapAisle(s,catAisle(n));
 }
-const openHas=n=>{const k=n.toLowerCase();return S.items.some(i=>!i.x&&!i.d&&i.n.toLowerCase()===k)};
+const openHas=n=>S.items.some(i=>!i.x&&!i.d&&same(i.n,n));
+/* Gemerkte Produkte ohne ältere Einträge, in denen noch Menge oder Notiz steckt */
+const remembered=()=>Object.values(S.hist).filter(([n])=>{const p=parse(n);return!p.q&&!p.o});
 function sugg(f){
-  f=f.trim().toLowerCase();
+  f=clean(f).toLowerCase();
   if(!f)return[];
   const out=[],seen=new Set();
   const push=(n,sc)=>{const k=n.toLowerCase();if(seen.has(k)||k===f)return;seen.add(k);out.push([sc,n])};
-  Object.values(S.hist).filter(([n])=>!splitQ(n).q).concat(S.items.map(i=>[i.n,1])).forEach(([n,c])=>{const k=n.toLowerCase();if(k.startsWith(f))push(n,1000+c);else if(f.length>1&&k.includes(" "+f))push(n,500+c)});
+  remembered().concat(S.items.map(i=>[clean(i.n),1])).forEach(([n,c])=>{const k=n.toLowerCase();if(k.startsWith(f))push(n,1000+c);else if(f.length>1&&k.includes(" "+f))push(n,500+c)});
   CX.sug.forEach((n,x)=>{const k=n.toLowerCase();if(k.startsWith(f))push(n,100-x/100);else if(f.length>1&&k.includes(" "+f))push(n,50-x/100)});
   return out.sort((a,b)=>b[0]-a[0]||a[1].localeCompare(b[1],"de")).slice(0,6).map(x=>x[1]);
 }
 /* Oft Gekauftes, das gerade nicht auf der Liste steht. Neue Listen starten mit gängigen Produkten. */
 function often(){
-  const l=Object.values(S.hist).filter(([n])=>!splitQ(n).q).sort((a,b)=>b[1]-a[1]).map(x=>x[0]),seen=new Set();
+  const l=remembered().sort((a,b)=>b[1]-a[1]).map(x=>x[0]),seen=new Set();
   return l.concat(CX.sug).filter(n=>{const k=n.toLowerCase();if(seen.has(k)||openHas(n))return false;seen.add(k);return true}).slice(0,12);
 }
 function showSg(){
   const v=$("in").value,t=v.slice(tailAt(v)),g=$("sg");let h="";
   if(t.trim()){
-    const p=splitQ(t);
-    h=(p.q?`<em>Menge: <b>${esc(p.q)}</b></em>`:"")+sugg(p.n).map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join("");
+    const p=parse(t);
+    h=(p.q?`<em>Menge: <b>${esc(p.q)}</b></em>`:"")+(p.o?`<em>Notiz: <b>${esc(p.o)}</b></em>`:"")+sugg(p.n).map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join("");
   }else if(document.activeElement===$("in")){
     const l=often();if(l.length)h="<em>Oft</em>"+l.map(n=>`<button data-a="${esc(n)}">${esc(n)}</button>`).join("");
   }
@@ -499,25 +572,29 @@ function headr(){
   $("shr").innerHTML=o.length?[ME||"",...o.map(p=>p.n)].slice(0,o.length>1?1+(o.length===2):2).map(n=>av(n,us)).join("")+(o.length>1?`<i class="av pl">+${o.length===2?1:o.length}</i>`:""):IC.shr;
 }
 let AQ=[];
+const same=(a,b)=>(clean(a)||a).toLowerCase()===(clean(b)||b).toLowerCase();
 function add(txt){
   const unk=[],dup=[],s=st(S.sel);
   segs(txt).forEach(t=>{
-    let {n,q}=splitQ(t);n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);if(!n)return;
-    const old=S.items.find(i=>!i.x&&!i.d&&sid(i)===S.sel&&i.n.toLowerCase()===n.toLowerCase());
+    let {n,q,o}=parse(t);n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);o=cstr(o,LIM.note);if(!n)return;
+    const old=S.items.find(i=>!i.x&&!i.d&&sid(i)===S.sel&&same(i.n,n));
     hbump(S.hist,n);
     if(old){
-      dup.push({i:old,q:old.q||"",u:undoer([old])});
-      const nq=qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;old.t=now()}
+      dup.push({i:old,q:old.q||"",o:old.o||"",u:undoer([old])});
+      /* Nur eine Notiz dazu, etwa „Brot viel“: Menge bleibt, Notiz kommt dazu */
+      const add=o&&!(old.o||"").toLowerCase().includes(o.toLowerCase());
+      if(add){old.o=cstr(old.o?old.o+", "+o:o,LIM.note);old.t=now()}
+      const nq=add&&!q?old.q||"":qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;old.t=now()}
       return;
     }
-    const it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};if(q)it.q=q;
+    const it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};if(q)it.q=q;if(o)it.o=o;
     S.items.push(it);
     if(s&&s.s&&s.aisles.length&&!it.a)unk.push(it.id);
   });
   if(dup.length){
-    const d=dup[dup.length-1],ch=dup.filter(x=>(x.i.q||"")!==x.q);FL=d.i.id;
-    if(dup.length>1)toast(dup.length+" Produkte waren schon vorhanden. Mengen angepasst",5000,ch.length?{t:"Rückgängig",f:()=>ch.slice().reverse().forEach(x=>x.u())}:null);
-    else if(ch.length)toast("Produkt war schon vorhanden. Neue Menge: "+d.i.q,5000,{t:"Rückgängig",f:d.u});
+    const d=dup[dup.length-1],ch=dup.filter(x=>(x.i.q||"")!==x.q||(x.i.o||"")!==x.o);FL=d.i.id;
+    if(dup.length>1)toast(dup.length+" Produkte waren schon vorhanden. Angaben ergänzt",5000,ch.length?{t:"Rückgängig",f:()=>ch.slice().reverse().forEach(x=>x.u())}:null);
+    else if(ch.length)toast("Produkt war schon vorhanden. "+((d.i.q||"")!==d.q?"Neue Menge: "+d.i.q:"Notiz: "+d.i.o),5000,{t:"Rückgängig",f:d.u});
     else toast("Produkt war schon vorhanden. Menge: "+d.q);
     setTimeout(()=>{FL=null;const r=rowEl(d.i.id);if(r)r.firstElementChild.nextElementSibling.classList.remove("hi")},1800);
   }
@@ -636,8 +713,44 @@ function newStore(n){
 }
 function setSheet(){
   const m=S.stores.length;
-  sheet(`<h2>Geschäfte</h2><p class="hint">Mit dem Kompass-Schalter werden die Produkte eines Geschäfts nach Gängen sortiert. Die Reihenfolge der Gänge stellst du für jedes Geschäft einzeln ein.</p>${S.stores.map(s=>`<div class="ar sr" data-s="${esc(s.id)}"><input value="${esc(s.name)}" aria-label="Name des Geschäfts"><button data-g="1"${s.s?"":' class="off"'} aria-pressed="${s.s?"true":"false"}" aria-label="Nach Gängen sortieren">${IC.cmp}</button>${s.s?`<button data-e="1" class="gb">Gänge ›</button>`:""}<button data-m="x" aria-label="Geschäft löschen"${m>1?"":" disabled"}>${IC.x}</button></div>`).join("")}${NSO?`<div class="nsb"><input class="fi" id="nsn" placeholder="Name, z. B. REWE" autocomplete="off" aria-label="Name des neuen Geschäfts"><div class="chips" id="nss">${storeSug("")}</div><button class="add2" id="nsa">Hinzufügen</button></div>`:`<button class="add2" id="ns">+ Neues Geschäft</button>`}<button class="fin" id="ok">Fertig</button>${STANDALONE?"":`<button class="skip" id="inst">Als App installieren</button>`}`);
+  sheet(`<h2>Geschäfte</h2><p class="hint">Mit dem Kompass-Schalter werden die Produkte eines Geschäfts nach Gängen sortiert. Die Reihenfolge der Gänge stellst du für jedes Geschäft einzeln ein.</p>${S.stores.map(s=>`<div class="ar sr" data-s="${esc(s.id)}"><input value="${esc(s.name)}" aria-label="Name des Geschäfts"><button data-g="1"${s.s?"":' class="off"'} aria-pressed="${s.s?"true":"false"}" aria-label="Nach Gängen sortieren">${IC.cmp}</button>${s.s?`<button data-e="1" class="gb">Gänge ›</button>`:""}<button data-m="x" aria-label="Geschäft löschen"${m>1?"":" disabled"}>${IC.x}</button></div>`).join("")}${NSO?`<div class="nsb"><input class="fi" id="nsn" placeholder="Name, z. B. REWE" autocomplete="off" aria-label="Name des neuen Geschäfts"><div class="chips" id="nss">${storeSug("")}</div><button class="add2" id="nsa">Hinzufügen</button></div>`:`<button class="add2" id="ns">+ Neues Geschäft</button>`}<button class="fin" id="ok">Fertig</button>`);
   if(NSO){const x=$("nsn");if(x&&x.focus)x.focus()}
+}
+/* ---- Einstellungen, Über & Datenschutz ---- */
+const svg=d=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const IM={shop:svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),me:svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/>'),dl:svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+  lock:svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),eye:svg('<path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.3M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.4 0 2.7-.3 3.8-.8"/>'),
+  srv:svg('<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>')};
+const MAIL="gemassmer.apps@gmail.com",REPO="https://github.com/jakobgemassmer/trolley-captain";
+function menuSheet(){
+  const r=(id,ic,t,s)=>`<button class="lr" id="${id}"><span class="le">${ic}</span><span class="lt"><b>${t}</b><small>${esc(s)}</small></span></button>`;
+  sheet(`<h2>Einstellungen</h2>${r("ms",IM.shop,"Geschäfte und Gänge",S.stores.map(s=>s.name).join(", "))}${r("mn",IM.me,"Dein Name",ME||"Noch kein Name")}${STANDALONE?"":r("inst",IM.dl,"Als App installieren","Auch ohne Netz nutzen")}${r("ab",IM.lock,"Über & Datenschutz","Was gespeichert wird")}`);
+}
+function aboutSheet(){
+  const p=(ic,t,s)=>`<div class="pt"><span class="pi">${ic}</span><p><b>${t}</b>${s}</p></div>`;
+  sheet(`<h2>Über & Datenschutz</h2>`
+    +p(IM.lock,"Verschlüsselt","Produkte und Namen kann nur lesen, wer den Schlüssel zur Liste hat. Er steckt im QR-Code und im Link.")
+    +p(IM.eye,"Kein Konto, kein Tracking","Keine Werbung, keine Auswertung, keine Cookies.")
+    +p(IM.srv,"Wo es liegt","Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.")
+    +`<a class="lr on" id="abm" href="mailto:${MAIL}"><span class="le">${IM.me}</span><span class="lt"><small>Wer dahintersteckt</small><b>Jakob Gemassmer</b><small class="ml">${MAIL}</small></span></a><p class="hint sm lz">Open-Source-Projekt auf <a id="abg" href="${REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>, Lizenz: AGPL-3.0</p>`
+    +`<button class="add2" id="abd">Ganze Datenschutzerklärung</button><button class="fin" id="ok">Fertig</button>`);
+  $("sh").scrollTop=0;
+}
+/* Beschreibt, was die App wirklich tut. Bei Änderungen an Speicher, Abgleich oder Anbietern mit anpassen. */
+function privacySheet(){
+  const t=(h,x)=>`<h3>${h}</h3><p>${x}</p>`;
+  sheet(`<h2>Datenschutzerklärung</h2><div class="tx">`
+    +t("Verantwortlich",`Jakob Gemassmer, <a href="mailto:${MAIL}">${MAIL}</a>`)
+    +t("Kurz gesagt","Kein Konto, keine Werbung, keine Tracker, keine Cookies.")
+    +t("Auf deinem Gerät","Listen, Schlüssel, dein Name und Einstellungen liegen im Browser, bis du sie löschst. Das ist technisch erforderlich (§ 25 Abs. 2 TDDDG). Beim Scannen eines QR-Codes wird das Kamerabild nur auf deinem Gerät ausgewertet und nicht gespeichert.")
+    +t("Abgleich","Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Geschäfte und Gänge werden verschlüsselt gespeichert.")
+    +t("Teilen","Wer Link oder QR-Code hat, kann die Liste lesen und ändern.")
+    +t("Hosting","GitHub Pages (GitHub Inc., USA) verarbeitet beim Aufruf deine IP-Adresse. GitHub ist nach dem EU-US Data Privacy Framework zertifiziert.")
+    +t("Speicherdauer","Gelöschte Einträge werden frühestens nach 30 Tagen entfernt, sobald jemand die Liste wieder öffnet. „Liste verlassen“ löscht nur die Daten auf deinem Gerät. „Liste für alle löschen“ (über das Teilen-Symbol) überschreibt alle Inhalte auf dem Server sofort. Von den anderen Geräten verschwindet die Liste, sobald sie dort mit Netz geöffnet wird. Leere technische Einträge werden frühestens nach 30 Tagen entfernt. Dauerhaft bleibt nur der Vermerk, dass die Liste gelöscht ist. Wie lange Supabase und GitHub IP-Adressen aufbewahren, legen sie selbst fest.")
+    +t("Rechtsgrundlage","Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse am Betrieb der App).")
+    +t("Deine Rechte","Auskunft, Berichtigung, Löschung, Einschränkung und Beschwerde bei einer Aufsichtsbehörde. Der Verarbeitung kannst du aus Gründen deiner besonderen Situation jederzeit widersprechen.")
+    +`<p class="dt">Stand: Dezember 2026</p></div><button class="fin" id="abk">Zurück</button>`);
+  $("sh").scrollTop=0;
 }
 function aisleSheet(id){
   ce=id;const s=st(id),n=s.aisles.length;
@@ -695,7 +808,7 @@ function merge(p){
   /* Gleiches Produkt gleichzeitig auf zwei Geräten eingetragen: Alle Geräte behalten denselben Eintrag (kleinste Kennung) */
   const neu=new Set(rows.filter(r=>!r.x&&!r.d).map(r=>r.id)),keep=new Map();
   S.items.filter(i=>!i.x&&!i.d).sort((a,b)=>a.id<b.id?-1:1).forEach(i=>{
-    const k=sid(i)+"|"+i.n.toLowerCase(),o=keep.get(k);
+    const k=sid(i)+"|"+(clean(i.n)||i.n).toLowerCase(),o=keep.get(k);
     if(!o){keep.set(k,i);return}
     if(!neu.has(i.id)&&!neu.has(o.id))return;
     const t=Math.max(o.t,i.t)+1,q=qMax(o.q||"",i.q||""),no=o.o||i.o||"";
@@ -775,7 +888,7 @@ function pplSheet(){
   sheet(`<h2>${esc(lname(e))}</h2><p class="hint">Diese Personen sehen und ändern die Liste. Alle Einträge und Namen sind verschlüsselt.</p>`
     +`<div class="lr">${av(ME,us)}<span class="lt"><b>${esc(ME||"Du")}</b><small>${ME?"Du":"Noch kein Name"}</small></span><button class="gb2" id="nmb">${ME?"Ändern":"Eintragen"}</button></div>`
     +o.map(p=>`<div class="lr">${av(p.n,us)}<span class="lt"><b>${esc(p.n||"Ohne Namen")}</b><small>${ago(p.t)}</small></span></div>`).join("")
-    +`<button class="add2" id="gqr">+ Person einladen</button><button class="del" id="gx">Liste auf diesem Gerät verlassen</button>`);
+    +`<button class="add2" id="gqr">+ Person einladen</button><button class="skip" id="gx">Liste auf diesem Gerät verlassen</button><button class="del" id="dl">Liste für alle löschen</button>`);
 }
 let NMT=null;
 /* Einmalige Frage nach dem Namen, beim ersten Teilen oder Beitreten. next = womit es danach weitergeht */
@@ -813,6 +926,12 @@ async function shareLink(){
 function leaveSheet(){
   sheet(`<h2>„${esc(lname(entry(CK)))}“ verlassen?</h2><p class="hint warn">Die Liste verschwindet von diesem Gerät. Ohne QR-Code oder Link von jemandem, der sie noch hat, kommst du nicht mehr hinein.</p>`
     +`<button class="fin m0" id="qok">Abbrechen</button><button class="del" id="lvk">Ja, Liste verlassen</button>`);
+}
+function deleteSheet(){
+  const e=entry(CK),o=others(S,e),nm=o.filter(p=>p.n).map(p=>p.n);
+  const w=o.length?"auch bei "+(nm.length===o.length&&nm.length<4?nm.length>1?nm.slice(0,-1).join(", ")+" und "+nm[nm.length-1]:nm[0]:"allen anderen Personen"):"auch auf allen anderen Geräten";
+  sheet(`<h2>„${esc(lname(e))}“ für alle löschen?</h2><p class="hint warn">Bist du sicher? Die Liste wird mit allen Produkten und Geschäften komplett gelöscht, ${esc(w)}. Das lässt sich nicht rückgängig machen.</p>`
+    +`<button class="fin m0" id="qok">Abbrechen</button><button class="del" id="dlk">Ja, für alle löschen</button>`);
 }
 /* ---- QR-Code scannen (nötig für die installierte App auf dem iPhone, dort öffnet die Kamera immer Safari) ---- */
 const SC={st:null,tm:0,n:0,
@@ -892,7 +1011,7 @@ $("list").onclick=e=>{
     if(b.id==="xg"||b.id==="xg2"){XG=true;render();return}
     if(b.id==="xm"||b.id==="xp"){const q=qStep(i.q||"",b.id==="xp"?1:-1);if(q)i.q=q;else delete i.q}
     else if(b.dataset.s){i.s=b.dataset.s;i.a=guess(i.n,i.s);XG=false}
-    else if(b.dataset.a){i.a=b.dataset.a;XG=false;const k=sid(i)+"|"+i.n.toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.a}
+    else if(b.dataset.a){i.a=b.dataset.a;XG=false;const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.a}
     else return;
     i.t=Math.max(now(),i.t+1);save();render();return;
   }
@@ -944,7 +1063,7 @@ $("sh").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.q!==undefined){
     const i=S.items.find(x=>x.id===AQ[0]),s=i&&st(sid(i));
-    if(i&&s&&has(s,b.dataset.q)){i.a=b.dataset.q;i.t=now();const k=sid(i)+"|"+i.n.toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.q;save();render()}
+    if(i&&s&&has(s,b.dataset.q)){i.a=b.dataset.q;i.t=now();const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.q;save();render()}
     AQ.shift();askNext();return;
   }
   if(b.id==="qskip"){AQ.shift();askNext();return}
@@ -974,11 +1093,17 @@ $("sh").onclick=e=>{
   if(b.id==="nmk"){nameGo();return}
   if(b.id==="nms"){nameGo(true);return}
   if(b.id==="lks"){shareLink();return}
+  if(b.id==="ms"){setSheet();return}
+  if(b.id==="mn"){nameSheet(menuSheet);return}
+  if(b.id==="ab"||b.id==="abk"){aboutSheet();return}
+  if(b.id==="abd"){privacySheet();return}
   if(b.id==="inst"){closeSheet();setTimeout(installGo,80);return}
   if(b.id==="gqr"){qrSheet();return}
   if(b.id==="qok"){closeSheet();return}
   if(b.id==="lvk"){leaveList();return}
   if(b.id==="gx"){leaveSheet();return}
+  if(b.id==="dl"){deleteSheet();return}
+  if(b.id==="dlk"){deleteList();return}
   if(b.id==="back"){EMO_OPEN=null;setSheet();return}
   const sr=b.closest(".sr");
   if(sr){
@@ -1047,15 +1172,15 @@ $("in").onblur=()=>setTimeout(()=>{if(document.activeElement!==$("in"))showSg()}
 $("sg").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.a){add(b.dataset.a);showSg();return}
-  const v=$("in").value,i=tailAt(v),q=splitQ(v.slice(i)).q;
-  $("in").value=(i>0?v.slice(0,i)+" ":"")+(q?q+" ":"")+b.dataset.n+", ";$("in").focus();showSg();
+  const v=$("in").value,i=tailAt(v),{q,o}=parse(v.slice(i));
+  $("in").value=(i>0?v.slice(0,i)+" ":"")+(q?q+" ":"")+b.dataset.n+(o?" ("+o+")":"")+", ";$("in").focus();showSg();
 };
 $("ov").onclick=()=>{AQ=[];closeSheet()};
 $("ln").onclick=()=>{if(L)listSheet()};
 $("cl").onclick=()=>toast(NET[net],net==="ok"?3000:5000,net==="ok"?null:{t:"Neu versuchen",f:sync});
 $("wk").onclick=()=>toast("Der Bildschirm bleibt beim Einkaufen an",3000);
 $("cok").onclick=()=>coachDone("l");$("cqk").onclick=()=>coachDone("q");
-$("gear").onclick=setSheet;
+$("gear").onclick=menuSheet;
 $("shr").onclick=()=>{if(!L)return;if(ME===null)nameSheet(pplSheet);else pplSheet()};
 const go=()=>{const v=$("in").value;if(v.trim()){coachDone("q");add(v);$("in").value="";$("in").focus();showSg()}};
 $("add").onclick=go;
@@ -1073,13 +1198,14 @@ addEventListener("beforeinstallprompt",e=>{e.preventDefault();IP=e;ibShow()});
 addEventListener("appinstalled",()=>{IP=null;ibOff()});
 $("ib").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.id==="ibx"){ibOff();if(L)toast("Du findest „Als App installieren“ weiter bei den Geschäften",3500);return}
+  if(b.id==="ibx"){ibOff();if(L)toast("Du findest „Als App installieren“ weiter in den Einstellungen",3500);return}
   if(b.id==="ibi")installGo();
 };
 $("start").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.id==="mk"){CNEW=true;openList(newSec(),{S:fin({ob:1})});return}
   if(b.id==="opn"){scanSheet();return}
+  if(b.id==="abs"){aboutSheet();return}
 };
 addEventListener("hashchange",()=>{const s=parseSecret(location.hash);if(!s||(L&&s===L.sec))return;const has=LX.l.some(e=>e.sec===s);closeSheet();openList(s,{join:!has})});
 addEventListener("storage",e=>{if(e.key===LXK)LX=lxRead()});
@@ -1107,7 +1233,7 @@ render();
   if(hs)await openList(hs,{join:!known});
   else if(e0)await openList(e0.sec);
   else document.body.classList.add("st");
-  ibShow();setTimeout(flushOthers,4000);
+  ibShow();setTimeout(()=>{flushOthers();sweep()},4000);
 })();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));

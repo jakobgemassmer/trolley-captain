@@ -31,9 +31,10 @@ class Server {
       for (const x of body) { const o = rows.get(x.id); if (o && x.t < o.t) continue; this.clock = Math.max(this.clock + 1, Date.now()); rows.set(x.id, { ...x, updated_at: new Date(this.clock).toISOString() }) }
       return route.fulfill({ status: 201, headers, body: "" });
     }
+    if (req.method() === "DELETE") { const lim = Math.min(Date.now() - 30 * 864e5, Date.parse(url.searchParams.get("updated_at").slice(3))); for (const [id, x] of rows) if (x.deleted && Date.parse(x.updated_at) < lim) rows.delete(id) }
     if (req.method() !== "GET") return route.fulfill({ status: 204, headers });
     const since = url.searchParams.get("updated_at"), like = url.searchParams.get("id");
-    const out = [...rows.values()].filter(x => (!since || Date.parse(x.updated_at) > Date.parse(since.replace(/^gte?\./, ""))) && (like !== "like.i*" || x.id[0] === "i"));
+    const out = [...rows.values()].filter(x => (!since || Date.parse(x.updated_at) > Date.parse(since.replace(/^gte?\./, ""))) && (like !== "like.i*" || x.id[0] === "i") && (!/^eq\./.test(like || "") || x.id === like.slice(3)));
     return route.fulfill({ json: out.sort((a, b) => a.updated_at < b.updated_at ? -1 : 1), headers });
   }
 }
