@@ -40,4 +40,4 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 
 ## Lizenz
 
-[AGPL-3.0](LICENSE). Wer die App verändert und weitergibt oder online anbietet, muss den Quellcode unter derselben Lizenz offenlegen. Ausgenommen ist der QR-Leser `vendor/jsQR.js`, er steht unter [Apache-2.0](vendor/jsQR-LICENSE.txt).
+[AGPL-3.0](LICENSE)
