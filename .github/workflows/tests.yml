@@ -1,13 +1,15 @@
-name: Tests
+name: Tests und Veröffentlichung
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  # Ein neuer Stand im Pull Request ersetzt den alten Lauf. Auf main wird eine laufende Veröffentlichung nie abgebrochen.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   unit:
     name: Unit-Tests
@@ -38,3 +40,45 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+  veroeffentlichen:
+    name: Veröffentlichen
+    needs: [unit, e2e]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Dateien der App zusammenstellen
+        run: |
+          mkdir _site
+          # Alle Dateien außer Tests, Werkzeug und README
+          git ls-files -z | grep -zvE '^(\.|tests/|package(-lock)?\.json$|playwright\.config\.js$|README\.md$)' | xargs -0 cp --parents -t _site
+          # Alles, was die App offline braucht (Liste in sw.js), muss dabei sein
+          for f in $(grep '^const F=' sw.js | grep -o '"[^"]*"' | tr -d '"'); do test -e "_site/$f" || { echo "::error::$f fehlt"; exit 1; }; done
+          find _site -type f | sort
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: pages
+      - name: Prüfen, ob die neue Version online ist
+        env:
+          URL: ${{ steps.pages.outputs.page_url }}
+        run: |
+          for i in $(seq 1 30); do
+            ok=1
+            for f in index.html kern.js app.js style.css sw.js; do
+              curl -fsS "$URL$f?v=$GITHUB_SHA-$i" 2>/dev/null | cmp -s - "_site/$f" || ok=0
+            done
+            [ $ok = 1 ] && { echo "Online: $URL"; exit 0; }
+            sleep 10
+          done
+          echo "::error::Die neue Version ist nach fünf Minuten noch nicht online"
+          exit 1
