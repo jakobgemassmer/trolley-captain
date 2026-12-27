@@ -9,6 +9,16 @@ test("Zurück und Escape schließen Fenster, nicht die App", async ({ phone }) =
   expect(new URL(phone.page.url()).hash).toBe("#secret=" + await phone.secret());
 });
 
+test("Wolke zeigt den Abgleich, mit rotem X ohne Verbindung", async ({ phone, server }) => {
+  await phone.start(); const cloud = phone.$("#cl"), cross = phone.$("#cl svg");
+  await expect(cloud).toBeVisible(); await expect(cross).toBeHidden(); await expect(phone.$("header")).not.toContainText("synchron");
+  await cloud.click(); await expect(phone.$("#ts")).toContainText("Alles gespeichert");
+  server.offline = true; await phone.add("Milch"); await expect(cross).toBeVisible(); await expect(cloud).toHaveAccessibleName(/Keine Verbindung/);
+  await cloud.click(); server.offline = false; await phone.$("#ts").getByRole("button", { name: "Neu versuchen" }).click();
+  await expect(cross).toBeHidden(); await phone.synced();
+  await phone.page.evaluate(() => dispatchEvent(new Event("offline"))); await expect(cross).toBeVisible();
+});
+
 test("Geschäft löschen ist umkehrbar", async ({ phone }) => {
   await phone.start(["REWE", "dm"]); await phone.$("#gear").click(); await phone.$('.sr [data-m="x"]').nth(1).click();
   await expect(phone.$(".sr")).toHaveCount(1); await phone.$("#ts button").click(); await expect(phone.$(".sr")).toHaveCount(2);

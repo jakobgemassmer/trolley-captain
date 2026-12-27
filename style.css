@@ -41,7 +41,10 @@ h1{margin:0;font-size:1.7rem;line-height:1.1;font-weight:750;letter-spacing:-.02
 #lnt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25}
 #ln .ic{width:1.3rem;height:1.3rem;stroke-width:3;color:var(--acc)}
 #sub{color:var(--mut);font-size:.88rem;margin-top:4px;display:flex;align-items:center;gap:0 5px;white-space:nowrap}
-#sb2{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#sb1{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#cl{position:relative;border:0;background:none;font:inherit;font-size:1rem;line-height:1;padding:14px 10px;margin:-14px -6px}
+#cl svg{display:none;position:absolute;right:1px;bottom:7px;width:16px;height:16px;overflow:visible;fill:none;stroke:var(--dan);stroke-width:2.4;stroke-linecap:round}#cl .hf{stroke:var(--bg);stroke-width:5}
+#cl.bad svg{display:block}
 #wk{border:0;background:none;color:var(--acc);padding:10px;margin:-10px -8px;display:flex}#wk .ic{width:1.15rem;height:1.15rem}
 .gear.ppl{width:auto;border-radius:24px;padding:0 6px}
 .av{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;font-size:.92rem;color:#fff;background:#1f7a4a}
@@ -164,7 +167,7 @@ textarea,.fi{display:block;width:100%;border-radius:14px;border:1.5px solid var(
 .so #ts{bottom:auto;top:calc(14px + env(safe-area-inset-top,0px))}
 
 /* Sehr schmale Handys */
-@media(max-width:350px){#ib img,#wk+#sb2{display:none}#lnt{font-size:1.4rem}.it{gap:10px;padding-left:12px}.gear{width:44px}.emr{gap:0}}
+@media(max-width:350px){#ib img,#wk{display:none}#sub{font-size:.78rem}#lnt{font-size:1.4rem}.it{gap:10px;padding-left:12px}.gear{width:44px}.emr{gap:0}}
 
 /* Breite Bildschirme / Tablets: Inhalt zentriert, Sheet als schwebende Karte */
 @media(min-width:700px){#sh{bottom:24px;border-radius:28px;max-height:80dvh}.bar{border-radius:24px;bottom:12px;border:1px solid var(--line)}}

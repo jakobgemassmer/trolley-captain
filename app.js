@@ -136,7 +136,7 @@ const now=()=>Date.now();
 /* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
 const SB="https://imveeijdkunumxcuqlfj.supabase.co",WSB="wss://imveeijdkunumxcuqlfj.supabase.co";
 const KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltdmVlaWpka3VudW14Y3VxbGZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMzg0NjIsImV4cCI6MjExMTgxNDQ2Mn0.ANSVbFLaPQYpoujASgIO4-kgBSR-UwE6FqGEl0uNImw";
-let L=null,SY={cur:"",k:{}},CK=null,gtxt="",busy=false,again=false,kt,purged=false,OT=0;
+let L=null,SY={cur:"",k:{}},CK=null,net="",busy=false,again=false,kt,purged=false,OT=0;
 function loadSY(k){
   const R={cur:"",k:{}};
   try{const y=JSON.parse(localStorage.getItem(YS(k)));if(isObj(y)&&typeof y.cur==="string"&&y.cur.length<=40&&isObj(y.k)){R.cur=y.cur;Object.keys(y.k).slice(0,6000).forEach(x=>{if(x!=="__proto__"&&/^[ismp][A-Za-z0-9_-]{1,23}$/.test(x)&&Number.isFinite(y.k[x]))R.k[x]=y.k[x]})}}catch(e){}
@@ -176,10 +176,12 @@ function save(clean){
   try{localStorage.setItem(KS(CK),JSON.stringify(S))}catch(e){toast("Speichern nicht möglich")}
   if(!clean){again=true;if(L){clearTimeout(kt);kt=setTimeout(sync,800)}}
 }
+/* Stand des Abgleichs: Wolke = alles angekommen, Wolke mit rotem X = nicht. Tippen erklärt es. */
+const NET={ok:"Alles gespeichert und für alle aktuell",off:"Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",deny:"Der Zugriff auf diese Liste wurde abgelehnt",bad:"Die Daten vom Server sind ungültig"};
 function stat(){
   const v=vis(),d=v.filter(i=>i.d).length;
   $("sb1").textContent=v.length?d+" von "+v.length+" im Wagen":"Bereit zum Planen";
-  $("wk").hidden=!WK.s;$("sb2").textContent=gtxt?"· "+(gtxt==="☁️ synchron"&&$("shr").classList.contains("ppl")?"☁️":gtxt):"";
+  $("wk").hidden=!WK.s;const c=$("cl");c.hidden=!net;c.classList.toggle("bad",!!net&&net!=="ok");c.setAttribute("aria-label",NET[net]||"");
 }
 const u8=s=>new TextEncoder().encode(s);
 const b64u=a=>{let t="";a.forEach(c=>t+=String.fromCharCode(c));return btoa(t).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
@@ -286,19 +288,19 @@ function beat(S,e){
 async function sync(){
   if(!L){return}
   if(busy){again=true;return}
-  const c={L,S,SY};busy=true;again=false;gtxt="synchronisiere…";stat();
+  const c={L,S,SY};busy=true;again=false;stat();
   try{
     await pull(c);
     const e=entry(c.L.k);if(e&&beat(S,e))save(true);
     const n=await push(c);live(c);
-    gtxt="☁️ synchron";catLoad();
+    net="ok";catLoad();
     if(n)RT.ping();
     if(JN){JN=false;toast("„"+lname(entry(CK))+"“ ist jetzt bei deinen Listen",3500)}
     if(!purged){purged=true;
       fetch(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,c.L)}).catch(()=>{})}
   }catch(e){
     if(L!==c.L)return;
-    const s=e&&e.status;gtxt=s===-1?"Daten ungültig":(s===401||s===403)?"Zugriff verweigert":"offline"}
+    const s=e&&e.status;net=s===-1?"bad":(s===401||s===403)?"deny":"off"}
   busy=false;stat();
   if(again&&L)setTimeout(sync,300);
 }
@@ -363,7 +365,7 @@ async function openList(sec,o={}){
   if(!entry(k))return false;
   L={sec,id:d.id,key:d.key,k};
   if(CK!==k){S=add&&o.S?o.S:load(k);SY=loadSY(k);CK=k}
-  busy=false;again=false;purged=false;gtxt="";ce=null;EX=null;HOLD.clear();RD=false;JN=!!(add&&o.join);ASK=JN&&ME===null;
+  busy=false;again=false;purged=false;net="";ce=null;EX=null;HOLD.clear();RD=false;JN=!!(add&&o.join);ASK=JN&&ME===null;
   save(true);setHash();
   document.body.classList.remove("st");
   render();window.scrollTo(0,0);sync();RT.open();ibShow();obShow();coachList();
@@ -378,7 +380,7 @@ async function leaveList(){
   RT.bye({L,S,SY});
   lxDo(x=>{x.l=x.l.filter(z=>z.k!==e.k)});
   [KS(e.k),YS(e.k),...(e.k?[]:["tc-secret"])].forEach(k=>{try{localStorage.removeItem(k)}catch(x){}});
-  L=null;CK=null;S=fin({});SY={cur:"",k:{}};gtxt="";busy=false;EX=null;HOLD.clear();WK.end();
+  L=null;CK=null;S=fin({});SY={cur:"",k:{}};net="";busy=false;EX=null;HOLD.clear();WK.end();
   closeSheet();
   if(LX.l.length){await openList(LX.l[0].sec);return}
   setHash();render();document.body.classList.add("st");ibShow();
@@ -1050,6 +1052,7 @@ $("sg").onclick=e=>{
 };
 $("ov").onclick=()=>{AQ=[];closeSheet()};
 $("ln").onclick=()=>{if(L)listSheet()};
+$("cl").onclick=()=>toast(NET[net],net==="ok"?3000:5000,net==="ok"?null:{t:"Neu versuchen",f:sync});
 $("wk").onclick=()=>toast("Der Bildschirm bleibt beim Einkaufen an",3000);
 $("cok").onclick=()=>coachDone("l");$("cqk").onclick=()=>coachDone("q");
 $("gear").onclick=setSheet;
@@ -1083,6 +1086,7 @@ addEventListener("storage",e=>{if(e.key===LXK)LX=lxRead()});
 setInterval(()=>{if(L&&!document.hidden)sync()},15000);
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){if(qrOn)closeSheet();RT.close()}else if(L){sync();RT.open();WK.req()}});
+addEventListener("offline",()=>{if(L){net="off";stat()}});
 addEventListener("online",()=>{if(L){sync();RT.open()}flushOthers()});
 render();
 (async()=>{
