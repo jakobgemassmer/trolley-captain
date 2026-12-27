@@ -105,3 +105,14 @@ test("Ohne Kamera-Erlaubnis bleibt das Einfügen des Links", async ({ phone }) =
   await phone.page.addInitScript(() => { const getUserMedia = () => Promise.reject(new DOMException("nein", "NotAllowedError")); if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = getUserMedia; else Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia } }) });
   await phone.open(); await phone.$("#opn").click(); await expect(phone.$("#scm")).toContainText("Füge stattdessen den Link ein"); await expect(phone.$("#lk")).toBeVisible();
 });
+
+test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, kein Zoom auf dem iPhone", async ({ newPhone }) => {
+  const p = await newPhone({ viewport: { width: 390, height: 800 } }); await p.start(["REWE", "dm"]); await p.$("#ibx").click();
+  await p.add("Bananen, Äpfel, Trauben, Brot, Brötchen, Tomaten, Gurke, Paprika, Zwiebeln, Kartoffeln, Milch, Butter"); await expect(p.$("#list .sw")).toHaveCount(12); await p.page.evaluate(() => scrollTo(0, 0));
+  const visible = () => p.page.evaluate(() => { const y = document.querySelector(".bar").getBoundingClientRect().top; return [...document.querySelectorAll("#list .sw")].filter(e => e.getBoundingClientRect().bottom <= y).length });
+  await expect.poll(visible).toBeGreaterThanOrEqual(9);
+  for (const s of ["#list .it", "#list .mo", "#gear", "#shr", "#add"]) expect((await p.$(s).first().boundingBox()).height, s).toBeGreaterThanOrEqual(44);
+  const inputs = () => p.page.evaluate(() => [...document.querySelectorAll("input")].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.className));
+  expect(await inputs()).toEqual([]); await p.row("Milch").locator(".mo").click(); expect(await inputs()).toEqual([]); await p.$("#xf").click();
+  await p.$("#gear").click(); await p.$("#ms").click(); expect(await inputs()).toEqual([]); await p.$(".sr [data-g]").first().click(); await expect(p.$(".gg input").first()).toBeVisible(); expect(await inputs()).toEqual([]);
+});
