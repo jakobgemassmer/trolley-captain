@@ -1,0 +1,17 @@
+{
+  "name": "trolley-captain",
+  "private": true,
+  "description": "Gemeinsame Einkaufslisten fürs Handy. Die App selbst braucht keinen Build, dieses Paket dient nur den Tests.",
+  "scripts": {
+    "start": "node tests/server.js",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

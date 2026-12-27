@@ -1,0 +1,74 @@
+const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path"), vm = require("vm");
+/* kern.js ist ein normales Browser-Skript. Hier läuft es in einer eigenen Umgebung ohne Browser. */
+const ctx = vm.createContext({ TextEncoder });
+vm.runInContext(fs.readFileSync(path.join(__dirname, "../../kern.js"), "utf8"), ctx);
+const K = vm.runInContext("({splitQ,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,splitName,cid,cstr,cts,isObj,qrMatrix,qrSvg})", ctx);
+const known = names => { ctx.__n = names; vm.runInContext("KNOWN=new Map(__n.map(n=>[n,'x']))", ctx) };
+/* Objekte aus der anderen Umgebung haben einen anderen Prototyp */
+const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
+
+test("Menge aus dem Text lesen", async t => {
+  const cases = {
+    "Hackfleisch 500 g": ["Hackfleisch", "500 g"], "500g Hackfleisch": ["Hackfleisch", "500 g"], "6 Eier": ["Eier", "6"], "Eier 6": ["Eier", "6"],
+    "1,5 l Apfelsaft": ["Apfelsaft", "1,5 l"], "1.5 Liter Apfelsaft": ["Apfelsaft", "1,5 l"], "2x Joghurt": ["Joghurt", "2"], "Wasser 6x": ["Wasser", "6"],
+    "3 Dosen Mais": ["Mais", "3 Dosen"], "1 Dose Mais": ["Mais", "1 Dose"], "Cola Zero 2 Flaschen": ["Cola Zero", "2 Flaschen"], "½ Brot": ["Brot", "0,5"],
+    "1.000 g Mehl": ["Mehl", "1000 g"], "Reis 1kg": ["Reis", "1 kg"], "  Milch   2 ": ["Milch", "2"],
+  };
+  for (const [text, [n, q]] of Object.entries(cases)) await t.test(text, () => same(K.splitQ(text), { n, q }));
+});
+test("Zahlen, die zum Namen gehören, bleiben im Namen", async t => {
+  for (const text of ["Milch", "Mehl Typ 405", "Milch 1,5%", "7 Up", "Vitamin B12", "Sonnencreme LSF 50", "100 % Saft", "H-Milch", "42"])
+    await t.test(text, () => same(K.splitQ(text), { n: text, q: "" }));
+  await t.test("Produkt aus dem Katalog", () => { known(["duplo 10"]); same(K.splitQ("Duplo 10"), { n: "Duplo 10", q: "" }); known([]); same(K.splitQ("Duplo 10"), { n: "Duplo", q: "10" }) });
+});
+test("Gleiches Produkt: Mengen zusammenzählen", () => {
+  for (const [a, b, r] of [["", "", "2"], ["2", "3", "5"], ["500 g", "700 g", "1200 g"], ["1 kg", "500 g", "1,5 kg"], ["500 ml", "1 l", "1,5 l"], ["500 g", "", "500 g"], ["", "500 g", "500 g"], ["2", "500 g", "2 + 500 g"], ["1 Dose", "2 Dosen", "3 Dosen"]])
+    assert.equal(K.qSum(a, b), r, `${a || "–"} und ${b || "–"}`);
+});
+test("Gleichzeitig eingetragen: größere Menge gewinnt, unabhängig von der Reihenfolge", () => {
+  for (const [a, b, r] of [["", "2", "2"], ["2", "3", "3"], ["1 kg", "500 g", "1 kg"], ["900 g", "1 kg", "1 kg"]]) { assert.equal(K.qMax(a, b), r); assert.equal(K.qMax(b, a), r) }
+});
+test("Plus und Minus in passenden Schritten", () => {
+  for (const [q, d, r] of [["", 1, "2"], ["2", -1, ""], ["", -1, ""], ["500 g", 1, "600 g"], ["100 g", -1, "50 g"], ["50 g", -1, ""], ["1 l", 1, "1,5 l"], ["3 Dosen", -1, "2 Dosen"], ["2 Dosen", -1, "1 Dose"], ["nach Gefühl", 1, "nach Gefühl"]])
+    assert.equal(K.qStep(q, d), r, `${q || "–"} ${d > 0 ? "+" : "−"}`);
+});
+test("Eingabe an Kommas trennen, Dezimalkomma bleibt", () => {
+  same(K.segs("Milch, 1,5 l Apfelsaft; Eier\nBrot,,"), ["Milch", "1,5 l Apfelsaft", "Eier", "Brot"]);
+  same(K.segs("  ,; "), []);
+  assert.equal("Milch, 1,5 l Ap".slice(K.tailAt("Milch, 1,5 l Ap")), " 1,5 l Ap");
+  assert.equal(K.tailAt("Milch"), 0);
+});
+test("Schlüssel nur in gültiger Form annehmen", () => {
+  const s = "A".repeat(43);
+  assert.equal(K.parseSecret(s), s);
+  assert.equal(K.parseSecret(" https://example.org/app/#secret=" + s + " "), s);
+  assert.equal(K.parseSecret("#secret=" + s + "&also=" + "B".repeat(43)), s);
+  for (const x of ["", null, "https://example.org", "#secret=kurz", "A".repeat(129), "<script>" + s]) assert.equal(K.parseSecret(x), "", String(x));
+});
+test("Emoji vom Namen trennen", () => {
+  same(K.splitName("🏠 Zuhause"), ["🏠", "Zuhause"]);
+  same(K.splitName("🛋️ WG"), ["🛋️", "WG"]);
+  same(K.splitName("Urlaub"), ["", "Urlaub"]);
+  same(K.splitName(""), ["", ""]);
+});
+test("Fremde Daten säubern", () => {
+  assert.equal(K.cid("abc-1_Z"), "abc-1_Z");
+  for (const x of ["", "a b", "<b>", "x".repeat(24)]) assert.equal(K.cid(x), "");
+  assert.equal(K.cstr(" a\u0000b\n ", 10), "a b"); assert.equal(K.cstr("abcdef", 3), "abc"); assert.equal(K.cstr({}, 3), "");
+  assert.equal(K.cts(-1), 0); assert.equal(K.cts("x"), 0); assert.equal(K.cts(5.9), 5);
+  assert.ok(K.cts(9e15) <= Date.now() + 864e5, "Zeitstempel aus der fernen Zukunft werden begrenzt");
+  assert.equal(K.isObj([]), false); assert.equal(K.isObj(null), false); assert.equal(K.isObj({}), true);
+});
+test("QR-Code lässt sich wieder lesen", () => {
+  const jsQR = require("../../vendor/jsQR.js"), scale = 4, quiet = 4;
+  for (const len of [43, 128]) {
+    const text = "https://example.org/trolley-captain/#secret=" + "aB3_-xYz".repeat(16).slice(0, len), m = K.qrMatrix(text), size = (m.length + 2 * quiet) * scale, px = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const r = Math.floor(y / scale) - quiet, c = Math.floor(x / scale) - quiet, v = m[r] && m[r][c] ? 0 : 255;
+      px.set([v, v, v, 255], (y * size + x) * 4);
+    }
+    assert.equal(jsQR(px, size, size)?.data, text);
+  }
+  assert.throws(() => K.qrMatrix("x".repeat(300)), /zu lang/);
+  assert.match(K.qrSvg("Test"), /^<svg class="qr"/);
+});

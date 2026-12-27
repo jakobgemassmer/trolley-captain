@@ -155,9 +155,9 @@ textarea,.fi{display:block;width:100%;border-radius:14px;border:1.5px solid var(
 .qr{display:block;width:100%;height:auto}
 
 /* Hinweis (Toast) */
-#ts{position:fixed;left:50%;bottom:calc(11rem + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:26px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:9;font-size:.92rem;width:max-content;max-width:calc(100% - 28px);text-align:center;display:flex;align-items:center;gap:6px}
+#ts{position:fixed;left:50%;bottom:calc(11rem + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--acc);color:var(--on);padding:12px 18px;border-radius:26px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:9;font-size:.92rem;width:max-content;max-width:calc(100% - 28px);text-align:center;display:flex;align-items:center;gap:6px}
 #ts.act{padding:3px 6px 3px 18px;pointer-events:auto;text-align:left}
-#ts button{flex:none;border:0;background:none;min-height:46px;padding:0 12px;font:inherit;font-weight:700;color:#7fe0a8}
+#ts button{flex:none;border:0;background:none;min-height:46px;padding:0 12px;font:inherit;font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:3px}
 #ts.on{opacity:1;transform:translate(-50%,0)}
 
 /* Bei offenem Fenster oben, damit nichts verdeckt wird */
@@ -223,13 +223,12 @@ body.st #start{display:block}
 .hint.sm{font-size:.82rem;margin:10px 0 0}
 #scv{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;background:#000;margin-bottom:12px}
 /* Erklärungen */
-.bub{position:absolute;z-index:2;background:var(--ink);color:var(--bg);border-radius:18px;padding:14px 16px 6px;box-shadow:0 8px 30px rgba(0,0,0,.3);font-size:.95rem;line-height:1.4}
+.bub{position:absolute;z-index:2;background:var(--acc);color:var(--on);border-radius:18px;padding:14px 16px 6px;box-shadow:0 8px 30px rgba(0,0,0,.3);font-size:.95rem;line-height:1.4}
 .bub b{display:block;font-size:1.02rem}.bub p{margin:3px 0 0}
-.bub button{display:block;margin:0 -8px 0 auto;min-height:44px;padding:0 10px;border:0;background:none;font:inherit;font-weight:700;color:#7fe0a8}
+.bub button{display:block;margin:0 -8px 0 auto;min-height:44px;padding:0 10px;border:0;background:none;font:inherit;font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .bub::before{content:"";position:absolute;width:16px;height:16px;background:inherit;transform:rotate(45deg)}
 #co{left:16px;right:36px;top:calc(100% - 26px)}#co::before{top:-6px;left:34px}
 .bub.in{left:14px;right:14px;bottom:calc(100% + 6px)}.bub.in::before{bottom:-6px;left:34px}
-@media(prefers-color-scheme:dark){#ts button,.bub button{color:#1f7a4a}}
 /* Anleitung zum Installieren */
 .stps{list-style:none;counter-reset:s;margin:14px 0;padding:0;display:grid;gap:12px}
 .stps li{counter-increment:s;display:flex;gap:12px;align-items:center}

@@ -1,0 +1,64 @@
+const { test, expect } = require("./helfer");
+
+test("Zurück und Escape schließen Fenster, nicht die App", async ({ phone }) => {
+  await phone.start(); await phone.add("Milch");
+  await phone.$("#gear").click(); await phone.page.waitForTimeout(200); await phone.page.goBack(); await phone.closed(); await expect(phone.$("#lnt")).toBeVisible();
+  await phone.$("#gear").click(); expect(await phone.$("#list").evaluate(e => e.inert)).toBe(true);
+  await phone.page.keyboard.press("Escape"); await phone.closed(); await expect(phone.$("#gear")).toBeFocused();
+  expect(new URL(phone.page.url()).hash).toBe("#secret=" + await phone.secret());
+});
+
+test("Geschäft löschen ist umkehrbar", async ({ phone }) => {
+  await phone.start(["REWE", "dm"]); await phone.$("#gear").click(); await phone.$('.sr [data-m="x"]').nth(1).click();
+  await expect(phone.$(".sr")).toHaveCount(1); await phone.$("#ts button").click(); await expect(phone.$(".sr")).toHaveCount(2);
+});
+
+test("Gang-Namen sind beim Bearbeiten ganz lesbar", async ({ phone }) => {
+  await phone.start(); await phone.$("#gear").click(); await phone.$(".sr [data-g]").first().click(); await expect(phone.$(".gg input").first()).toBeVisible();
+  expect(await phone.$(".gg input").evaluateAll(l => l.filter(i => i.scrollWidth > i.clientWidth + 1).map(i => i.value))).toEqual([]);
+});
+
+for (const [name, o] of [["schmales Handy", { viewport: { width: 320, height: 640 } }], ["Dunkelmodus", { colorScheme: "dark" }], ["großer Bildschirm", { viewport: { width: 1100, height: 800 } }]])
+  test("Nichts läuft seitlich über, Hinweise in App-Grün: " + name, async ({ newPhone }) => {
+    const p = await newPhone(o); await p.open(); await p.$("#mk").click(); await p.$('[data-ob="REWE"]').click(); await p.$("#obk").click(); await expect(p.$("#co")).toBeVisible();
+    const fits = () => p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && $("sh").scrollWidth <= $("sh").clientWidth);
+    expect(await fits()).toBe(true); await p.$("#cok").click();
+    await p.add("Tiefgekühlte Himbeer-Joghurt-Schnitten Familienpackung 2 Pck, Milch"); await p.add("Milch"); await expect(p.$("#ts")).toContainText("Neue Menge: 2"); expect(await fits()).toBe(true);
+    const [green, toast, bubble] = await p.page.evaluate(() => ["#add", "#ts", "#co"].map(q => getComputedStyle(document.querySelector(q)).backgroundColor)); expect(toast).toBe(green); expect(bubble).toBe(green);
+    await p.row("Milch").locator(".mo").click(); expect(await fits()).toBe(true); await p.$("#xf").click(); await p.$("#shr").click(); expect(await fits()).toBe(true);
+  });
+
+test("Installieren auf Android öffnet den echten Dialog", async ({ newPhone }) => {
+  const p = await newPhone({ userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36" }); await p.start();
+  await p.$("#ibi").click(); await expect(p.$("#sh")).toContainText("App installieren"); await p.$("#ok").click(); await p.closed();
+  await p.page.evaluate(() => { const e = new Event("beforeinstallprompt"); e.prompt = () => { window.__asked = 1 }; e.userChoice = Promise.resolve({ outcome: "accepted" }); dispatchEvent(e) });
+  await p.$("#ibi").click(); expect(await p.page.evaluate(() => __asked)).toBe(1); await expect(p.$("#ib")).toBeHidden();
+});
+
+test("Installieren auf dem iPhone: Anleitung, Listen kommen mit", async ({ newPhone }) => {
+  const ua = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" };
+  const p = await newPhone(ua); await p.start(); await p.$("#ln").click(); await p.$("#nl").click(); await p.$("#nln").fill("WG"); await p.$("#nlk").click(); await expect(p.$("#lnt")).toHaveText("🛒 WG"); await p.closed();
+  await p.$("#ibi").click(); await expect(p.$("#sh")).toContainText("Zum Home-Bildschirm"); const hash = new URL(p.page.url()).hash; expect(hash).toContain("also=");
+  await p.$("#ok").click(); await p.closed(); expect(p.page.url()).not.toContain("also=");
+  const app = await newPhone(ua); await app.page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await app.open(hash); expect(await app.page.evaluate(() => LX.l.length)).toBe(2); await expect(app.$("#ib")).toBeHidden();
+});
+
+test("Geteilte Liste über eingefügten Link öffnen", async ({ phone, newPhone }) => {
+  await phone.start(); await phone.add("Milch"); await phone.synced();
+  const b = await newPhone(); await b.open(); await b.$("#opn").click(); await b.$("#lk").fill("https://example.org/quatsch"); await b.$("#jn").click(); await expect(b.$("#ts")).toContainText("kein gültiger Listen-Link");
+  await b.$("#lk").fill(new URL(phone.page.url()).href); await b.$("#jn").click(); await b.$("#nms").click(); await b.has("Milch");
+});
+
+test("QR-Code mit der Kamera scannen", async ({ phone, newPhone }) => {
+  await phone.start(); await phone.add("Milch"); await phone.synced(); const sec = await phone.secret();
+  /* Kamera durch ein Bild des QR-Codes ersetzen, erkannt wird er wirklich (jsQR) */
+  const b = await newPhone(); await b.page.addInitScript(() => {
+    delete window.BarcodeDetector; const md = navigator.mediaDevices || {};
+    md.getUserMedia = async () => { const c = document.createElement("canvas"); c.width = c.height = 480; const g = c.getContext("2d"), m = qrMatrix(window.__qr), k = Math.floor(420 / m.length);
+      const draw = () => { g.fillStyle = "#fff"; g.fillRect(0, 0, 480, 480); g.fillStyle = "#000"; m.forEach((r, y) => r.forEach((v, x) => { if (v) g.fillRect(30 + x * k, 30 + y * k, k, k) })) }; draw(); setInterval(draw, 50); return c.captureStream(20) };
+    if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { value: md });
+  });
+  await b.open(); await b.page.evaluate(s => { window.__qr = location.origin + location.pathname + "#secret=" + s }, sec);
+  await b.$("#opn").click(); await expect(b.$("#nmi")).toBeVisible({ timeout: 15_000 }); expect(await b.secret()).toBe(sec); expect(await b.page.evaluate(() => SC.st)).toBe(null); await b.$("#nms").click(); await b.has("Milch");
+});
