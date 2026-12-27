@@ -1,21 +1,37 @@
-# Trolley Captain
+# Trolley Captain <img src="icons/favicon.svg" alt="" height="36" align="absmiddle">
 
-Eine gemeinsame Einkaufsliste fürs Handy. Produkte eintragen, im Geschäft abhaken, alles nach Gängen sortiert. Änderungen erscheinen sofort auf allen gekoppelten Geräten.
+App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, auf Wunsch nach Gängen sortiert. Änderungen erscheinen sofort bei allen, die die Liste nutzen.
 
-**App öffnen:** https://jakobgemassmer.github.io/shopping-app/
+**App öffnen:** https://jakobgemassmer.github.io/trolley-captain/
 
 ## Funktionen
 
-- Eine Liste mit mehreren Geschäften
-- Sortierung nach Gängen, pro Geschäft einstellbar
-- Geschäfte, Gänge (inklusive Emoji) und die Zuordnung von Produkten zu Gängen lassen sich selbst anpassen
+- Mehrere Listen, jede einzeln mit anderen Personen teilbar
+- Mengen gleich mitschreiben: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Apfelsaft“. Mehrere Produkte trennt ein Komma.
+- Steht ein Produkt schon drauf, erhöht sich die Menge
+- Notiz pro Produkt, Vorschläge für oft gekaufte Produkte
+- Nach links wischen löscht, mit „Rückgängig“
+- Mehrere Geschäfte, pro Geschäft auf Wunsch nach Gängen sortiert. Geschäfte, Gänge (samt Emoji) und die Zuordnung der Produkte lassen sich anpassen.
+- Der Bildschirm bleibt beim Einkaufen an, wenn das Gerät es unterstützt
 - Funktioniert auch ohne Netz und gleicht später ab
-- Als App installierbar (Android: Installieren-Knopf, iPhone: Teilen > Zum Home-Bildschirm)
+- Als App installierbar (Android über den Knopf im Banner, iPhone mit Anleitung)
 
-## Geräte koppeln
+## Liste teilen
 
-Es gibt kein Konto. Auf dem ersten Gerät: Teilen-Symbol > „QR-Code zum Koppeln anzeigen“, auf dem zweiten Gerät scannen. Der QR-Code enthält den Schlüssel zur Liste, deshalb nicht fotografieren oder weiterschicken.
+Es gibt kein Konto. Teilen-Symbol > „Person einladen“ zeigt einen QR-Code und darunter „Link senden“. Die andere Person scannt den Code mit der Handykamera oder in der App über „Geteilte Liste öffnen“. Code und Link enthalten den Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern.
 
 ## Datenschutz
 
-Alle Einträge werden im Browser verschlüsselt, bevor sie gespeichert werden. Niemand außer den gekoppelten Geräten kann sie lesen. Ist der Link auf allen Geräten verloren, lässt sich die Liste nicht wiederherstellen.
+Einträge, Listennamen und Personennamen werden im Browser verschlüsselt, bevor sie gespeichert werden. Lesen kann sie nur, wer den Schlüssel hat. Ist er auf allen Geräten verloren, lässt sich die Liste nicht wiederherstellen.
+
+## Entwicklung
+
+Die App ist reines HTML, CSS und JavaScript, ohne Build.
+
+| Datei | Inhalt |
+| --- | --- |
+| `kern.js` | Reine Funktionen: Mengen lesen und rechnen, Schlüssel und fremde Daten prüfen, QR-Code erzeugen |
+| `app.js` | Oberfläche, Speicher, Verschlüsselung und Abgleich |
+| `sw.js` | Offline-Zwischenspeicher, lädt immer zuerst die neueste Version aus dem Netz |
+| `tests/unit` | Unit-Tests für `kern.js` |
+| `tests/e2e` | Tests der ganzen App im Browser, auch mit mehreren Handys gleichzeitig |

@@ -1,60 +1,3 @@
-/* QR-Code-Erzeugung (Byte-Modus, Fehlerkorrektur M, Version 1-10), ohne fremde Bibliothek */
-function qrMatrix(text){
-  const data=Array.from(new TextEncoder().encode(text));
-  const CAP=[14,26,42,62,84,106,122,152,180,213];
-  const BL=[[10,[[1,16]]],[16,[[1,28]]],[26,[[1,44]]],[18,[[2,32]]],[24,[[2,43]]],[16,[[4,27]]],[18,[[4,31]]],[22,[[2,38],[2,39]]],[22,[[3,36],[2,37]]],[26,[[4,43],[1,44]]]];
-  const AL=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
-  const v=CAP.findIndex(c=>c>=data.length);
-  if(v<0)throw new Error("Text zu lang für den QR-Code");
-  const ver=v+1,N=17+4*ver,[ecn,groups]=BL[v],nd=groups.reduce((a,[c,d])=>a+c*d,0);
-  const bits=[],put=(x,l)=>{for(let i=l-1;i>=0;i--)bits.push((x>>i)&1)};
-  put(4,4);put(data.length,ver<10?8:16);data.forEach(b=>put(b,8));
-  put(0,Math.min(4,nd*8-bits.length));while(bits.length%8)bits.push(0);
-  const cw=[];for(let i=0;i<bits.length;i+=8)cw.push(parseInt(bits.slice(i,i+8).join(""),2));
-  for(let p=0;cw.length<nd;p++)cw.push(p%2?17:236);
-  const EX=[],LG=[];for(let i=0,x=1;i<255;i++){EX[i]=x;LG[x]=i;x<<=1;if(x&256)x^=0x11d}
-  const mul=(a,b)=>a&&b?EX[(LG[a]+LG[b])%255]:0;
-  let g=[1];for(let i=0;i<ecn;i++){const h=[];g.forEach((c,j)=>{h[j]=(h[j]||0)^c;h[j+1]=(h[j+1]||0)^mul(c,EX[i])});g=h}
-  const rs=d=>{const r=new Array(ecn).fill(0);d.forEach(b=>{const f=b^r[0];r.shift();r.push(0);if(f)g.slice(1).forEach((c,i)=>{r[i]^=mul(c,f)})});return r};
-  const blocks=[];let pos=0;groups.forEach(([c,d])=>{for(let i=0;i<c;i++){blocks.push(cw.slice(pos,pos+d));pos+=d}});
-  const ecs=blocks.map(rs),out=[],maxd=Math.max(...blocks.map(b=>b.length));
-  for(let i=0;i<maxd;i++)blocks.forEach(b=>{if(i<b.length)out.push(b[i])});
-  for(let i=0;i<ecn;i++)ecs.forEach(e=>out.push(e[i]));
-  const fin=[];out.forEach(b=>{for(let i=7;i>=0;i--)fin.push((b>>i)&1)});
-  const M=Array.from({length:N},()=>new Array(N).fill(0)),F=Array.from({length:N},()=>new Array(N).fill(false));
-  const set=(r,c,x)=>{if(r>=0&&r<N&&c>=0&&c<N){M[r][c]=x;F[r][c]=true}};
-  const finder=(r,c)=>{for(let i=-1;i<=7;i++)for(let j=-1;j<=7;j++)set(r+i,c+j,(i>=0&&i<=6&&j>=0&&j<=6&&(i==0||i==6||j==0||j==6||(i>=2&&i<=4&&j>=2&&j<=4)))?1:0)};
-  finder(0,0);finder(0,N-7);finder(N-7,0);
-  for(let i=8;i<N-8;i++){set(6,i,i%2?0:1);set(i,6,i%2?0:1)}
-  const ap=AL[v],la=ap[ap.length-1];
-  ap.forEach(r=>ap.forEach(c=>{if((r==6&&c==6)||(r==6&&c==la)||(r==la&&c==6))return;for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)set(r+i,c+j,Math.max(Math.abs(i),Math.abs(j))!=1?1:0)}));
-  for(let i=0;i<9;i++){if(i!=6){set(8,i,0);set(i,8,0)}}for(let i=0;i<8;i++){set(8,N-1-i,0);set(N-1-i,8,0)}
-  if(ver>=7){let rem=ver;for(let i=0;i<12;i++)rem=(rem<<1)^((rem>>11)*0x1F25);const vb=(ver<<12)|rem;
-    for(let i=0;i<18;i++){const x=(vb>>i)&1,a=N-11+i%3,b=Math.floor(i/3);set(b,a,x);set(a,b,x)}}
-  let k=0;
-  for(let right=N-1;right>=1;right-=2){if(right==6)right=5;
-    for(let vert=0;vert<N;vert++)for(let j=0;j<2;j++){const x=right-j,y=((right+1)&2)==0?N-1-vert:vert;
-      if(!F[y][x]){M[y][x]=fin[k]||0;k++}}}
-  const MK=[(r,c)=>(r+c)%2==0,(r,c)=>r%2==0,(r,c)=>c%3==0,(r,c)=>(r+c)%3==0,(r,c)=>(Math.floor(r/2)+Math.floor(c/3))%2==0,(r,c)=>(r*c)%2+(r*c)%3==0,(r,c)=>((r*c)%2+(r*c)%3)%2==0,(r,c)=>(((r+c)%2)+(r*c)%3)%2==0];
-  const build=m=>{
-    const A=M.map((row,r)=>row.map((x,c)=>F[r][c]?x:(MK[m](r,c)?x^1:x)));
-    const d=m;let rem=d;for(let i=0;i<10;i++)rem=(rem<<1)^((rem>>9)*0x537);const fb=((d<<10)|rem)^0x5412,bt=i=>(fb>>i)&1;
-    for(let i=0;i<=5;i++)A[i][8]=bt(i);A[7][8]=bt(6);A[8][8]=bt(7);A[8][7]=bt(8);for(let i=9;i<15;i++)A[8][14-i]=bt(i);
-    for(let i=0;i<8;i++)A[8][N-1-i]=bt(i);for(let i=8;i<15;i++)A[N-15+i][8]=bt(i);
-    A[N-8][8]=1;return A};
-  const pen=A=>{let p=0;const R=A.map(r=>r.join("")),C=A[0].map((_,c)=>A.map(r=>r[c]).join(""));
-    [R,C].forEach(L=>L.forEach(s=>{(s.match(/0{5,}|1{5,}/g)||[]).forEach(x=>p+=x.length-2);(s.match(/(?=10111010000|00001011101)/g)||[]).forEach(()=>p+=40)}));
-    for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++){const a=A[r][c];if(a===A[r][c+1]&&a===A[r+1][c]&&a===A[r+1][c+1])p+=3}
-    const dk=A.flat().filter(x=>x).length,t=N*N;return p+(Math.ceil(Math.abs(dk*20-t*10)/t)-1)*10};
-  let best=null,bp=1e9;for(let m=0;m<8;m++){const A=build(m),p=pen(A);if(p<bp){bp=p;best=A}}
-  return best;
-}
-function qrSvg(text){
-  const g=qrMatrix(text),N=g.length,q=4;let d="";
-  g.forEach((row,r)=>{let c=0;while(c<N){if(row[c]){let e=c;while(e<N&&row[e])e++;d+=`M${c+q} ${r+q}h${e-c}v1h-${e-c}z`;c=e}else c++}});
-  return `<svg class="qr" viewBox="0 0 ${N+2*q} ${N+2*q}" shape-rendering="crispEdges" role="img" aria-label="QR-Code"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
-}
-
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -63,12 +6,6 @@ const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigat
 const ANDROID=/Android/.test(UA);
 const STANDALONE=!!((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone);
 document.body.classList.toggle("ios",IOS);document.body.classList.toggle("android",ANDROID);document.body.classList.toggle("app",STANDALONE);
-/* Prüfung aller Daten, die von außen kommen (Speicher, Datenbank) */
-const ID=/^[A-Za-z0-9_-]{1,23}$/,LIM={items:2000,stores:30,aisles:40,name:100,sname:40,aname:60,learn:3000,hist:1500};
-const cid=x=>{x=String(x);return ID.test(x)?x:""};
-const cstr=(x,n)=>typeof x==="string"?x.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,n):"";
-const cts=x=>{x=Number(x);return Number.isFinite(x)&&x>=0?Math.min(Math.floor(x),Date.now()+864e5):0};
-const isObj=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
 /* ---- Katalog aus Supabase (nur mit Listen-Kennung lesbar) ---- */
 const CATK="tc-cat";
 let CAT={p:[],s:[],a:[],e:[],at:0},CX={ex:new Map(),kw:[],sug:[],st:new Map(),dkw:{},emo:[]},catBusy=false;
@@ -88,7 +25,7 @@ function catSet(c){
   p.forEach(([t,a])=>{const k=t.toLowerCase();if(!ex.has(k))ex.set(k,a);if(k.length>=3&&/^[a-zäöüß]+$/.test(k))kw.push([k,stem(k),a])});
   s.forEach(e=>{[e[0],...e[1]].forEach(n=>{const k=nst(n);if(k&&!st.has(k))st.set(k,e)})});
   const dkw={};ga.forEach(x=>{dkw[x[0]]=x[3].split(/\s+/).filter(Boolean)});
-  CX={ex,kw,st,dkw,emo:ge,sug:p.filter(x=>x[2]).sort((a,b)=>a[3]-b[3]).map(x=>x[0])};
+  KNOWN=ex;CX={ex,kw,st,dkw,emo:ge,sug:p.filter(x=>x[2]).sort((a,b)=>a[3]-b[3]).map(x=>x[0])};
   return true;
 }
 try{catSet(JSON.parse(localStorage.getItem(CATK)))}catch(e){}
@@ -143,15 +80,14 @@ const defA=()=>CAT.a.map(([id,e,n])=>({id,name:(e?e+" ":"")+n}));
 /* Ersatz, solange noch keine Geschäfte gewählt sind (z. B. ohne Internet beim ersten Start) */
 const mkSt=()=>[{id:"sm",name:"Supermarkt",s:0,aisles:[],t:0}];
 const storeCat=n=>CX.st.get(nst(n))||null;
-/* Emoji für Gänge */
-const EMRE=/^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*)\s*/u;
-function splitName(n){const m=EMRE.exec(n||"");return m?[m[1],n.slice(m[0].length)]:["",n||""]}
 function emoSug(text){const t=text.toLowerCase(),pos=k=>Math.min(...k.split(" ").filter(Boolean).map(w=>{const i=t.indexOf(w);return i<0?1e9:i}));return CX.emo.map(([e,k],x)=>[pos(k),x,e]).filter(x=>x[0]<1e9).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2])}
 const K="tc-v1";
 function hbump(h,n){const k=n.toLowerCase();if(k==="__proto__")return;h[k]=[n,(h[k]?h[k][1]:0)+1];const ks=Object.keys(h).filter(x=>x!==k);if(ks.length>400){ks.sort((a,b)=>h[a][1]-h[b][1]);ks.slice(0,50).forEach(x=>delete h[x])}}
-let S=load(),cur=null,ce=null,qrOn=false,qt=null;
-function load(){
-  let j=null;try{j=JSON.parse(localStorage.getItem(K))}catch(e){}
+let S=fin({}),ce=null,qrOn=false,qt=null;
+/* Jede Liste hat eigene Speicherschlüssel. Die erste (vor der Mehrlisten-Version angelegte) behält die alten. */
+const KS=k=>K+(k?"."+k:""),YS=k=>"tc-sy"+(k?"."+k:"");
+function load(k){
+  let j=null;try{j=JSON.parse(localStorage.getItem(KS(k)))}catch(e){}
   if(!isObj(j))j={};
   try{return fin(migrate(j))}catch(e){return fin({})}
 }
@@ -168,7 +104,8 @@ function migrate(j){
   return j;
 }
 function fin(j){
-  const R={v:4,items:[],stores:[],learn:{},hist:{},gone:{},ob:j.ob?1:0},seenS=new Set();
+  const R={v:4,items:[],stores:[],learn:{},hist:{},gone:{},ppl:{},ob:j.ob?1:0},seenS=new Set();
+  if(isObj(j.ppl))Object.keys(j.ppl).slice(0,LIM.ppl).forEach(k=>{const p=j.ppl[k];if(k!=="__proto__"&&cid(k)&&isObj(p))R.ppl[k]={n:cstr(p.n,LIM.pname),t:cts(p.t),...(p.x?{x:1}:{})}});
   if(isObj(j.gone))Object.keys(j.gone).slice(0,200).forEach(k=>{const id=cid(k),t=cts(j.gone[k]);if(id&&id!=="__proto__")R.gone[id]=t});
   (Array.isArray(j.stores)?j.stores:[]).slice(0,LIM.stores).forEach(s=>{
     if(!isObj(s))return;const id=cid(s.id),name=cstr(s.name,LIM.sname);
@@ -183,7 +120,7 @@ function fin(j){
   (Array.isArray(j.items)?j.items:[]).slice(0,LIM.items).forEach(i=>{
     if(!isObj(i))return;const id=cid(i.id),n=cstr(i.n,LIM.name);if(!id||!n)return;
     const it={id,n,a:i.a?cid(i.a):"",s:i.s?cid(i.s):"",d:i.d?true:false,t:cts(i.t)};
-    if(i.x)it.x=1;R.items.push(it);
+    if(i.x)it.x=1;const q=cstr(i.q,LIM.q),o=cstr(i.o,LIM.note);if(q)it.q=q;if(o)it.o=o;R.items.push(it);
   });
   if(isObj(j.learn))Object.keys(j.learn).slice(0,LIM.learn).forEach(k=>{
     if(k==="__proto__"||k.length>200||k.indexOf("|")<1)return;const v=cid(j.learn[k]);if(v)R.learn[k]=v});
@@ -199,17 +136,53 @@ const now=()=>Date.now();
 /* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
 const SB="https://imveeijdkunumxcuqlfj.supabase.co",WSB="wss://imveeijdkunumxcuqlfj.supabase.co";
 const KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltdmVlaWpka3VudW14Y3VxbGZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMzg0NjIsImV4cCI6MjExMTgxNDQ2Mn0.ANSVbFLaPQYpoujASgIO4-kgBSR-UwE6FqGEl0uNImw";
-const SEC=/^[A-Za-z0-9_-]{43,128}$/;
-let L=null,SY={cur:"",k:{}},gtxt="",busy=false,again=false,kt,purged=false,PJ=null;
-try{const y=JSON.parse(localStorage.getItem("tc-sy"));if(isObj(y)&&typeof y.cur==="string"&&y.cur.length<=40&&isObj(y.k)){SY.cur=y.cur;Object.keys(y.k).slice(0,6000).forEach(k=>{if(k!=="__proto__"&&/^[ism][A-Za-z0-9_-]{1,23}$/.test(k)&&Number.isFinite(y.k[k]))SY.k[k]=y.k[k]})}}catch(e){}
-const saveSY=()=>{try{localStorage.setItem("tc-sy",JSON.stringify(SY))}catch(e){}};
+let L=null,SY={cur:"",k:{}},CK=null,net="",busy=false,again=false,kt,purged=false,OT=0;
+function loadSY(k){
+  const R={cur:"",k:{}};
+  try{const y=JSON.parse(localStorage.getItem(YS(k)));if(isObj(y)&&typeof y.cur==="string"&&y.cur.length<=40&&isObj(y.k)){R.cur=y.cur;Object.keys(y.k).slice(0,6000).forEach(x=>{if(x!=="__proto__"&&/^[ismp][A-Za-z0-9_-]{1,23}$/.test(x)&&Number.isFinite(y.k[x]))R.k[x]=y.k[x]})}}catch(e){}
+  return R;
+}
+/* ---- Verzeichnis der Listen auf diesem Gerät ----
+   Eintrag: k = Speicherschlüssel, sec = Geheimnis, n/nt = Name und Zeitstempel, me = eigene Kennung in dieser Liste
+   (je Liste verschieden, damit der Server Listen nicht miteinander verknüpfen kann).
+   Vor jeder Änderung wird neu gelesen, damit ein zweiter Tab keine Liste überschreibt. */
+const LXK="tc-lists";
+function lxRead(){
+  let j=null;try{j=JSON.parse(localStorage.getItem(LXK))}catch(e){}
+  const R={cur:"",l:[]};
+  if(isObj(j)&&Array.isArray(j.l)){
+    j.l.slice(0,LIM.lists).forEach(e=>{
+      if(!isObj(e)||typeof e.sec!=="string"||!SEC.test(e.sec)||typeof e.k!=="string"||!/^[a-z0-9]{0,20}$/.test(e.k)||R.l.some(x=>x.k===e.k||x.sec===e.sec))return;
+      R.l.push({k:e.k,sec:e.sec,n:cstr(e.n,LIM.lname),nt:cts(e.nt),me:cid(e.me)||uid()+uid()})});
+    R.cur=typeof j.cur==="string"?j.cur:"";
+  }
+  return R;
+}
+function lxDo(fn){LX=lxRead();fn(LX);try{localStorage.setItem(LXK,JSON.stringify(LX));return true}catch(e){toast("Speichern nicht möglich");return false}}
+let LX=lxRead(),NEWVER=false,CNEW=false;
+if(!LX.l.length){
+  let s0="";try{s0=localStorage.getItem("tc-secret")||""}catch(e){}
+  if(SEC.test(s0)){lxDo(x=>{x.l.push({k:"",sec:s0,n:"",nt:0,me:uid()+uid()});x.cur=""});NEWVER=true}
+}
+const entry=k=>LX.l.find(e=>e.k===k)||null;
+const lname=e=>e&&e.n||"Einkaufsliste";
+let ME=null;try{ME=localStorage.getItem("tc-me");if(ME!==null)ME=cstr(ME,LIM.pname)}catch(e){}
+{const e=entry(LX.cur)||LX.l[0];if(e){CK=e.k;S=load(CK);SY=loadSY(CK)}}
+const saveSY=c=>{if(entry(c.L.k))try{localStorage.setItem(YS(c.L.k),JSON.stringify(c.SY))}catch(e){}};
 function save(clean){
   const lim=now()-30*864e5;
   S.items=S.items.filter(i=>!i.x||i.t>lim);
-  try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast("Speichern nicht möglich")}
+  if(CK===null)return;
+  try{localStorage.setItem(KS(CK),JSON.stringify(S))}catch(e){toast("Speichern nicht möglich")}
   if(!clean){again=true;if(L){clearTimeout(kt);kt=setTimeout(sync,800)}}
 }
-function stat(){const v=vis(),d=v.filter(i=>i.d).length;$("sub").textContent=(v.length?d+" von "+v.length+" im Wagen":"Bereit zum Planen")+(gtxt?" · "+gtxt:"")}
+/* Stand des Abgleichs: Wolke = alles angekommen, Wolke mit rotem X = nicht. Tippen erklärt es. */
+const NET={ok:"Alles gespeichert und für alle aktuell",off:"Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",deny:"Der Zugriff auf diese Liste wurde abgelehnt",bad:"Die Daten vom Server sind ungültig"};
+function stat(){
+  const v=vis(),d=v.filter(i=>i.d).length;
+  $("sb1").textContent=v.length?d+" von "+v.length+" im Wagen":"Bereit zum Planen";
+  $("wk").hidden=!WK.s;const c=$("cl");c.hidden=!net;c.classList.toggle("bad",!!net&&net!=="ok");c.setAttribute("aria-label",NET[net]||"");
+}
 const u8=s=>new TextEncoder().encode(s);
 const b64u=a=>{let t="";a.forEach(c=>t+=String.fromCharCode(c));return btoa(t).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
 const unb64u=s=>{s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a};
@@ -224,76 +197,126 @@ async function derive(sec){
   const key=await crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt,info:u8("encryption-key")},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
   return{id:hex(new Uint8Array(idb)),key};
 }
-async function seal(rid,obj){
+async function seal(rid,obj,L){
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:u8(L.id+":"+rid)},L.key,u8(JSON.stringify(obj))));
   const o=new Uint8Array(12+ct.length);o.set(iv);o.set(ct,12);return b64u(o);
 }
-async function unseal(rid,data){
+async function unseal(rid,data,L){
   const a=unb64u(data);if(a.length<29)throw new Error("kurz");
   const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:a.slice(0,12),additionalData:u8(L.id+":"+rid)},L.key,a.slice(12));
   return JSON.parse(new TextDecoder().decode(pt));
 }
-const H=j=>({apikey:KEY,Authorization:"Bearer "+KEY,"x-list-id":L.id,...(j?{"Content-Type":"application/json"}:{})});
-async function pull(){
-  let q="";if(SY.cur){const ms=Date.parse(SY.cur);if(ms)q="&updated_at=gt."+encodeURIComponent(new Date(ms-5000).toISOString())}
+const H=(j,l=L)=>({apikey:KEY,Authorization:"Bearer "+KEY,"x-list-id":l.id,...(j?{"Content-Type":"application/json"}:{})});
+/* Sync arbeitet immer auf einem festen Satz c={L,S,SY}. Wird währenddessen die Liste gewechselt, bricht er ab. */
+const live=c=>{if(L!==c.L)throw{status:0}};
+const since=y=>{const ms=Date.parse(y.cur);return ms?"&updated_at=gt."+encodeURIComponent(new Date(ms-5000).toISOString()):""};
+async function pull(c){
+  const y=c.SY,first=!y.cur,q=since(y);
   const all=[];let off=0,n;
   do{
-    const r=await fetch(SB+"/rest/v1/items?select=id,data,deleted,t,updated_at"+q+"&order=updated_at.asc,id.asc&limit=1000&offset="+off,{headers:H(),cache:"no-store"});
+    const r=await fetch(SB+"/rest/v1/items?select=id,data,deleted,t,updated_at"+q+"&order=updated_at.asc,id.asc&limit=1000&offset="+off,{headers:H(0,c.L),cache:"no-store"});
     if(!r.ok)throw{status:r.status};
     const j=await r.json();if(!Array.isArray(j)||j.length>1000)throw{status:-1};
     all.push(...j);n=j.length;off+=n;
   }while(n===1000&&off<6000);
-  const p={s:[],i:[]},seen=[];let mx=Date.parse(SY.cur)||0;
+  const p={s:[],i:[]},ppl=[],seen=[];let mx=Date.parse(y.cur)||0,nm=null;
   for(const r of all){
     if(!isObj(r)||typeof r.id!=="string"||typeof r.data!=="string"||r.data.length>16384)continue;
-    const k=r.id[0],id=r.id.slice(1);if(!ID.test(id)||(k!=="i"&&k!=="s"))continue;
-    let o;try{o=await unseal(r.id,r.data)}catch(e){continue}
+    const k=r.id[0],id=r.id.slice(1);if(!ID.test(id)||(k!=="i"&&k!=="s"&&k!=="p"&&r.id!=="mname"))continue;
+    let o;try{o=await unseal(r.id,r.data,c.L)}catch(e){continue}
     if(!isObj(o))continue;
     const t=cts(o.t);if(t!==Number(r.t))continue;
-    if(k==="i")p.i.push([id,o.n,o.a,o.d?1:0,t,o.x?1:0,o.s]);
-    else p.s.push([id,o.name,o.f?1:0,o.al,t,o.x?1:0]);
+    if(k==="i")p.i.push([id,o.n,o.a,o.d?1:0,t,o.x?1:0,o.s,o.q,o.o,typeof o.q!=="string"]);
+    else if(k==="s")p.s.push([id,o.name,o.f?1:0,o.al,t,o.x?1:0]);
+    else if(k==="p")ppl.push([id,cstr(o.n,LIM.pname),t,o.x?1:0]);
+    else nm=[cstr(o.n,LIM.lname),t];
     seen.push([r.id,t]);
     const ms=Date.parse(r.updated_at);if(ms>mx)mx=ms;
   }
-  if(p.i.length||p.s.length){
-    try{merge(p)}catch(e){throw{status:-1}}
-    save(true);render();
-  }
-  seen.forEach(([rid,t])=>{SY.k[rid]=Math.max(SY.k[rid]||0,t)});
-  if(mx)SY.cur=new Date(mx).toISOString();
-  saveSY();
+  live(c);
+  const e=entry(c.L.k),neu=[];
+  if(nm&&e&&nm[0]&&nm[1]>e.nt)lxDo(x=>{const a=x.l.find(z=>z.k===e.k);if(a){a.n=nm[0];a.nt=nm[1]}});
+  ppl.forEach(([id,n,t,x])=>{
+    const o=S.ppl[id];if(o&&o.t>=t)return;
+    if(!o&&Object.keys(S.ppl).length>=LIM.ppl)return;
+    if(!x&&(!o||o.x)&&!first&&e&&id!==e.me)neu.push(n);
+    S.ppl[id]={n,t,...(x?{x:1}:{})};
+  });
+  if(p.i.length||p.s.length){try{merge(p)}catch(e){throw{status:-1}}}
+  /* Platzhalter-Geschäft einer frisch geteilten Liste entfernen, wenn die Liste eigene Geschäfte hat */
+  const sm=first&&S.stores.length>1&&st("sm");
+  if(sm&&!sm.t&&!p.s.some(x=>x[0]==="sm"))dropStore("sm");
+  if(p.i.length||p.s.length||ppl.length||nm){save(true);render()}
+  seen.forEach(([rid,t])=>{y.k[rid]=Math.max(y.k[rid]||0,t)});
+  if(mx)y.cur=new Date(mx).toISOString();
+  saveSY(c);
+  if(neu.length)joined(neu);
 }
-async function push(){
-  const w=[];
-  S.items.forEach(i=>{const rid="i"+i.id;if(!(rid in SY.k)||i.t>SY.k[rid])w.push([rid,{n:i.n,a:i.a,s:i.s||"",d:i.d?1:0,x:i.x?1:0,t:i.t},i.t,!!i.x])});
+/* Alles, was der Server noch nicht hat */
+function outbox({L,S,SY}){
+  const w=[],e=entry(L.k),put=(rid,o,t,del)=>{if(!(rid in SY.k)||t>SY.k[rid])w.push([rid,o,t,!!del])};
+  S.items.forEach(i=>put("i"+i.id,{n:i.n,a:i.a,s:i.s||"",d:i.d?1:0,x:i.x?1:0,t:i.t,q:i.q||"",...(i.o?{o:i.o}:{})},i.t,i.x));
   if(!("mlist" in SY.k))w.push(["mlist",{v:1,t:0},0,false]);
-  Object.keys(S.gone).forEach(id=>{const rid="s"+id,t=S.gone[id];if(!(rid in SY.k)||t>SY.k[rid])w.push([rid,{name:"x",f:0,al:[],x:1,t},t,false])});
-  S.stores.forEach(s=>{const rid="s"+s.id,t=s.t||0;if(!(rid in SY.k)||t>SY.k[rid])w.push([rid,{name:s.name,f:s.s?1:0,al:s.aisles.map(a=>[a.id,a.name]),t},t,false])});
+  Object.keys(S.gone).forEach(id=>put("s"+id,{name:"x",f:0,al:[],x:1,t:S.gone[id]},S.gone[id]));
+  S.stores.forEach(s=>put("s"+s.id,{name:s.name,f:s.s?1:0,al:s.aisles.map(a=>[a.id,a.name]),t:s.t||0},s.t||0));
+  if(e){
+    if(e.nt)put("mname",{n:e.n,t:e.nt},e.nt);
+    const m=S.ppl[e.me];if(m)put("p"+e.me,{n:m.n,x:m.x?1:0,t:m.t},m.t);
+  }
+  return w;
+}
+async function push(c){
+  const w=outbox(c);
   for(let x=0;x<w.length;x+=100){
     const ch=w.slice(x,x+100),body=[];
-    for(const [rid,o,t,del] of ch)body.push({list_id:L.id,id:rid,data:await seal(rid,o),deleted:del,t});
-    const r=await fetch(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
+    for(const [rid,o,t,del] of ch)body.push({list_id:c.L.id,id:rid,data:await seal(rid,o,c.L),deleted:del,t});
+    const r=await fetch(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true,c.L),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
     if(!r.ok)throw{status:r.status};
-    ch.forEach(([rid,,t])=>{SY.k[rid]=Math.max(SY.k[rid]||0,t)});
+    ch.forEach(([rid,,t])=>{c.SY.k[rid]=Math.max(c.SY.k[rid]||0,t)});
   }
-  saveSY();return w.length;
+  saveSY(c);return w.length;
+}
+/* Eigenen Eintrag in der Personenliste aktuell halten (höchstens zweimal am Tag, sonst nur bei neuem Namen) */
+let ASK=false; /* Beim Beitreten wird gerade nach dem Namen gefragt: erst danach melden, sonst erscheint man namenlos */
+function beat(S,e){
+  if(ASK)return false;
+  const m=S.ppl[e.me],n=ME||"";
+  if(m&&!m.x&&m.n===n&&m.t>now()-12*36e5)return false;
+  S.ppl[e.me]={n,t:Math.max(now(),m?m.t+1:0)};return true;
 }
 async function sync(){
   if(!L){return}
   if(busy){again=true;return}
-  busy=true;again=false;let ok=false;const me=L;gtxt="synchronisiere…";stat();
+  const c={L,S,SY};busy=true;again=false;stat();
   try{
-    await pull();
-    const n=await push();
-    if(L!==me)throw{status:0};
-    ok=true;gtxt="☁️ synchron";catLoad();
+    await pull(c);
+    const e=entry(c.L.k);if(e&&beat(S,e))save(true);
+    const n=await push(c);live(c);
+    net="ok";catLoad();
     if(n)RT.ping();
+    if(JN){JN=false;toast("„"+lname(entry(CK))+"“ ist jetzt bei deinen Listen",3500)}
     if(!purged){purged=true;
-      fetch(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H()}).catch(()=>{})}
-  }catch(e){const c=e&&e.status;gtxt=c===-1?"Daten ungültig":(c===401||c===403)?"Zugriff verweigert":"offline"}
+      fetch(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,c.L)}).catch(()=>{})}
+  }catch(e){
+    if(L!==c.L)return;
+    const s=e&&e.status;net=s===-1?"bad":(s===401||s===403)?"deny":"off"}
   busy=false;stat();
   if(again&&L)setTimeout(sync,300);
+}
+/* Nicht geöffnete Listen: noch nicht gesendete Änderungen nachreichen */
+async function flushOthers(){
+  for(const e of LX.l.slice()){
+    if(e.k===CK)continue;
+    try{
+      const s=load(e.k),y=loadSY(e.k),m=s.ppl[e.me];
+      if(m&&!m.x&&m.n!==(ME||"")){beat(s,e);localStorage.setItem(KS(e.k),JSON.stringify(s))}
+      const c={L:{k:e.k,sec:e.sec},S:s,SY:y};
+      if(!y.cur||!outbox(c).length)continue;
+      const d=await derive(e.sec);if(e.k===CK)continue;
+      c.L={k:e.k,sec:e.sec,id:d.id,key:d.key};await push(c);
+    }catch(x){}
+  }
 }
 /* Echtzeit: Supabase Realtime Broadcast (Kanal = list_id). Es wird nur "es gab eine Änderung" gemeldet, keine Daten. */
 const RT={ws:null,hb:0,tm:0,rc:0,seq:0,
@@ -315,30 +338,69 @@ const RT={ws:null,hb:0,tm:0,rc:0,seq:0,
     ws.onerror=()=>{try{ws.close()}catch(e){}};
   },
   close(){clearTimeout(RT.tm);clearInterval(RT.hb);const w=RT.ws;RT.ws=null;if(w){w.onclose=null;try{w.close()}catch(e){}}},
-  ping(){if(L)RT.send({topic:RT.topic(),event:"broadcast",payload:{type:"broadcast",event:"ch",payload:{}},ref:String(++RT.seq),join_ref:"1"})}
+  msg:tp=>({topic:tp,event:"broadcast",payload:{type:"broadcast",event:"ch",payload:{}},ref:String(++RT.seq),join_ref:"1"}),
+  ping(){if(L)RT.send(RT.msg(RT.topic()))},
+  /* Liste wechseln oder verlassen: letzte Änderungen hochladen, den anderen Bescheid geben, erst dann die Verbindung schließen */
+  bye(c){
+    const w=RT.ws,tp=L?RT.topic():"";if(w)w.onclose=w.onmessage=null;RT.ws=null;RT.close();
+    const end=n=>{if(w)try{if(n&&w.readyState===1)w.send(JSON.stringify(RT.msg(tp)));w.close()}catch(e){}};
+    if(c.L)push(c).then(end,()=>end(0));else end(0);
+  }
 };
-function parseSecret(t){
-  t=String(t||"").trim();const m=/secret=([A-Za-z0-9_-]+)/.exec(t);
-  const s=m?m[1]:(/^[A-Za-z0-9_-]+$/.test(t)?t:"");return SEC.test(s)?s:"";
-}
-async function useList(sec,fresh,isNew){
+/* Adresse zeigt immer auf die offene Liste, damit Neuladen und Lesezeichen funktionieren */
+const setHash=x=>{try{history.replaceState(history.state,"",location.pathname+location.search+(L?"#secret="+L.sec+(x||""):""))}catch(e){}};
+let JN=false;
+/* Liste öffnen. Unbekannte Geheimnisse kommen als weitere Liste dazu, vorhandene Listen bleiben unberührt.
+   o.S = Startinhalt einer neuen Liste, o.name = Name, o.join = von jemandem geteilt */
+async function openList(sec,o={}){
+  const t=++OT;
   let d;try{d=await derive(sec)}catch(e){toast("Link ungültig");return false}
-  RT.close();clearTimeout(kt);
-  L={sec,id:d.id,key:d.key};busy=false;purged=false;gtxt="";
-  try{localStorage.setItem("tc-secret",sec)}catch(e){}
-  if(fresh){S=fin({ob:isNew?1:0});SY={cur:"",k:{}};save(true);saveSY();cur=null;ce=null}
-  try{history.replaceState(null,"",location.pathname+location.search+"#secret="+sec)}catch(e){}
+  if(t!==OT)return false;
+  if(L&&L.sec===sec){setHash();return true}
+  let e=LX.l.find(x=>x.sec===sec);const add=!e;
+  if(add&&LX.l.length>=LIM.lists){toast("Höchstens "+LIM.lists+" Listen");return false}
+  RT.bye({L,S,SY});clearTimeout(kt);toastOff();
+  const k=add?uid()+uid():e.k;
+  lxDo(x=>{if(add)x.l.push({k,sec,n:o.name||"",nt:o.name?now():0,me:uid()+uid()});x.cur=k});
+  if(!entry(k))return false;
+  L={sec,id:d.id,key:d.key,k};
+  if(CK!==k){S=add&&o.S?o.S:load(k);SY=loadSY(k);CK=k}
+  busy=false;again=false;purged=false;net="";ce=null;EX=null;HOLD.clear();RD=false;JN=!!(add&&o.join);ASK=JN&&ME===null;
+  save(true);setHash();
   document.body.classList.remove("st");
-  render();sync();RT.open();ibShow();obShow();return true;
+  render();window.scrollTo(0,0);sync();RT.open();ibShow();obShow();coachList();
+  if(ASK)nameSheet(closeSheet,true);
+  return true;
 }
-function leaveList(){
-  RT.close();clearTimeout(kt);L=null;
-  ["tc-secret",K,"tc-sy"].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});
-  S=fin({});SY={cur:"",k:{}};gtxt="";
-  try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
-  closeSheet();render();document.body.classList.add("st");ibShow();
+const newSec=()=>{const r=new Uint8Array(32);crypto.getRandomValues(r);return b64u(r)};
+async function leaveList(){
+  const e=entry(CK);if(!L||!e)return;
+  clearTimeout(kt);
+  if(S.ppl[e.me]){S.ppl[e.me].x=1;S.ppl[e.me].t=Math.max(now(),S.ppl[e.me].t+1)}
+  RT.bye({L,S,SY});
+  lxDo(x=>{x.l=x.l.filter(z=>z.k!==e.k)});
+  [KS(e.k),YS(e.k),...(e.k?[]:["tc-secret"])].forEach(k=>{try{localStorage.removeItem(k)}catch(x){}});
+  L=null;CK=null;S=fin({});SY={cur:"",k:{}};net="";busy=false;EX=null;HOLD.clear();WK.end();
+  closeSheet();
+  if(LX.l.length){await openList(LX.l[0].sec);return}
+  setHash();render();document.body.classList.add("st");ibShow();
 }
-function toast(m,ms){const t=$("ts");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),ms||2600)}
+/* Kurze Meldung unten, auf Wunsch mit einem Knopf (z. B. Rückgängig) */
+function toast(m,ms,act){
+  const t=$("ts");t.textContent="";const a=document.createElement("span");a.textContent=m;t.append(a);
+  if(act){const b=document.createElement("button");b.textContent=act.t;b.onclick=()=>{toastOff();act.f()};t.append(b)}
+  t.classList.toggle("act",!!act);t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(toastOff,ms||(act?5000:2600));
+}
+function toastOff(){clearTimeout(toast.h);$("ts").classList.remove("on","act")}
+/* Merkt sich den Zustand von Einträgen und gibt eine Funktion zurück, die ihn wiederherstellt */
+function undoer(items){
+  const c=L,b=items.map(i=>({...i}));
+  return()=>{
+    if(L!==c)return;
+    b.forEach(o=>{const x=S.items.find(y=>y.id===o.id);if(!x)return;const t=Math.max(now(),x.t+1);Object.keys(x).forEach(k=>delete x[k]);Object.assign(x,o,{t})});
+    save();render();
+  };
+}
 const has=(s,id)=>s.aisles.some(a=>a.id===id);
 function guess(n,sd){
   const s=st(sd);if(!s||!s.s)return "";
@@ -346,52 +408,121 @@ function guess(n,sd){
   if(L&&has(s,L))return L;
   return mapAisle(s,catAisle(n));
 }
-function sugg(q){
-  const f=q.split(/[,;\n]/).pop().trim().toLowerCase();
+const openHas=n=>{const k=n.toLowerCase();return S.items.some(i=>!i.x&&!i.d&&i.n.toLowerCase()===k)};
+function sugg(f){
+  f=f.trim().toLowerCase();
   if(!f)return[];
   const out=[],seen=new Set();
   const push=(n,sc)=>{const k=n.toLowerCase();if(seen.has(k)||k===f)return;seen.add(k);out.push([sc,n])};
-  Object.values(S.hist).concat(S.items.map(i=>[i.n,1])).forEach(([n,c])=>{const k=n.toLowerCase();if(k.startsWith(f))push(n,1000+c);else if(f.length>1&&k.includes(" "+f))push(n,500+c)});
+  Object.values(S.hist).filter(([n])=>!splitQ(n).q).concat(S.items.map(i=>[i.n,1])).forEach(([n,c])=>{const k=n.toLowerCase();if(k.startsWith(f))push(n,1000+c);else if(f.length>1&&k.includes(" "+f))push(n,500+c)});
   CX.sug.forEach((n,x)=>{const k=n.toLowerCase();if(k.startsWith(f))push(n,100-x/100);else if(f.length>1&&k.includes(" "+f))push(n,50-x/100)});
   return out.sort((a,b)=>b[0]-a[0]||a[1].localeCompare(b[1],"de")).slice(0,6).map(x=>x[1]);
 }
-function showSg(){const l=sugg($("in").value),g=$("sg");g.classList.toggle("on",l.length>0);g.innerHTML=l.map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join("")}
+/* Oft Gekauftes, das gerade nicht auf der Liste steht. Neue Listen starten mit gängigen Produkten. */
+function often(){
+  const l=Object.values(S.hist).filter(([n])=>!splitQ(n).q).sort((a,b)=>b[1]-a[1]).map(x=>x[0]),seen=new Set();
+  return l.concat(CX.sug).filter(n=>{const k=n.toLowerCase();if(seen.has(k)||openHas(n))return false;seen.add(k);return true}).slice(0,12);
+}
+function showSg(){
+  const v=$("in").value,t=v.slice(tailAt(v)),g=$("sg");let h="";
+  if(t.trim()){
+    const p=splitQ(t);
+    h=(p.q?`<em>Menge: <b>${esc(p.q)}</b></em>`:"")+sugg(p.n).map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join("");
+  }else if(document.activeElement===$("in")){
+    const l=often();if(l.length)h="<em>Oft</em>"+l.map(n=>`<button data-a="${esc(n)}">${esc(n)}</button>`).join("");
+  }
+  g.classList.toggle("on",!!h);g.innerHTML=h;
+}
 const st=id=>S.stores.find(s=>s.id===id);
 const sid=i=>st(i.s)?i.s:(S.stores[0]?S.stores[0].id:"");
 const vis=()=>S.items.filter(i=>!i.x&&(S.view==="all"||sid(i)===S.view));
-const IC={more:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>`, up:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`, dn:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`, x:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`, cmp:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>`};
-const row=i=>`<div class="it${i.d?" d":""}" data-id="${esc(i.id)}"><button class="ck" aria-label="Abhaken"></button><span class="nm">${esc(i.n)}${i.d&&S.view==="all"?`<small> · ${esc(st(sid(i)).name)}</small>`:""}</span><button class="mo" aria-label="Mehr">${IC.more}</button></div>`;
+const IC={plus:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,minus:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>`,pen:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>`,scan:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>`,link:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>`,ok:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5 9-12"/></svg>`,ios:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5v12h14V9h-3M12 15V3M8.5 6.5L12 3l3.5 3.5"/></svg>`,shr:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/></svg>`,
+  more:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>`, up:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`, dn:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`, x:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`, cmp:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>`};
+/* EX = aufgeklapptes Produkt, XG = Gang-Auswahl darin offen, HOLD = gerade abgehakt (bleibt noch kurz stehen), FL = kurz hervorheben */
+let EX=null,XG=false,FL=null,RD=false;
+const HOLD=new Set();
+const row=i=>`<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true">Löschen</div><div class="it${i.d?" d":""}${FL===i.id?" hi":""}"><button class="ck" role="checkbox" aria-checked="${i.d?"true":"false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d&&S.view==="all"&&!HOLD.has(i.id)?`<small> · ${esc(st(sid(i)).name)}</small>`:""}${i.o?`<small class="nt">${esc(i.o)}</small>`:""}</span>${i.q?`<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>`:""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${EX===i.id}">${IC.more}</button></div>${EX===i.id?panel(i):""}</div>`;
+function panel(i){
+  const s=st(sid(i)),a=s.aisles.find(x=>x.id===i.a);
+  return `<div class="ex"><label class="fl" for="xn">Produkt</label><input class="fi" id="xn" value="${esc(i.n)}" maxlength="${LIM.name}" autocomplete="off" enterkeyhint="done">`
+    +`<div class="qr1"><label class="fl" for="xq">Menge</label><div class="stp"><button id="xm" aria-label="Weniger"${i.q?"":" disabled"}>${IC.minus}</button><input id="xq" value="${esc(i.q||"1")}" maxlength="${LIM.q}" autocomplete="off" enterkeyhint="done"><button id="xp" aria-label="Mehr">${IC.plus}</button></div></div>`
+    +`<label class="fl" for="xo">Notiz</label><input class="fi" id="xo" value="${esc(i.o||"")}" maxlength="${LIM.note}" placeholder="z. B. laktosefrei" autocomplete="off" enterkeyhint="done">`
+    +(S.stores.length>1?`<p class="fl">Geschäft</p><div class="chips">${S.stores.map(x=>`<button class="chip${x.id===s.id?" on":""}" data-s="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`:"")
+    +(s.s?`<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${XG?s.aisles.map(x=>`<button class="chip${x.id===i.a?" on":""}" data-a="${esc(x.id)}">${esc(x.name)}</button>`).join(""):`<button class="chip on" id="xg">${esc(a?a.name:"🛒 Sonstiges")}</button><button class="chip" id="xg2">Ändern</button>`}</div>`:"")
+    +`<div class="exb"><button class="del" id="xd">Löschen</button><button class="fin" id="xf">Fertig</button></div></div>`;
+}
+const opn=l=>l.filter(i=>!i.d).length;
 function grp(s,l){
   if(!s.s)return l.map(row).join("");
+  const hd=(n,x)=>`<h3>${n}${opn(x)?`<span>${opn(x)}</span>`:""}</h3>`+x.map(row).join("");
   let h="";
-  s.aisles.forEach(a=>{const x=l.filter(i=>i.a===a.id);if(x.length)h+=`<h3>${esc(a.name)}<span>${x.length}</span></h3>`+x.map(row).join("")});
+  s.aisles.forEach(a=>{const x=l.filter(i=>i.a===a.id);if(x.length)h+=hd(esc(a.name),x)});
   const r=l.filter(i=>!has(s,i.a));
-  if(r.length)h+=`<h3>🛒 Sonstiges<span>${r.length}</span></h3>`+r.map(row).join("");
+  if(r.length)h+=hd("🛒 Sonstiges",r);
   return h;
 }
 function render(){
-  const v=vis(),open=v.filter(i=>!i.d),done=v.filter(i=>i.d);
-  stat();
-  $("prog").style.width=(v.length?done.length/v.length*100:0)+"%";
+  const v=vis(),open=v.filter(i=>!i.d||HOLD.has(i.id)),done=v.filter(i=>i.d&&!HOLD.has(i.id));
+  headr();stat();
+  $("prog").style.width=(v.length?v.filter(i=>i.d).length/v.length*100:0)+"%";
   const cnt=id=>S.items.filter(i=>!i.x&&!i.d&&(id==="all"||sid(i)===id)).length;
-  $("tabs").innerHTML=[["all","Alle"],...S.stores.map(s=>[s.id,s.name])].map(([id,n])=>`<button class="tab${S.view===id?" on":""}" data-v="${esc(id)}">${esc(n)}<i>${cnt(id)||""}</i></button>`).join("");
-  $("tg").innerHTML="<em>Für</em>"+S.stores.map(s=>`<button data-t="${esc(s.id)}" class="${S.sel===s.id?"on":""}">${esc(s.name)}</button>`).join("");
+  $("tabs").innerHTML=[["all","Alle"],...S.stores.map(s=>[s.id,s.name])].map(([id,n])=>`<button class="tab${S.view===id?" on":""}" data-v="${esc(id)}"${S.view===id?' aria-current="true"':""}>${esc(n)}<i>${cnt(id)||""}</i></button>`).join("");
+  $("tg").innerHTML="<em>Für</em>"+S.stores.map(s=>`<button data-t="${esc(s.id)}" class="${S.sel===s.id?"on":""}" aria-pressed="${S.sel===s.id}">${esc(s.name)}</button>`).join("");
+  /* Während in der Liste getippt oder gewischt wird, bleibt sie stehen und wird danach neu gezeichnet */
+  const f=document.activeElement,inL=f&&$("list").contains(f);
+  if((inL&&f.tagName==="INPUT")||(SW&&SW.on)){RD=true;return}
+  RD=false;
   let h="";
-  S.stores.forEach(s=>{const l=open.filter(i=>sid(i)===s.id);if(l.length)h+=`<section>${S.view==="all"?`<h4>${esc(s.name)}<span>${l.length}</span></h4>`:""}${grp(s,l)}</section>`});
+  S.stores.forEach(s=>{const l=open.filter(i=>sid(i)===s.id);if(l.length)h+=`<section>${S.view==="all"?`<h4>${esc(s.name)}${opn(l)?`<span>${opn(l)}</span>`:""}</h4>`:""}${grp(s,l)}</section>`});
   if(done.length)h+=`<section><h3>✓ Im Wagen<span>${done.length}</span><button id="clr">Leeren</button></h3>${done.map(row).join("")}</section>`;
-  if(!v.length)h=`<div class="empty"><b>🛒</b>Noch nichts auf der Liste.<br>Wähle unten das Geschäft und tippe ein Produkt ein – mehrere gehen auch mit Komma getrennt.</div>`;
-  $("list").innerHTML=h;
+  if(!v.length)h=`<div class="empty"><b>🛒</b>Noch nichts auf der Liste.<br>Wähle unten das Geschäft und tippe ein Produkt ein, gern mit Menge. Mehrere trennst du mit Komma.</div>`;
+  const fk=inL?f.id||(f.classList.contains("ck")?"ck":f.classList.contains("mo")?"mo":""):"",fr=inL&&f.closest(".sw");
+  $("list").innerHTML=h;SW=null; /* begonnenes Wischen gehört zu einer Zeile, die es nicht mehr gibt */
+  if(fk){const r=fr&&rowEl(fr.dataset.id),n=r&&(fk==="ck"||fk==="mo"?r.querySelector("."+fk):$(fk));if(n&&n.focus)n.focus({preventScroll:true})}
+}
+const rowEl=id=>[...$("list").querySelectorAll(".sw")].find(x=>x.dataset.id===id)||null;
+const late=()=>setTimeout(()=>{if(RD)render()},300);
+/* Kopf: Name der Liste, Personen */
+/* Farbe als Klasse, weil die Inhaltsrichtlinie der Seite keine style-Attribute erlaubt */
+const pcol=(n,used)=>{if(!n)return"x";let c=[...n.toLowerCase()].reduce((a,x)=>(a*31+x.codePointAt(0))>>>0,7)%7;for(let i=0;i<7&&used&&used.has(c);i++)c=(c+1)%7;if(used)used.add(c);return c};
+const av=(n,used)=>`<i class="av p${pcol(n,used)}">${esc(n?[...n][0].toUpperCase():"?")}</i>`;
+/* Andere Personen einer Liste. Gleicher Name = dieselbe Person mit mehreren Geräten. */
+function others(S,e){
+  const m=new Map(),me=(ME||"").toLowerCase();
+  Object.keys(S.ppl).forEach(id=>{const p=S.ppl[id],k=p.n.toLowerCase();if(p.x||(e&&id===e.me)||(k&&k===me))return;const o=m.get(k||id);if(!o||p.t>o.t)m.set(k||id,p)});
+  return [...m.values()].sort((a,b)=>b.t-a.t);
+}
+function headr(){
+  const e=entry(CK),o=others(S,e),us=new Set();
+  $("lnt").textContent=lname(e);
+  $("shr").classList.toggle("ppl",o.length>0);
+  $("shr").innerHTML=o.length?[ME||"",...o.map(p=>p.n)].slice(0,o.length>1?1+(o.length===2):2).map(n=>av(n,us)).join("")+(o.length>1?`<i class="av pl">+${o.length===2?1:o.length}</i>`:""):IC.shr;
 }
 let AQ=[];
 function add(txt){
-  const unk=[],s=st(S.sel);
-  txt.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean).forEach(n=>{
-    n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);if(!n)return;
-    const it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};
-    S.items.push(it);hbump(S.hist,n);
+  const unk=[],dup=[],s=st(S.sel);
+  segs(txt).forEach(t=>{
+    let {n,q}=splitQ(t);n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);if(!n)return;
+    const old=S.items.find(i=>!i.x&&!i.d&&sid(i)===S.sel&&i.n.toLowerCase()===n.toLowerCase());
+    hbump(S.hist,n);
+    if(old){
+      dup.push({i:old,q:old.q||"",u:undoer([old])});
+      const nq=qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;old.t=now()}
+      return;
+    }
+    const it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};if(q)it.q=q;
+    S.items.push(it);
     if(s&&s.s&&s.aisles.length&&!it.a)unk.push(it.id);
   });
+  if(dup.length){
+    const d=dup[dup.length-1],ch=dup.filter(x=>(x.i.q||"")!==x.q);FL=d.i.id;
+    if(dup.length>1)toast(dup.length+" Produkte waren schon vorhanden. Mengen angepasst",5000,ch.length?{t:"Rückgängig",f:()=>ch.slice().reverse().forEach(x=>x.u())}:null);
+    else if(ch.length)toast("Produkt war schon vorhanden. Neue Menge: "+d.i.q,5000,{t:"Rückgängig",f:d.u});
+    else toast("Produkt war schon vorhanden. Menge: "+d.q);
+    setTimeout(()=>{FL=null;const r=rowEl(d.i.id);if(r)r.firstElementChild.nextElementSibling.classList.remove("hi")},1800);
+  }
   save();render();
+  if(FL){const r=rowEl(FL);if(r)r.scrollIntoView({block:"center",behavior:"smooth"})}
   if(unk.length){AQ=AQ.concat(unk);if(!document.body.classList.contains("so"))askNext()}
 }
 /* Unbekanntes Produkt: nach dem Gang fragen */
@@ -401,17 +532,70 @@ function askNext(){
   const i=S.items.find(x=>x.id===AQ[0]),s=st(sid(i));
   sheet(`<h2>Wo findest du „${esc(i.n)}“?</h2><p class="hint">${esc(s.name)}: In welchem Gang liegt das Produkt? Die App merkt sich deine Wahl.</p><div class="chips">${s.aisles.map(a=>`<button class="chip" data-q="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div><button class="skip" id="qskip">Überspringen${AQ.length>1?` (noch ${AQ.length-1})`:""}</button>`);
 }
-const kill=i=>{i.x=1;i.t=now()};
-function sheet(h){qrOn=false;clearTimeout(qt);$("sh").innerHTML='<div class="grab"></div>'+h;document.body.classList.add("so")}
+const kill=i=>{i.x=1;i.t=Math.max(now(),i.t+1)};
+/* Löschen mit Rückgängig */
+function del(l){
+  if(!l.length)return;
+  const u=undoer(l);l.forEach(kill);EX=null;save();render();
+  toast(l.length>1?l.length+" Produkte entfernt":l[0].n+" gelöscht",5000,{t:"Rückgängig",f:u});
+}
+/* Abhaken: bleibt drei Sekunden an seinem Platz, dann rutscht alles gemeinsam nach unten */
+let ht;
+function tick(i){
+  i.d=!i.d;i.t=Math.max(now(),i.t+1);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
+  if(i.d){HOLD.add(i.id);WK.go()}else HOLD.delete(i.id);
+  save();render();clearTimeout(ht);ht=setTimeout(settle,3000);
+}
+function settle(){
+  if(!HOLD.size)return;
+  if(SW&&SW.on){ht=setTimeout(settle,600);return}
+  HOLD.forEach(id=>{const r=rowEl(id);if(r&&EX!==id)r.classList.add("lv")});
+  setTimeout(()=>{HOLD.clear();render();if(!vis().some(i=>!i.d))WK.end()},260);
+}
+/* Bildschirm beim Einkaufen anlassen: ab dem ersten Haken, bis alles abgehakt ist oder 20 Minuten nichts passiert */
+const WK={s:null,on:false,tm:0,
+  go(){WK.on=true;clearTimeout(WK.tm);WK.tm=setTimeout(WK.end,20*6e4);WK.req()},
+  async req(){
+    if(!WK.on||WK.s||document.hidden||!navigator.wakeLock)return;
+    try{const l=await navigator.wakeLock.request("screen");if(!WK.on||WK.s){l.release();return}WK.s=l;l.addEventListener("release",()=>{if(WK.s===l){WK.s=null;stat()}});stat()}catch(e){}
+  },
+  end(){WK.on=false;clearTimeout(WK.tm);const l=WK.s;WK.s=null;if(l)l.release().catch(()=>{});stat()}
+};
+/* ---- Fenster von unten. Die Zurück-Geste schließt das Fenster statt der App. ---- */
+let HB=false,BK=false,HP=false,OPN=null;
+const BG=["header",".pr","#tabs","#ib","#list",".bar","#start"];
+const hPush=()=>{if(!HB)try{history.pushState({tc:1},"");HB=true}catch(e){}};
+function sheet(h){
+  qrOn=false;clearTimeout(qt);SC.stop();
+  const s=$("sh"),neu=!document.body.classList.contains("so");
+  s.innerHTML='<div class="gz"><div class="grab"></div></div>'+h;s.style.transform="";
+  if(neu){
+    OPN=document.activeElement;s.scrollTop=0;document.body.classList.add("so");
+    BG.forEach(q=>{const e=document.querySelector(q);if(e)e.inert=true});
+    if(BK)HP=true;else hPush();
+    coachOff();
+  }
+  if(!s.contains(document.activeElement))s.focus({preventScroll:true});
+}
 function closeSheet(){
-  document.body.classList.remove("so");
+  if(!document.body.classList.contains("so"))return;
+  document.body.classList.remove("so");if(ASK){ASK=false;sync()}SC.stop();NSO=false;EMO_OPEN=null;IGO=false;
+  BG.forEach(q=>{const e=document.querySelector(q);if(e)e.inert=false});
+  $("sh").style.transform="";
   if(qrOn){qrOn=false;clearTimeout(qt);setTimeout(()=>{if(!qrOn&&!document.body.classList.contains("so"))$("sh").innerHTML=""},400)}
+  if(OPN&&OPN.focus&&document.contains(OPN)&&OPN!==document.body)OPN.focus({preventScroll:true});OPN=null;
+  setHash();
+  setTimeout(coachList,350);
+  setTimeout(()=>{if(HB&&!document.body.classList.contains("so")){HB=false;BK=true;history.back()}},60);
 }
-function itemSheet(i){
-  const s=st(sid(i));
-  sheet(`<h2>${esc(i.n)}</h2><p class="hint">Geschäft</p><div class="chips">${S.stores.map(x=>`<button class="chip${x.id===s.id?" on":""}" data-s="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>${s.s?`<p class="hint">Gang in ${esc(s.name)} (die App merkt sich deine Wahl fürs nächste Mal)</p><div class="chips">${s.aisles.map(a=>`<button class="chip${a.id===i.a?" on":""}" data-a="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div>`:""}<button class="del" id="del">Von der Liste löschen</button>`);
-}
-let NSO=false,EMO_OPEN=null,OBSEL=[];
+addEventListener("popstate",()=>{
+  const own=BK,so=document.body.classList.contains("so");BK=false;
+  if(own){setHash();if(HP){HP=false;if(so)hPush()}return}
+  if(so&&HB){HB=false;fixHash();AQ=[];closeSheet()}
+});
+/* Nach „Zurück“ kann in der Adresse noch eine früher geöffnete Liste stehen */
+function fixHash(){const s=parseSecret(location.hash);if(!s||LX.l.some(e=>e.sec===s)||!L)setHash()}
+let NSO=false,EMO_OPEN=null,OBSEL=[],IGO=false;
 /* Erste Frage einer neuen Liste: Welche Geschäfte? (sobald der Katalog da ist) */
 function obShow(){
   if(!L||!S.ob||!CAT.s.length||document.body.classList.contains("so"))return;
@@ -434,7 +618,7 @@ function obDone(){
     old.forEach(s=>{if(S.stores.length>1){S.gone[s.id]=now();dropStore(s.id)}});
     S.sel=S.stores[0].id;
   }
-  S.ob=0;OBSEL=[];save();render();closeSheet();
+  S.ob=0;OBSEL=[];save();render();closeSheet();coachList();
 }
 function storeSug(q){
   const k=nst(q),have=new Set(S.stores.map(s=>nst(s.name)));
@@ -452,12 +636,12 @@ function newStore(n){
 }
 function setSheet(){
   const m=S.stores.length;
-  sheet(`<h2>Geschäfte</h2><p class="hint">Mit dem Kompass-Schalter werden die Produkte eines Geschäfts nach Gängen sortiert. Die Reihenfolge der Gänge stellst du für jedes Geschäft einzeln ein.</p>${S.stores.map(s=>`<div class="ar sr" data-s="${esc(s.id)}"><input value="${esc(s.name)}" aria-label="Name des Geschäfts"><button data-g="1"${s.s?"":' class="off"'} aria-pressed="${s.s?"true":"false"}" aria-label="Nach Gängen sortieren">${IC.cmp}</button>${s.s?`<button data-e="1" class="gb">Gänge ›</button>`:""}<button data-m="x" aria-label="Geschäft löschen"${m>1?"":" disabled"}>${IC.x}</button></div>`).join("")}${NSO?`<div class="nsb"><input class="fi" id="nsn" placeholder="Name, z. B. REWE" autocomplete="off" aria-label="Name des neuen Geschäfts"><div class="chips" id="nss">${storeSug("")}</div><button class="add2" id="nsa">Hinzufügen</button></div>`:`<button class="add2" id="ns">+ Neues Geschäft</button>`}<button class="fin" id="ok">Fertig</button>`);
+  sheet(`<h2>Geschäfte</h2><p class="hint">Mit dem Kompass-Schalter werden die Produkte eines Geschäfts nach Gängen sortiert. Die Reihenfolge der Gänge stellst du für jedes Geschäft einzeln ein.</p>${S.stores.map(s=>`<div class="ar sr" data-s="${esc(s.id)}"><input value="${esc(s.name)}" aria-label="Name des Geschäfts"><button data-g="1"${s.s?"":' class="off"'} aria-pressed="${s.s?"true":"false"}" aria-label="Nach Gängen sortieren">${IC.cmp}</button>${s.s?`<button data-e="1" class="gb">Gänge ›</button>`:""}<button data-m="x" aria-label="Geschäft löschen"${m>1?"":" disabled"}>${IC.x}</button></div>`).join("")}${NSO?`<div class="nsb"><input class="fi" id="nsn" placeholder="Name, z. B. REWE" autocomplete="off" aria-label="Name des neuen Geschäfts"><div class="chips" id="nss">${storeSug("")}</div><button class="add2" id="nsa">Hinzufügen</button></div>`:`<button class="add2" id="ns">+ Neues Geschäft</button>`}<button class="fin" id="ok">Fertig</button>${STANDALONE?"":`<button class="skip" id="inst">Als App installieren</button>`}`);
   if(NSO){const x=$("nsn");if(x&&x.focus)x.focus()}
 }
 function aisleSheet(id){
   ce=id;const s=st(id),n=s.aisles.length;
-  sheet(`<h2>Gänge: ${esc(s.name)}</h2><p class="hint">So läufst du durch ${esc(s.name)}. Die Liste wird in dieser Reihenfolge sortiert.</p>${s.aisles.map((a,x)=>{const [em,tx]=splitName(a.name);return `<div class="ar" data-a="${esc(a.id)}"><button class="em${EMO_OPEN===a.id?" on":""}" data-em="1" aria-label="Emoji wählen" aria-expanded="${EMO_OPEN===a.id}">${esc(em||"＋")}</button><input value="${esc(tx)}" aria-label="Name des Gangs"><button data-m="-1" aria-label="Nach oben"${x?"":" disabled"}>${IC.up}</button><button data-m="1" aria-label="Nach unten"${x<n-1?"":" disabled"}>${IC.dn}</button><button data-m="x" aria-label="Gang löschen">${IC.x}</button></div>`+(EMO_OPEN===a.id?emoGrid(tx):"")}).join("")}<button class="add2" id="na">+ Neuen Gang hinzufügen</button><button class="add2" id="nd">Standard-Gänge ergänzen</button><button class="fin" id="back">Fertig</button>`);
+  sheet(`<h2>Gänge: ${esc(s.name)}</h2><p class="hint">So läufst du durch ${esc(s.name)}. Die Liste wird in dieser Reihenfolge sortiert.</p>${s.aisles.map((a,x)=>{const [em,tx]=splitName(a.name);return `<div class="ar gg" data-a="${esc(a.id)}"><button class="em${EMO_OPEN===a.id?" on":""}" data-em="1" aria-label="Emoji wählen" aria-expanded="${EMO_OPEN===a.id}">${esc(em||"＋")}</button><input value="${esc(tx)}" aria-label="Name des Gangs"><button data-m="-1" aria-label="Nach oben"${x?"":" disabled"}>${IC.up}</button><button data-m="1" aria-label="Nach unten"${x<n-1?"":" disabled"}>${IC.dn}</button><button data-m="x" aria-label="Gang löschen">${IC.x}</button></div>`+(EMO_OPEN===a.id?emoGrid(tx):"")}).join("")}<button class="add2" id="na">+ Neuen Gang hinzufügen</button><button class="add2" id="nd">Standard-Gänge ergänzen</button><button class="fin" id="back">Fertig</button>`);
 }
 function emoGrid(tx){
   if(!CX.emo.length)return `<div class="emg"><p>Emojis werden geladen, sobald die App online ist.</p></div>`;
@@ -489,7 +673,7 @@ function merge(p){
   const rows=[];
   p.i.slice(0,LIM.items*2).forEach(r=>{
     if(!Array.isArray(r))return;const id=cid(r[0]),n=cstr(r[1],LIM.name);if(!id||!n)return;
-    rows.push({id,n,a:r[2]?cid(r[2]):"",d:r[3]?1:0,t:cts(r[4]),x:r[5]?1:0,s:r[6]?cid(r[6]):""});
+    rows.push({id,n,a:r[2]?cid(r[2]):"",d:r[3]?1:0,t:cts(r[4]),x:r[5]?1:0,s:r[6]?cid(r[6]):"",q:cstr(r[7],LIM.q),o:cstr(r[8],LIM.note),v:!!r[9]});
   });
   const alOf=id=>{const x=ps.get(id);return x&&x.aisles?x.aisles:legacy};
   /* erst neue Geschäfte übernehmen, dann gelöschte entfernen */
@@ -502,46 +686,260 @@ function merge(p){
   const by=new Map(S.items.map(i=>[i.id,i]));
   rows.forEach(r=>{
     const o=by.get(r.id);
-    if(o){if(r.t>o.t){o.n=r.n;o.a=r.a;if(r.s)o.s=r.s;o.d=!!r.d;o.t=r.t;if(r.x)o.x=1;else delete o.x;nu++}return}
+    if(o){if(r.t>o.t){o.n=r.n;o.a=r.a;if(r.s)o.s=r.s;o.d=!!r.d;o.t=r.t;if(!r.v){if(r.q)o.q=r.q;else delete o.q;if(r.o)o.o=r.o;else delete o.o}else if(o.q||o.o)o.t++; /* v: von einer alten Version ohne Mengen geschrieben. Eigene Angaben behalten und wieder hochladen */
+      if(r.x)o.x=1;else delete o.x;nu++}return}
     if(S.items.length>=LIM.items)return;
-    if(!r.x&&!r.d&&S.items.some(i=>!i.x&&!i.d&&i.n.toLowerCase()===r.n.toLowerCase()&&sid(i)===sid({s:r.s})))return;
-    const it={id:r.id,n:r.n,a:r.a,s:r.s,d:!!r.d,t:r.t};if(r.x)it.x=1;
+    const it={id:r.id,n:r.n,a:r.a,s:r.s,d:!!r.d,t:r.t};if(r.x)it.x=1;if(r.q)it.q=r.q;if(r.o)it.o=r.o;
     S.items.push(it);by.set(r.id,it);if(!r.x){na++;hbump(S.hist,r.n)}
+  });
+  /* Gleiches Produkt gleichzeitig auf zwei Geräten eingetragen: Alle Geräte behalten denselben Eintrag (kleinste Kennung) */
+  const neu=new Set(rows.filter(r=>!r.x&&!r.d).map(r=>r.id)),keep=new Map();
+  S.items.filter(i=>!i.x&&!i.d).sort((a,b)=>a.id<b.id?-1:1).forEach(i=>{
+    const k=sid(i)+"|"+i.n.toLowerCase(),o=keep.get(k);
+    if(!o){keep.set(k,i);return}
+    if(!neu.has(i.id)&&!neu.has(o.id))return;
+    const t=Math.max(o.t,i.t)+1,q=qMax(o.q||"",i.q||""),no=o.o||i.o||"";
+    if(q!==(o.q||"")||no!==(o.o||"")){if(q)o.q=q;if(no)o.o=no;o.t=t}
+    i.x=1;i.t=t;
   });
   return[na,nu];
 }
-function syncSheet(){
-  if(!L)return;
-  sheet(`<h2>Liste teilen</h2><p class="hint">Alle Geräte mit diesem Link teilen dieselbe Liste. Die Einträge werden im Browser verschlüsselt, die Datenbank kann sie nicht lesen.</p>`
-    +`<button class="fin m0" id="gqr">QR-Code zum Koppeln anzeigen</button><button class="del" id="gx">Liste auf diesem Gerät verlassen</button>`);
+/* ---- Listen ---- */
+const LE=["🛒","🏠","🛋️","🎁","🎉","🏖️","👶","🐾"];
+const secUrl=()=>location.origin+location.pathname+"#secret="+L.sec;
+function lsub(e,s,n){
+  const o=others(s,e),nm=o.filter(p=>p.n).map(p=>p.n),un=o.length-nm.length;
+  const w=nm.slice(0,3).concat(nm.length+un>Math.min(nm.length,3)?[(nm.length-Math.min(nm.length,3)+un)+" weitere"]:[]);
+  return (n?n+" offen":"nichts offen")+(w.length?" · mit "+(w.length>1?w.slice(0,-1).join(", ")+" und "+w[w.length-1]:w[0]):"");
 }
+const cntOpen=s=>s.items.filter(i=>!i.x&&!i.d).length;
+function listSheet(){
+  coachDone("l");
+  sheet(`<h2>Meine Listen</h2>${LX.l.map(e=>{const s=e.k===CK?S:load(e.k),[em,tx]=splitName(lname(e));
+    return `<div class="lr${e.k===CK?" on":""}"><button class="lb" data-lo="${esc(e.k)}"${e.k===CK?' aria-current="true"':""}><span class="le">${esc(em||"🛒")}</span><span class="lt"><b>${esc(tx||em)}</b><small data-lc="${esc(e.k)}">${esc(lsub(e,s,cntOpen(s)))}</small></span></button><button class="lp" data-lr="${esc(e.k)}" aria-label="${esc(lname(e))} umbenennen">${IC.pen}</button></div>`}).join("")}`
+    +`<button class="add2" id="nl">+ Neue Liste</button><button class="skip wi" id="sc">${IC.scan}Geteilte Liste öffnen</button>`);
+  LX.l.forEach(e=>{if(e.k!==CK)peek(e)});
+}
+/* Zahl der offenen Produkte einer nicht geöffneten Liste nachladen, ohne sie zu öffnen */
+async function peek(e){
+  try{
+    const s=load(e.k),y=loadSY(e.k),d=await derive(e.sec),l={id:d.id,key:d.key};
+    const r=await fetch(SB+"/rest/v1/items?select=id,data,deleted,t&id=like.i*"+since(y)+"&limit=1000",{headers:H(0,l),cache:"no-store"});
+    if(!r.ok)return;
+    const by=new Map(s.items.map(i=>[i.id,i]));
+    for(const x of await r.json()){
+      if(!isObj(x)||typeof x.id!=="string"||typeof x.data!=="string"||x.data.length>16384)continue;
+      let o;try{o=await unseal(x.id,x.data,l)}catch(z){continue}
+      const id=x.id.slice(1),a=by.get(id);if(isObj(o)&&(!a||cts(o.t)>a.t))by.set(id,{x:o.x,d:o.d});
+    }
+    const el=[...$("sh").querySelectorAll("[data-lc]")].find(z=>z.dataset.lc===e.k);
+    if(el)el.textContent=lsub(e,s,cntOpen({items:[...by.values()]}));
+  }catch(z){}
+}
+let LEM="🛒",LCP=true;
+const emoRow=()=>`<div class="emr" role="group" aria-label="Symbol">${LE.map(x=>`<button data-le="${x}" class="${LEM===x?"on":""}" aria-pressed="${LEM===x}">${x}</button>`).join("")}</div>`;
+function newListSheet(){
+  LEM="🛒";LCP=true;const own=S.stores.filter(s=>s.id!=="sm"||s.aisles.length||s.s);
+  sheet(`<h2>Neue Liste</h2><input class="fi" id="nln" placeholder="Name, z. B. WG oder Urlaub" maxlength="${LIM.lname-3}" autocomplete="off" enterkeyhint="done" aria-label="Name der Liste">${emoRow()}`
+    +(own.length?`<button class="lr on sel" id="lcp" role="checkbox" aria-checked="true"><span class="ck"></span><span class="lt"><b>Geschäfte übernehmen</b><small>${esc(own.slice(0,3).map(s=>s.name).join(", ")+(own.length>3?" und "+(own.length-3)+" weitere":""))}, samt Gängen</small></span></button>`:"")
+    +`<button class="fin" id="nlk">Erstellen</button>`);
+  $("nln").focus();
+}
+/* Geschäfte und gelernte Gänge in eine neue Liste übernehmen, mit neuen Kennungen */
+function copyStores(){
+  const m={},stores=S.stores.map(s=>{const id=m[s.id]=uid();return{...s,id,aisles:s.aisles.map(a=>({...a})),t:now()}}),learn={};
+  Object.keys(S.learn).forEach(k=>{const p=k.indexOf("|"),id=m[k.slice(0,p)];if(id)learn[id+k.slice(p)]=S.learn[k]});
+  return fin({v:4,stores,learn,items:[],hist:{}});
+}
+function newListGo(){
+  const n=cstr($("nln").value,LIM.lname-3);if(!n){$("nln").focus();return toast("Gib der Liste einen Namen")}
+  const s=$("lcp")&&LCP?copyStores():fin({ob:1});closeSheet();openList(newSec(),{S:s,name:splitName(n)[0]?n:LEM+" "+n});
+}
+let RNK="";
+function renSheet(k){
+  const e=entry(k);if(!e)return;RNK=k;const [em,tx]=splitName(e.n);LEM=em||"🛒";
+  sheet(`<h2>Liste umbenennen</h2><input class="fi" id="rnn" value="${esc(tx)}" placeholder="Name der Liste" maxlength="${LIM.lname-3}" autocomplete="off" enterkeyhint="done" aria-label="Name der Liste">${emoRow()}<p class="hint">Der Name ändert sich für alle, die diese Liste nutzen.</p><button class="fin m0" id="rnk">Speichern</button>`);
+  $("rnn").focus();
+}
+function renGo(){
+  const n=cstr($("rnn").value,LIM.lname-3);if(!n)return toast("Gib der Liste einen Namen");
+  lxDo(x=>{const a=x.l.find(z=>z.k===RNK);if(a){a.n=splitName(n)[0]?n:LEM+" "+n;a.nt=Math.max(now(),a.nt+1)}});
+  if(RNK===CK){save();render()}else flushOthers();
+  listSheet();
+}
+/* ---- Personen und Teilen ---- */
+const ago=t=>{const d=Math.floor((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/864e5);return d<=0?"heute aktiv":d===1?"gestern aktiv":"zuletzt vor "+d+" Tagen aktiv"};
+function pplSheet(){
+  if(!L)return;
+  const e=entry(CK),o=others(S,e),us=new Set();
+  sheet(`<h2>${esc(lname(e))}</h2><p class="hint">Diese Personen sehen und ändern die Liste. Alle Einträge und Namen sind verschlüsselt.</p>`
+    +`<div class="lr">${av(ME,us)}<span class="lt"><b>${esc(ME||"Du")}</b><small>${ME?"Du":"Noch kein Name"}</small></span><button class="gb2" id="nmb">${ME?"Ändern":"Eintragen"}</button></div>`
+    +o.map(p=>`<div class="lr">${av(p.n,us)}<span class="lt"><b>${esc(p.n||"Ohne Namen")}</b><small>${ago(p.t)}</small></span></div>`).join("")
+    +`<button class="add2" id="gqr">+ Person einladen</button><button class="del" id="gx">Liste auf diesem Gerät verlassen</button>`);
+}
+let NMT=null;
+/* Einmalige Frage nach dem Namen, beim ersten Teilen oder Beitreten. next = womit es danach weitergeht */
+function nameSheet(next,join){
+  NMT=next;
+  sheet(`<h2>Wie heißt du?</h2><p class="hint">${join?"Diese Liste ist geteilt. ":""}So sehen die anderen, wer auf der Liste ist. Dein Name gilt für alle deine Listen.</p><input class="fi" id="nmi" value="${esc(ME||"")}" placeholder="Dein Name" maxlength="${LIM.pname}" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" aria-label="Dein Name"><button class="fin" id="nmk">${ME?"Speichern":"Weiter"}</button>${ME?"":`<button class="skip" id="nms">Ohne Namen weiter</button>`}`);
+  $("nmi").focus();
+}
+function nameGo(skip){
+  const n=skip?"":cstr($("nmi").value,LIM.pname);if(!skip&&!n){$("nmi").focus();return toast("Gib deinen Namen ein")}
+  ME=n;try{localStorage.setItem("tc-me",n)}catch(e){}
+  ASK=false;const e=entry(CK);if(e&&L&&beat(S,e)){save();render()}
+  flushOthers();const f=NMT;NMT=null;(f||closeSheet)();
+}
+function joined(l){
+  const n=l.filter(Boolean);
+  toast(n.length?n.join(" und ")+(n.length>1?" sind":" ist")+" jetzt dabei":"Ein neues Gerät ist jetzt dabei",3500);
+  if(qrOn)pplSheet();
+}
+/* Der Code liegt nur im Adress-Fragment (wird nie an einen Server gesendet) */
 function qrSheet(){
   if(!L)return;
-  const url=location.origin+location.pathname+"#secret="+L.sec;
-  let svg="";try{svg=qrSvg(url)}catch(e){}
-  sheet(`<h2>Geräte koppeln</h2>`+(svg
+  let svg="";try{svg=qrSvg(secUrl())}catch(e){}
+  sheet(`<h2>Person einladen</h2><p class="hint">Mit der Handykamera scannen oder den Link direkt an die Person schicken. Geteilt wird nur „${esc(lname(entry(CK)))}“.</p>`+(svg
     ?`<div class="qrbox">${svg}</div>`
     :`<p class="hint warn">Der Code ist zu lang für einen QR-Code.</p>`)
-    +`<p class="hint warn">Der Code enthält den geheimen Schlüssel deiner Liste. Nicht fotografieren und nicht weiterschicken. Er wird nach 60 Sekunden ausgeblendet.</p><button class="fin" id="qok">Fertig</button>`);
+    +`<button class="add2 wi" id="lks">${IC.link}Link senden</button><p class="hint sm">Code und Link sind der Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern. Der Code wird nach 60 Sekunden ausgeblendet.</p><button class="fin" id="qok">Fertig</button>`);
   if(svg){qrOn=true;qt=setTimeout(closeSheet,60000)}
 }
-function joinSheet(sec){
-  PJ=sec;
-  sheet(`<h2>Andere Liste öffnen?</h2><p class="hint warn">Die Liste auf diesem Gerät wird durch die neue Liste ersetzt. Die bisherige bleibt verschlüsselt in der Datenbank. Du brauchst ihren Link, um sie wieder zu öffnen.</p>`
-    +`<button class="fin m0" id="jk">Liste wechseln</button><button class="del" id="pn">Abbrechen</button>`);
+async function shareLink(){
+  const url=secUrl(),title="Einkaufsliste „"+lname(entry(CK))+"“";
+  if(navigator.share){try{await navigator.share({title,text:title,url});return}catch(e){if(e&&e.name==="AbortError")return}}
+  try{await navigator.clipboard.writeText(url);toast("Link kopiert. Schick ihn direkt an die Person.",3500)}catch(e){toast("Der Link konnte nicht kopiert werden")}
 }
 function leaveSheet(){
-  sheet(`<h2>Liste verlassen?</h2><p class="hint warn">Ohne den Link kommst du nicht mehr an diese Liste. Die Daten bleiben verschlüsselt in der Datenbank.</p>`
+  sheet(`<h2>„${esc(lname(entry(CK)))}“ verlassen?</h2><p class="hint warn">Die Liste verschwindet von diesem Gerät. Ohne QR-Code oder Link von jemandem, der sie noch hat, kommst du nicht mehr hinein.</p>`
     +`<button class="fin m0" id="qok">Abbrechen</button><button class="del" id="lvk">Ja, Liste verlassen</button>`);
 }
-$("list").onclick=e=>{
-  if(e.target.id==="clr"){vis().forEach(i=>{if(i.d)kill(i)});save();render();return}
-  const r=e.target.closest(".it");if(!r)return;
-  const i=S.items.find(x=>x.id===r.dataset.id);if(!i)return;
-  if(e.target.closest(".mo")){cur=i.id;itemSheet(i);return}
-  i.d=!i.d;i.t=now();try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
-  save();render();
+/* ---- QR-Code scannen (nötig für die installierte App auf dem iPhone, dort öffnet die Kamera immer Safari) ---- */
+const SC={st:null,tm:0,n:0,
+  stop(){SC.n++;clearTimeout(SC.tm);const s=SC.st;SC.st=null;if(s)s.getTracks().forEach(t=>t.stop())},
+  lib(){return SC.p||(SC.p=new Promise((ok,no)=>{const s=document.createElement("script");s.src="vendor/jsQR.js";s.onload=()=>ok(window.jsQR);s.onerror=()=>{SC.p=null;no(new Error("jsQR"))};document.head.append(s)}))},
+  async run(){
+    const n=++SC.n,msg=t=>{const e=$("scm");if(e&&n===SC.n)e.textContent=t};
+    let ms;
+    try{ms=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false})}
+    catch(e){const v=$("scv");if(n===SC.n&&v)v.hidden=true;return msg("Die Kamera ist nicht verfügbar oder nicht erlaubt. Füge stattdessen den Link ein.")}
+    if(n!==SC.n){ms.getTracks().forEach(t=>t.stop());return}
+    SC.st=ms;const v=$("scv");v.srcObject=ms;try{Promise.resolve(v.play()).catch(()=>{})}catch(e){} /* nicht darauf warten: manche Browser antworten erst mit dem ersten Bild */
+    let dec;
+    try{
+      if("BarcodeDetector" in window&&(await BarcodeDetector.getSupportedFormats()).includes("qr_code")){const b=new BarcodeDetector({formats:["qr_code"]});dec=async()=>{const r=await b.detect(v);return r[0]?r[0].rawValue:""}}
+    }catch(e){}
+    if(!dec){
+      let q;try{q=await SC.lib()}catch(e){return msg("Der Scanner konnte nicht geladen werden. Füge stattdessen den Link ein.")}
+      const c=document.createElement("canvas"),g=c.getContext("2d",{willReadFrequently:true});
+      dec=async()=>{const k=Math.min(1,640/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);g.drawImage(v,0,0,c.width,c.height);const r=q(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"dontInvert"});return r?r.data:""};
+    }
+    const loop=async()=>{
+      if(n!==SC.n)return;
+      try{if(v.videoWidth){const t=await dec();if(n!==SC.n)return;if(t){const s=/secret=/.test(t)?parseSecret(t):"";if(s){joinGo(s);return}msg("Das ist kein Code einer Einkaufsliste.")}}}catch(e){}
+      SC.tm=setTimeout(loop,180);
+    };
+    loop();
+  }
 };
+function scanSheet(){
+  sheet(`<h2>Geteilte Liste öffnen</h2><p class="hint" id="scm" role="status">Halte die Kamera auf den QR-Code der anderen Person.</p><video id="scv" playsinline muted></video><div class="ar"><input id="lk" placeholder="Oder Link einfügen" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Link der Liste"><button class="gb" id="jn">Öffnen</button></div>`);
+  SC.run();
+}
+function joinGo(s){
+  const has=LX.l.some(e=>e.sec===s);closeSheet();
+  openList(s,{join:true}).then(ok=>{if(ok&&has)toast("„"+lname(entry(CK))+"“ hast du schon")});
+}
+/* ---- Erklärungen beim ersten Mal ---- */
+const hKey=k=>"tc-h-"+k,hSeen=k=>{try{return localStorage.getItem(hKey(k))==="1"}catch(e){return true}};
+function coachDone(k){try{localStorage.setItem(hKey(k),"1")}catch(e){}$(k==="l"?"co":"cq").hidden=true}
+function coachOff(){$("co").hidden=true}
+function coachList(){
+  if(!(NEWVER||CNEW)||!L||hSeen("l")||S.ob||document.body.classList.contains("so"))return;
+  $("coh").textContent=NEWVER?"Neu: mehrere Listen":"Das ist deine erste Liste";
+  $("cot").textContent="Tippe auf den Namen, um ihn zu ändern oder weitere Listen anzulegen, zum Beispiel für die WG. Jede Liste kannst du mit anderen Personen teilen.";
+  $("co").hidden=false;
+}
+function coachQty(){if(L&&!hSeen("q"))$("cq").hidden=false}
+/* ---- Installieren ---- */
+const IPHN=/iPhone|iPod/.test(UA),SAFARI=IOS&&!/CriOS|FxiOS|EdgiOS/.test(UA);
+function installGo(){
+  if(IP){const p=IP;IP=null;try{p.prompt();Promise.resolve(p.userChoice).then(c=>{if(c&&c.outcome==="accepted")ibOff();else ibShow()},()=>{})}catch(e){}ibShow();return}
+  const S1=(l)=>`<ol class="stps">${l.map(x=>`<li><span>${x}</span></li>`).join("")}</ol>`;
+  if(IOS){
+    IGO=true;
+    /* Die installierte App hat auf dem iPhone einen eigenen Speicher. Die Adresse nimmt deshalb alle Listen mit. */
+    sheet(`<h2>So kommt die App auf dein ${IPHN?"iPhone":"iPad"}</h2>${S1([`Tippe ${SAFARI&&IPHN?"unten":"oben"} auf Teilen ${IC.ios}. Siehst du es nicht, tippe erst auf „···“.`,"Wähle „Zum Home-Bildschirm“.","Tippe auf „Hinzufügen“."])}<p class="hint">Apple erlaubt Web-Apps keinen direkten Installieren-Knopf. Deine Listen kommen mit, solange dieses Fenster offen ist.</p><button class="fin m0" id="ok">Fertig</button>`);
+    if(L)setHash("&also="+LX.l.filter(e=>e.sec!==L.sec).map(e=>e.sec).join("."));
+  }else sheet(`<h2>Als App installieren</h2>${S1(["Öffne oben rechts das Menü deines Browsers (drei Punkte).","Wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.","Bestätige mit „Installieren“."])}<p class="hint">Schon installiert? Dann findest du Trolley Captain bei deinen Apps.</p><button class="fin m0" id="ok">Fertig</button>`);
+}
+const byRow=t=>{const r=t.closest(".sw");return r?S.items.find(x=>x.id===r.dataset.id&&!x.x):null};
+const setX=id=>{
+  EX=EX===id?null:id;XG=false;if(document.activeElement&&$("list").contains(document.activeElement))document.activeElement.blur();render();
+  const r=EX&&rowEl(EX);if(!r)return;
+  r.lastElementChild.classList.add("neu"); /* nur beim Öffnen einblenden, nicht bei jedem Neuzeichnen */
+  const q=r.getBoundingClientRect(),u=document.querySelector(".bar").getBoundingClientRect().top-10;
+  if(q.bottom>u)scrollBy({top:Math.min(q.bottom-u,q.top-10),behavior:"smooth"});
+};
+$("list").onclick=e=>{
+  if(now()-SWC<350)return;
+  if(e.target.id==="clr"){del(vis().filter(i=>i.d&&!HOLD.has(i.id)));return}
+  const i=byRow(e.target);if(!i)return;
+  if(e.target.closest(".ex")){
+    const b=e.target.closest("button");if(!b)return;
+    if(b.id==="xf"){setX(i.id);return}
+    if(b.id==="xd"){del([i]);return}
+    if(b.id==="xg"||b.id==="xg2"){XG=true;render();return}
+    if(b.id==="xm"||b.id==="xp"){const q=qStep(i.q||"",b.id==="xp"?1:-1);if(q)i.q=q;else delete i.q}
+    else if(b.dataset.s){i.s=b.dataset.s;i.a=guess(i.n,i.s);XG=false}
+    else if(b.dataset.a){i.a=b.dataset.a;XG=false;const k=sid(i)+"|"+i.n.toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.a}
+    else return;
+    i.t=Math.max(now(),i.t+1);save();render();return;
+  }
+  if(e.target.closest(".mo")||e.target.closest(".qy")){setX(i.id);return}
+  tick(i);
+};
+$("list").onchange=e=>{
+  const i=byRow(e.target),v=e.target.value;if(!i)return;
+  if(e.target.id==="xn"){
+    const p=i.q?{n:v,q:""}:splitQ(v),n=cstr(p.n,LIM.name);if(!n||(n===i.n&&!p.q))return;
+    if(n!==i.n){i.n=n;hbump(S.hist,n);const a=guess(n,sid(i));if(a)i.a=a}
+    if(p.q)i.q=p.q;
+  }else if(e.target.id==="xq"){const p=qp(v),q=p?qf(p.v,p.u):cstr(v,LIM.q);if(q&&q!=="1")i.q=q;else delete i.q}
+  else if(e.target.id==="xo"){const o=cstr(v,LIM.note);if(o)i.o=o;else delete i.o}
+  else return;
+  i.t=Math.max(now(),i.t+1);save();RD=true;stat();
+};
+$("list").addEventListener("focusin",e=>{if(e.target.id==="xq")e.target.select()});
+$("list").addEventListener("focusout",late);
+$("list").onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();e.target.blur()}};
+/* Wischen nach links löscht */
+let SW=null,SWC=0;
+$("list").addEventListener("pointerdown",e=>{const t=e.target.closest(".it");SW=t&&!e.button?{t,w:t.closest(".sw"),x:e.clientX,y:e.clientY,id:e.pointerId,on:false,dx:0}:null});
+$("list").addEventListener("pointermove",e=>{
+  if(!SW||e.pointerId!==SW.id)return;
+  const dx=e.clientX-SW.x,dy=e.clientY-SW.y;
+  if(!SW.on){
+    if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){SW=null;return}
+    if(dx>-12||Math.abs(dx)<Math.abs(dy)*1.3)return;
+    SW.on=true;SW.w.classList.add("mv");try{SW.t.setPointerCapture(e.pointerId)}catch(_){}
+  }
+  SW.dx=Math.min(0,dx);SW.t.style.transform="translateX("+SW.dx+"px)";SW.w.classList.toggle("rdy",-SW.dx>SW.w.offsetWidth*.35);
+});
+const swEnd=e=>{
+  const s=SW;if(!s||e.pointerId!==s.id)return;SW=null;if(!s.on)return;
+  SWC=now();const i=byRow(s.t),ok=e.type==="pointerup"&&s.w.isConnected&&s.dx<-100&&s.w.classList.contains("rdy")&&i;
+  s.w.classList.remove("mv");s.t.style.transform=ok?"translateX(-105%)":"";
+  setTimeout(()=>{if(ok&&!i.x)del([i]);else{s.w.classList.remove("rdy");if(RD)render()}},190);
+};
+$("list").addEventListener("pointerup",swEnd);$("list").addEventListener("pointercancel",swEnd);
+/* Fenster am Griff nach unten ziehen */
+let GR=null;
+$("sh").addEventListener("pointerdown",e=>{if(e.target.closest(".gz")&&!e.button){GR={y:e.clientY,d:0,id:e.pointerId};try{$("sh").setPointerCapture(e.pointerId)}catch(_){}$("sh").classList.add("drag")}});
+$("sh").addEventListener("pointermove",e=>{if(GR&&e.pointerId===GR.id){GR.d=Math.max(0,e.clientY-GR.y);$("sh").style.transform="translateY("+GR.d+"px)"}});
+const grEnd=e=>{if(!GR)return;const d=GR.d;GR=null;$("sh").classList.remove("drag");$("sh").style.transform="";if(d>90){AQ=[];closeSheet()}};
+$("sh").addEventListener("pointerup",grEnd);$("sh").addEventListener("pointercancel",grEnd);
+addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("so")){AQ=[];closeSheet()}});
 $("sh").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.q!==undefined){
@@ -553,7 +951,7 @@ $("sh").onclick=e=>{
   if(b.dataset.ob){const n=b.dataset.ob,x=OBSEL.indexOf(n);if(x<0)OBSEL.push(n);else OBSEL.splice(x,1);obSheet();return}
   if(b.id==="oba"){const v=cstr($("obn").value,LIM.sname);if(v){const e=storeCat(v),n=e?e[0]:v;if(!OBSEL.includes(n))OBSEL.push(n)}obSheet();return}
   if(b.id==="obk"){obDone();return}
-  if(b.id==="obs"){S.ob=0;OBSEL=[];save();closeSheet();return}
+  if(b.id==="obs"){S.ob=0;OBSEL=[];save();closeSheet();coachList();return}
   if(b.dataset.ns){newStore(b.dataset.ns);return}
   if(b.id==="nsa"){newStore($("nsn").value);return}
   if(b.dataset.pe){
@@ -562,17 +960,23 @@ $("sh").onclick=e=>{
     EMO_OPEN=null;aisleSheet(ce);return;
   }
   if(b.dataset.em){const r=b.closest(".ar");EMO_OPEN=EMO_OPEN===r.dataset.a?null:r.dataset.a;aisleSheet(ce);return}
-  if(b.classList.contains("chip")){
-    const i=S.items.find(x=>x.id===cur);
-    if(i){if(b.dataset.s){i.s=b.dataset.s;i.a=guess(i.n,i.s)}else{i.a=b.dataset.a;S.learn[sid(i)+"|"+i.n.toLowerCase()]=b.dataset.a}i.t=now();save();render()}
-    closeSheet();return;
-  }
-  if(b.id==="del"){const i=S.items.find(x=>x.id===cur);if(i)kill(i);save();render();closeSheet();return}
-  if(b.id==="ok"){NSO=false;closeSheet();return}
+  if(b.id==="ok"){closeSheet();return}
+  if(b.dataset.lo!==undefined){const e1=entry(b.dataset.lo);closeSheet();if(e1)openList(e1.sec);return}
+  if(b.dataset.lr!==undefined){renSheet(b.dataset.lr);return}
+  if(b.dataset.le){LEM=b.dataset.le;b.parentNode.querySelectorAll("button").forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b)});return}
+  if(b.id==="lcp"){LCP=!LCP;b.classList.toggle("on",LCP);b.setAttribute("aria-checked",LCP);return}
+  if(b.id==="nl"){newListSheet();return}
+  if(b.id==="nlk"){newListGo();return}
+  if(b.id==="rnk"){renGo();return}
+  if(b.id==="sc"){scanSheet();return}
+  if(b.id==="jn"){const s=parseSecret($("lk").value);if(!s)return toast("Das ist kein gültiger Listen-Link");joinGo(s);return}
+  if(b.id==="nmb"){nameSheet(pplSheet);return}
+  if(b.id==="nmk"){nameGo();return}
+  if(b.id==="nms"){nameGo(true);return}
+  if(b.id==="lks"){shareLink();return}
+  if(b.id==="inst"){closeSheet();setTimeout(installGo,80);return}
   if(b.id==="gqr"){qrSheet();return}
   if(b.id==="qok"){closeSheet();return}
-  if(b.id==="pn"){PJ=null;closeSheet();return}
-  if(b.id==="jk"){const s=PJ;PJ=null;closeSheet();if(s)useList(s,true);return}
   if(b.id==="lvk"){leaveList();return}
   if(b.id==="gx"){leaveSheet();return}
   if(b.id==="back"){EMO_OPEN=null;setSheet();return}
@@ -588,8 +992,11 @@ $("sh").onclick=e=>{
       }
       save();render();if(first)aisleSheet(s0.id);else setSheet();return;
     }
+    const u=undoer(S.items.filter(i=>!i.x&&sid(i)===s0.id)),bk={...s0},c=L;
     S.gone[s0.id]=now();dropStore(s0.id);
-    save();render();setSheet();return;
+    save();render();setSheet();
+    toast(bk.name+" entfernt",5000,{t:"Rückgängig",f:()=>{if(L!==c||st(bk.id))return;delete S.gone[bk.id];bk.t=now()+1;S.stores.splice(x,0,bk);u();if($("sh").querySelector(".sr"))setSheet()}});
+    return;
   }
   if(b.id==="ns"){NSO=true;setSheet();return}
   const s1=st(ce);
@@ -626,58 +1033,81 @@ $("sh").onchange=e=>{
 $("sh").oninput=e=>{if(e.target&&e.target.id==="nsn")$("nss").innerHTML=storeSug(e.target.value)};
 $("sh").onkeydown=e=>{
   if(e.key!=="Enter"||!e.target)return;
+  const go={nln:newListGo,rnn:renGo,nmi:()=>nameGo(),lk:()=>$("jn").click()}[e.target.id];if(go){e.preventDefault();go();return}
   if(e.target.id==="nsn"){e.preventDefault&&e.preventDefault();newStore(e.target.value)}
   if(e.target.id==="obn"){e.preventDefault&&e.preventDefault();const v=cstr(e.target.value,LIM.sname);if(v){const c=storeCat(v),n=c?c[0]:v;if(!OBSEL.includes(n))OBSEL.push(n)}obSheet()}
 };
 $("tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;S.view=b.dataset.v;if(S.view!=="all")S.sel=S.view;save(true);render()};
 $("tg").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.sel=b.dataset.t;if(S.view!=="all")S.view=S.sel;save(true);render()};
 $("in").oninput=showSg;
-$("sg").onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=$("in").value,i=Math.max(v.lastIndexOf(","),v.lastIndexOf(";"),v.lastIndexOf("\n"));$("in").value=(i>=0?v.slice(0,i+1)+" ":"")+b.dataset.n+", ";$("in").focus();showSg()};
-$("ov").onclick=()=>{AQ=[];NSO=false;EMO_OPEN=null;closeSheet()};
+$("in").onfocus=()=>{showSg();coachQty()};
+$("in").onblur=()=>setTimeout(()=>{if(document.activeElement!==$("in"))showSg()},120);
+/* Tipp auf einen Vorschlag darf die Tastatur nicht schließen */
+["pointerdown","mousedown"].forEach(t=>["sg","cq"].forEach(k=>$(k).addEventListener(t,e=>e.preventDefault())));
+$("sg").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.a){add(b.dataset.a);showSg();return}
+  const v=$("in").value,i=tailAt(v),q=splitQ(v.slice(i)).q;
+  $("in").value=(i>0?v.slice(0,i)+" ":"")+(q?q+" ":"")+b.dataset.n+", ";$("in").focus();showSg();
+};
+$("ov").onclick=()=>{AQ=[];closeSheet()};
+$("ln").onclick=()=>{if(L)listSheet()};
+$("cl").onclick=()=>toast(NET[net],net==="ok"?3000:5000,net==="ok"?null:{t:"Neu versuchen",f:sync});
+$("wk").onclick=()=>toast("Der Bildschirm bleibt beim Einkaufen an",3000);
+$("cok").onclick=()=>coachDone("l");$("cqk").onclick=()=>coachDone("q");
 $("gear").onclick=setSheet;
-$("shr").onclick=syncSheet;
-const go=()=>{const v=$("in").value;if(v.trim()){add(v);$("in").value="";$("in").focus();showSg()}};
+$("shr").onclick=()=>{if(!L)return;if(ME===null)nameSheet(pplSheet);else pplSheet()};
+const go=()=>{const v=$("in").value;if(v.trim()){coachDone("q");add(v);$("in").value="";$("in").focus();showSg()}};
 $("add").onclick=go;
 $("in").onkeydown=e=>{if(e.key==="Enter")go()};
-/* Hinweis zum Installieren: Android bekommt einen Installations-Knopf, iPhone eine kurze Anleitung. Nie in der installierten App. */
+/* Banner zum Installieren. Android: echter Installations-Dialog, iPhone: Anleitung. Nie in der installierten App. */
 let IP=null;
-const IBKEY="tc-ib";
+const IBKEY="tc-ib2";
+if(IOS&&!STANDALONE){const m=document.querySelector("link[rel=manifest]");if(m)m.remove()} /* sonst startet iOS mit start_url und die Listen in der Adresse gehen verloren */
 function ibShow(){
-  const b=$("ib");let off=false;try{off=localStorage.getItem(IBKEY)==="1"}catch(e){}
-  b.hidden=true;$("ibi").hidden=true;
-  if(off||STANDALONE||!L)return;
-  if(IOS){$("ibt").textContent="Tipp: Tippe in Safari auf „Teilen“ und wähle „Zum Home-Bildschirm“. Mach das in diesem Fenster, damit die Liste mitkommt.";b.hidden=false}
-  else if(ANDROID&&IP){$("ibt").textContent="Installiere Trolley Captain als App, dann öffnet sich die Liste mit einem Tipp.";$("ibi").hidden=false;b.hidden=false}
+  let off=false;try{off=localStorage.getItem(IBKEY)==="1"}catch(e){}
+  $("ib").hidden=off||STANDALONE||!(IOS||ANDROID||IP);
 }
 const ibOff=()=>{try{localStorage.setItem(IBKEY,"1")}catch(e){}ibShow()};
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();IP=e;ibShow()});
 addEventListener("appinstalled",()=>{IP=null;ibOff()});
 $("ib").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.id==="ibx"){ibOff();return}
-  if(b.id==="ibi"&&IP){const p=IP;IP=null;ibShow();try{p.prompt();Promise.resolve(p.userChoice).then(c=>{if(c&&c.outcome==="accepted")ibOff()},()=>{})}catch(err){}}
+  if(b.id==="ibx"){ibOff();if(L)toast("Du findest „Als App installieren“ weiter bei den Geschäften",3500);return}
+  if(b.id==="ibi")installGo();
 };
 $("start").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.id==="mk"){const r=new Uint8Array(32);crypto.getRandomValues(r);useList(b64u(r),true,true);return}
-  if(b.id==="jn"){const s=parseSecret($("lk").value);if(!s)return toast("Das ist kein gültiger Listen-Link");useList(s,true).then(ok=>{if(ok)$("lk").value=""})}
+  if(b.id==="mk"){CNEW=true;openList(newSec(),{S:fin({ob:1})});return}
+  if(b.id==="opn"){scanSheet();return}
 };
-addEventListener("hashchange",()=>{const s=parseSecret(location.hash);if(!s)return;if(!L)useList(s,true);else if(s!==L.sec)joinSheet(s)});
+addEventListener("hashchange",()=>{const s=parseSecret(location.hash);if(!s||(L&&s===L.sec))return;const has=LX.l.some(e=>e.sec===s);closeSheet();openList(s,{join:!has})});
+addEventListener("storage",e=>{if(e.key===LXK)LX=lxRead()});
 setInterval(()=>{if(L&&!document.hidden)sync()},15000);
 document.addEventListener("visibilitychange",()=>{
-  if(document.hidden){if(qrOn)closeSheet();RT.close()}else if(L){sync();RT.open()}});
-addEventListener("online",()=>{if(L){sync();RT.open()}});
+  if(document.hidden){if(qrOn)closeSheet();RT.close()}else if(L){sync();RT.open();WK.req()}});
+addEventListener("offline",()=>{if(L){net="off";stat()}});
+addEventListener("online",()=>{if(L){sync();RT.open()}flushOthers()});
 render();
 (async()=>{
   try{localStorage.removeItem("einkauf-gh")}catch(e){}
-  let s0="";try{s0=localStorage.getItem("tc-secret")||""}catch(e){}
-  if(!SEC.test(s0))s0="";
-  const hs=parseSecret(location.hash);
-  if(!hs&&/secret=/.test(location.hash))toast("Der Link ist ungültig oder der Schlüssel zu kurz",5000);
-  if(s0)await useList(s0,false);
-  if(hs&&hs!==s0){if(s0)joinSheet(hs);else await useList(hs,true)}
-  else if(!s0)document.body.classList.add("st");
-  ibShow();
+  const h0=location.hash;let hs=parseSecret(h0);
+  if(!hs&&/secret=/.test(h0))toast("Der Link ist ungültig oder der Schlüssel zu kurz",5000);
+  /* Installierte App auf dem iPhone: Die Startadresse bleibt immer gleich, ihre Listen nur einmal übernehmen */
+  if(IOS&&STANDALONE&&hs){
+    let took="";try{took=localStorage.getItem("tc-took")||""}catch(e){}
+    if(took===h0)hs="";
+    else{
+      const m=/also=([A-Za-z0-9_.-]+)/.exec(h0);
+      lxDo(x=>[hs,...(m?m[1].split("."):[])].forEach(sec=>{if(SEC.test(sec)&&!x.l.some(e=>e.sec===sec)&&x.l.length<LIM.lists)x.l.push({k:uid()+uid(),sec,n:"",nt:0,me:uid()+uid()})}));
+      try{localStorage.setItem("tc-took",h0)}catch(e){}
+    }
+  }
+  const known=hs&&LX.l.some(e=>e.sec===hs),e0=entry(CK);
+  if(hs)await openList(hs,{join:!known});
+  else if(e0)await openList(e0.sec);
+  else document.body.classList.add("st");
+  ibShow();setTimeout(flushOthers,4000);
 })();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
