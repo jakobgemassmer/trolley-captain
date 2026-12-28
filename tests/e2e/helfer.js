@@ -4,7 +4,7 @@ const { expect } = base;
 /* Ersatz für Supabase mit denselben Regeln wie die echte Datenbank: Kennung im Kopf, nur neuere Stände
    überschreiben, updated_at als Zeiger, Echtzeit-Nachrichten. Kein Test spricht mit der echten Datenbank. */
 class Server {
-  constructor() { this.lists = new Map(); this.offline = false; this.delay = 0; this.clock = Date.now() - 1000; this.sockets = new Set() }
+  constructor() { this.lists = new Map(); this.offline = false; this.hang = false; this.delay = 0; this.clock = Date.now() - 1000; this.sockets = new Set() }
   rows(id) { if (!this.lists.has(id)) this.lists.set(id, new Map()); return this.lists.get(id) }
   async attach(context) {
     await context.route(/supabase\.co/, r => this.http(r));
@@ -20,6 +20,7 @@ class Server {
     const req = route.request(), url = new URL(req.url()), list = req.headers()["x-list-id"], headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     if (this.offline) return route.abort();
+    if (this.hang) return; /* keine Antwort, wie bei einem Balken Empfang */
     if (this.delay) await new Promise(f => setTimeout(f, this.delay));
     const table = url.pathname.split("/").pop();
     if (CATALOG[table]) return route.fulfill({ json: CATALOG[table], headers });

@@ -37,7 +37,7 @@ async function catLoad(force){
     const T=["product_catalog?select=term,aisle,suggest,rank&order=rank.asc,term.asc&limit=3000","store_catalog?select=name,aliases,rank,category&order=rank.asc&limit=200",
       "default_aisles?select=id,emoji,name,keywords&order=position.asc,id.asc&limit=100",
       "emoji_choices?select=emoji,keywords&order=position.asc&limit=300"];
-    const rr=await Promise.all(T.map(t=>fetch(SB+"/rest/v1/"+t,h)));
+    const rr=await Promise.all(T.map(t=>req(SB+"/rest/v1/"+t,h)));
     if(rr.every(r=>r.ok)){
       const [jp,js,ja,je]=(await Promise.all(rr.map(r=>r.json()))).map(x=>Array.isArray(x)?x.filter(isObj):[]);
       if(jp.length&&ja.length){
@@ -133,6 +133,10 @@ function fin(j){
   return R;
 }
 const now=()=>Date.now();
+/* Neuer Zeitstempel für eine Änderung: immer neuer als der alte, auch wenn die Uhr eines anderen Handys vorgeht */
+const newer=t=>Math.max(now(),(t||0)+1),touch=o=>{o.t=newer(o.t)};
+/* Anfrage an den Server. Bricht nach zehn Sekunden ab, sonst würde eine hängende Verbindung den Abgleich blockieren. */
+const req=(u,o={})=>fetch(u,{...o,signal:AbortSignal.timeout(10000)});
 /* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
 const SB="https://imveeijdkunumxcuqlfj.supabase.co",WSB="wss://imveeijdkunumxcuqlfj.supabase.co";
 const KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltdmVlaWpka3VudW14Y3VxbGZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMzg0NjIsImV4cCI6MjExMTgxNDQ2Mn0.ANSVbFLaPQYpoujASgIO4-kgBSR-UwE6FqGEl0uNImw";
@@ -211,11 +215,20 @@ const H=(j,l=L)=>({apikey:KEY,Authorization:"Bearer "+KEY,"x-list-id":l.id,...(j
 /* Sync arbeitet immer auf einem festen Satz c={L,S,SY}. Wird währenddessen die Liste gewechselt, bricht er ab. */
 const live=c=>{if(L!==c.L)throw{status:0}};
 const since=y=>{const ms=Date.parse(y.cur);return ms?"&updated_at=gt."+encodeURIComponent(new Date(ms-5000).toISOString()):""};
+/* Entfernt hier, was auf dem Server nicht mehr steht. Eigene Änderungen, die er noch nicht kennt, bleiben. */
+function compare(ids,y){
+  if(!ids.has("mlist")){y.k={};return} /* Liste fehlt dort ganz: alles wieder hochladen */
+  const lost=(rid,t)=>!ids.has(rid)&&rid in y.k&&t<=y.k[rid];
+  S.items=S.items.filter(i=>!lost("i"+i.id,i.t));
+  S.stores.filter(s=>lost("s"+s.id,s.t||0)).forEach(s=>dropStore(s.id));
+  Object.keys(y.k).forEach(k=>{if(!ids.has(k))delete y.k[k]});
+}
 async function pull(c){
-  const y=c.SY,first=!y.cur,q=since(y);
+  /* Der Server vergisst Löschvermerke nach 30 Tagen. Nach so langer Pause deshalb alles laden und vergleichen. */
+  const y=c.SY,first=!y.cur,full=!first&&Date.parse(y.cur)<now()-29*864e5,q=full?"":since(y);
   const all=[];let off=0,n;
   do{
-    const r=await fetch(SB+"/rest/v1/items?select=id,data,deleted,t,updated_at"+q+"&order=updated_at.asc,id.asc&limit=1000&offset="+off,{headers:H(0,c.L),cache:"no-store"});
+    const r=await req(SB+"/rest/v1/items?select=id,data,deleted,t,updated_at"+q+"&order=updated_at.asc,id.asc&limit=1000&offset="+off,{headers:H(0,c.L),cache:"no-store"});
     if(!r.ok)throw{status:r.status};
     const j=await r.json();if(!Array.isArray(j)||j.length>1000)throw{status:-1};
     all.push(...j);n=j.length;off+=n;
@@ -236,6 +249,7 @@ async function pull(c){
     const ms=Date.parse(r.updated_at);if(ms>mx)mx=ms;
   }
   live(c);
+  if(full)compare(new Set(all.map(r=>r.id)),y);
   const e=entry(c.L.k),neu=[];
   if(nm&&e&&nm[0]&&nm[1]>e.nt)lxDo(x=>{const a=x.l.find(z=>z.k===e.k);if(a){a.n=nm[0];a.nt=nm[1]}});
   ppl.forEach(([id,n,t,x])=>{
@@ -248,7 +262,7 @@ async function pull(c){
   /* Platzhalter-Geschäft einer frisch geteilten Liste entfernen, wenn die Liste eigene Geschäfte hat */
   const sm=first&&S.stores.length>1&&st("sm");
   if(sm&&!sm.t&&!p.s.some(x=>x[0]==="sm"))dropStore("sm");
-  if(p.i.length||p.s.length||ppl.length||nm){save(true);render()}
+  if(full||p.i.length||p.s.length||ppl.length||nm){save(true);render()}
   seen.forEach(([rid,t])=>{y.k[rid]=Math.max(y.k[rid]||0,t)});
   if(mx)y.cur=new Date(mx).toISOString();
   saveSY(c);
@@ -270,7 +284,7 @@ function outbox({L,S,SY}){
 async function post(l,ch){
   const body=[];
   for(const [rid,o,t,del] of ch)body.push({list_id:l.id,id:rid,data:await seal(rid,o,l),deleted:del,t});
-  const r=await fetch(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true,l),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
+  const r=await req(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true,l),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
   if(!r.ok)throw{status:r.status};
 }
 async function push(c,w=outbox(c)){
@@ -286,7 +300,7 @@ function beat(S,e){
   if(ASK)return false;
   const m=S.ppl[e.me],n=ME||"";
   if(m&&!m.x&&m.n===n&&m.t>now()-12*36e5)return false;
-  S.ppl[e.me]={n,t:Math.max(now(),m?m.t+1:0)};return true;
+  S.ppl[e.me]={n,t:newer(m&&m.t)};return true;
 }
 async function sync(){
   if(!L){return}
@@ -300,7 +314,7 @@ async function sync(){
     if(n)RT.ping();
     if(JN){JN=false;toast("„"+lname(entry(CK))+"“ ist jetzt bei deinen Listen",3500)}
     if(!purged){purged=true;
-      fetch(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,c.L)}).catch(()=>{})}
+      req(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,c.L)}).catch(()=>{})}
   }catch(e){
     if(L!==c.L)return;
     if(e&&e.gone){await finishDelete(c.L,e.gone);return}
@@ -383,7 +397,7 @@ const newSec=()=>{const r=new Uint8Array(32);crypto.getRandomValues(r);return b6
 async function leaveList(){
   const e=entry(CK);if(!L||!e)return;
   clearTimeout(kt);
-  if(S.ppl[e.me]){S.ppl[e.me].x=1;S.ppl[e.me].t=Math.max(now(),S.ppl[e.me].t+1)}
+  const m=S.ppl[e.me];if(m){m.x=1;touch(m)}
   RT.bye({L,S,SY});
   await dropList(e.k);
 }
@@ -404,7 +418,7 @@ async function dropList(k){
    3. Jedes Gerät, das den Vermerk sieht, entfernt die Liste bei sich. Nach 30 Tagen räumt sweep() die leeren Zeilen weg.
    Der Vermerk selbst bleibt, sonst könnte ein lange unbenutztes Gerät die Liste wiederbeleben. */
 async function deleted(l){
-  const r=await fetch(SB+"/rest/v1/items?select=id,data&id=eq.mlist",{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
+  const r=await req(SB+"/rest/v1/items?select=id,data&id=eq.mlist",{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
   const j=await r.json();let o=null;try{o=await unseal("mlist",j[0].data,l)}catch(e){}
   return isObj(o)&&o.x||0;
 }
@@ -416,10 +430,10 @@ async function wipe(l){
   for(let n=0;n<5;n++){
     const all=[];let c;
     do{
-      const r=await fetch(SB+"/rest/v1/items?select=id,t&order=id.asc&limit=1000&offset="+all.length,{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
+      const r=await req(SB+"/rest/v1/items?select=id,t&order=id.asc&limit=1000&offset="+all.length,{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
       const j=await r.json();c=j.length;all.push(...j);
     }while(c===1000&&all.length<6000);
-    const w=all.filter(r=>r.id!=="mlist"&&done[r.id]!==Number(r.t)).map(r=>{const t=Math.max(now(),Number(r.t)+1);return[r.id,{...BLANK[r.id[0]],t},t,true]});
+    const w=all.filter(r=>r.id!=="mlist"&&done[r.id]!==Number(r.t)).map(r=>{const t=newer(Number(r.t));return[r.id,{...BLANK[r.id[0]],t},t,true]});
     if(!w.length)return mark(l,2);
     for(let x=0;x<w.length;x+=100)await post(l,w.slice(x,x+100));
     w.forEach(([id,,t])=>{done[id]=t});
@@ -452,7 +466,7 @@ async function deleteList(){
 function sweepList(){try{const d=JSON.parse(localStorage.getItem("tc-del"));return Array.isArray(d)?d.filter(x=>isObj(x)&&/^[0-9a-f]{64}$/.test(x.id)&&Number.isFinite(x.t)):[]}catch(e){return[]}}
 async function sweep(){
   for(const x of sweepList().filter(x=>x.t<now()-31*864e5))try{
-    const r=await fetch(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,x)});
+    const r=await req(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,x)});
     if(r.ok)localStorage.setItem("tc-del",JSON.stringify(sweepList().filter(y=>y.id!==x.id)));
   }catch(e){}
 }
@@ -468,7 +482,7 @@ function undoer(items){
   const c=L,b=items.map(i=>({...i}));
   return()=>{
     if(L!==c)return;
-    b.forEach(o=>{const x=S.items.find(y=>y.id===o.id);if(!x)return;const t=Math.max(now(),x.t+1);Object.keys(x).forEach(k=>delete x[k]);Object.assign(x,o,{t})});
+    b.forEach(o=>{const x=S.items.find(y=>y.id===o.id);if(!x)return;const t=newer(x.t);Object.keys(x).forEach(k=>delete x[k]);Object.assign(x,o,{t})});
     save();render();
   };
 }
@@ -583,8 +597,8 @@ function add(txt){
       dup.push({i:old,q:old.q||"",o:old.o||"",u:undoer([old])});
       /* Nur eine Notiz dazu, etwa „Brot viel“: Menge bleibt, Notiz kommt dazu */
       const add=o&&!(old.o||"").toLowerCase().includes(o.toLowerCase());
-      if(add){old.o=cstr(old.o?old.o+", "+o:o,LIM.note);old.t=now()}
-      const nq=add&&!q?old.q||"":qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;old.t=now()}
+      if(add){old.o=cstr(old.o?old.o+", "+o:o,LIM.note);touch(old)}
+      const nq=add&&!q?old.q||"":qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;touch(old)}
       return;
     }
     const it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};if(q)it.q=q;if(o)it.o=o;
@@ -609,7 +623,7 @@ function askNext(){
   const i=S.items.find(x=>x.id===AQ[0]),s=st(sid(i));
   sheet(`<h2>Wo findest du „${esc(i.n)}“?</h2><p class="hint">${esc(s.name)}: In welchem Gang liegt das Produkt? Die App merkt sich deine Wahl.</p><div class="chips">${s.aisles.map(a=>`<button class="chip" data-q="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div><button class="skip" id="qskip">Überspringen${AQ.length>1?` (noch ${AQ.length-1})`:""}</button>`);
 }
-const kill=i=>{i.x=1;i.t=Math.max(now(),i.t+1)};
+const kill=i=>{i.x=1;touch(i)};
 /* Löschen mit Rückgängig */
 function del(l){
   if(!l.length)return;
@@ -619,7 +633,7 @@ function del(l){
 /* Abhaken: bleibt drei Sekunden an seinem Platz, dann rutscht alles gemeinsam nach unten */
 let ht;
 function tick(i){
-  i.d=!i.d;i.t=Math.max(now(),i.t+1);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
+  i.d=!i.d;touch(i);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
   if(i.d){HOLD.add(i.id);WK.go()}else HOLD.delete(i.id);
   save();render();clearTimeout(ht);ht=setTimeout(settle,3000);
 }
@@ -692,7 +706,7 @@ function obDone(){
   if(OBSEL.length){
     const old=S.stores.filter(s=>s.id==="sm"&&!S.items.some(i=>!i.x&&sid(i)==="sm"));
     OBSEL.slice(0,LIM.stores).forEach(n=>{if(!S.stores.some(s=>nst(s.name)===nst(n))&&S.stores.length<LIM.stores)S.stores.push({id:uid(),name:n,s:0,aisles:[],t:now()})});
-    old.forEach(s=>{if(S.stores.length>1){S.gone[s.id]=now();dropStore(s.id)}});
+    old.forEach(s=>{if(S.stores.length>1){S.gone[s.id]=newer(s.t);dropStore(s.id)}});
     S.sel=S.stores[0].id;
   }
   S.ob=0;OBSEL=[];save();render();closeSheet();coachList();
@@ -767,7 +781,7 @@ function emoGrid(tx){
 function dropStore(id){
   const x=S.stores.findIndex(s=>s.id===id);if(x<0||S.stores.length<2)return;
   const f=S.stores[x===0?1:0].id;
-  S.items.forEach(i=>{if(i.s===id){i.s=f;i.a=guess(i.n,f);i.t=now()}});
+  S.items.forEach(i=>{if(i.s===id){i.s=f;i.a=guess(i.n,f);touch(i)}});
   S.stores.splice(x,1);
   if(!st(S.sel))S.sel=S.stores[0].id;
   if(S.view!=="all"&&!st(S.view))S.view="all";
@@ -837,7 +851,7 @@ function listSheet(){
 async function peek(e){
   try{
     const s=load(e.k),y=loadSY(e.k),d=await derive(e.sec),l={id:d.id,key:d.key};
-    const r=await fetch(SB+"/rest/v1/items?select=id,data,deleted,t&id=like.i*"+since(y)+"&limit=1000",{headers:H(0,l),cache:"no-store"});
+    const r=await req(SB+"/rest/v1/items?select=id,data,deleted,t&id=like.i*"+since(y)+"&limit=1000",{headers:H(0,l),cache:"no-store"});
     if(!r.ok)return;
     const by=new Map(s.items.map(i=>[i.id,i]));
     for(const x of await r.json()){
@@ -876,7 +890,7 @@ function renSheet(k){
 }
 function renGo(){
   const n=cstr($("rnn").value,LIM.lname-3);if(!n)return toast("Gib der Liste einen Namen");
-  lxDo(x=>{const a=x.l.find(z=>z.k===RNK);if(a){a.n=splitName(n)[0]?n:LEM+" "+n;a.nt=Math.max(now(),a.nt+1)}});
+  lxDo(x=>{const a=x.l.find(z=>z.k===RNK);if(a){a.n=splitName(n)[0]?n:LEM+" "+n;a.nt=newer(a.nt)}});
   if(RNK===CK){save();render()}else flushOthers();
   listSheet();
 }
@@ -1013,7 +1027,7 @@ $("list").onclick=e=>{
     else if(b.dataset.s){i.s=b.dataset.s;i.a=guess(i.n,i.s);XG=false}
     else if(b.dataset.a){i.a=b.dataset.a;XG=false;const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.a}
     else return;
-    i.t=Math.max(now(),i.t+1);save();render();return;
+    touch(i);save();render();return;
   }
   if(e.target.closest(".mo")||e.target.closest(".qy")){setX(i.id);return}
   tick(i);
@@ -1027,7 +1041,7 @@ $("list").onchange=e=>{
   }else if(e.target.id==="xq"){const p=qp(v),q=p?qf(p.v,p.u):cstr(v,LIM.q);if(q&&q!=="1")i.q=q;else delete i.q}
   else if(e.target.id==="xo"){const o=cstr(v,LIM.note);if(o)i.o=o;else delete i.o}
   else return;
-  i.t=Math.max(now(),i.t+1);save();RD=true;stat();
+  touch(i);save();RD=true;stat();
 };
 $("list").addEventListener("focusin",e=>{if(e.target.id==="xq")e.target.select()});
 $("list").addEventListener("focusout",late);
@@ -1063,7 +1077,7 @@ $("sh").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.q!==undefined){
     const i=S.items.find(x=>x.id===AQ[0]),s=i&&st(sid(i));
-    if(i&&s&&has(s,b.dataset.q)){i.a=b.dataset.q;i.t=now();const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.q;save();render()}
+    if(i&&s&&has(s,b.dataset.q)){i.a=b.dataset.q;touch(i);const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.q;save();render()}
     AQ.shift();askNext();return;
   }
   if(b.id==="qskip"){AQ.shift();askNext();return}
@@ -1075,7 +1089,7 @@ $("sh").onclick=e=>{
   if(b.id==="nsa"){newStore($("nsn").value);return}
   if(b.dataset.pe){
     const s1=st(ce),r=b.closest(".ar")||null,a=s1&&s1.aisles.find(x=>x.id===EMO_OPEN);
-    if(a&&CX.emo.some(x=>x[0]===b.dataset.pe)){a.name=cstr(b.dataset.pe+" "+splitName(a.name)[1],LIM.aname);s1.t=now();save();render()}
+    if(a&&CX.emo.some(x=>x[0]===b.dataset.pe)){a.name=cstr(b.dataset.pe+" "+splitName(a.name)[1],LIM.aname);touch(s1);save();render()}
     EMO_OPEN=null;aisleSheet(ce);return;
   }
   if(b.dataset.em){const r=b.closest(".ar");EMO_OPEN=EMO_OPEN===r.dataset.a?null:r.dataset.a;aisleSheet(ce);return}
@@ -1110,34 +1124,34 @@ $("sh").onclick=e=>{
     const x=S.stores.findIndex(a=>a.id===sr.dataset.s),s0=S.stores[x];
     if(b.dataset.e){aisleSheet(s0.id);return}
     if(b.dataset.g){
-      s0.s=s0.s?0:1;s0.t=now();let first=false;
+      s0.s=s0.s?0:1;touch(s0);let first=false;
       if(s0.s){
         first=!s0.aisles.length;if(first)s0.aisles=defA();
-        S.items.forEach(i=>{if(!i.x&&sid(i)===s0.id&&!has(s0,i.a)){i.a=guess(i.n,s0.id);i.t=now()}});
+        S.items.forEach(i=>{if(!i.x&&sid(i)===s0.id&&!has(s0,i.a)){i.a=guess(i.n,s0.id);touch(i)}});
       }
       save();render();if(first)aisleSheet(s0.id);else setSheet();return;
     }
     const u=undoer(S.items.filter(i=>!i.x&&sid(i)===s0.id)),bk={...s0},c=L;
-    S.gone[s0.id]=now();dropStore(s0.id);
+    S.gone[s0.id]=newer(s0.t);dropStore(s0.id);
     save();render();setSheet();
-    toast(bk.name+" entfernt",5000,{t:"Rückgängig",f:()=>{if(L!==c||st(bk.id))return;delete S.gone[bk.id];bk.t=now()+1;S.stores.splice(x,0,bk);u();if($("sh").querySelector(".sr"))setSheet()}});
+    toast(bk.name+" entfernt",5000,{t:"Rückgängig",f:()=>{if(L!==c||st(bk.id))return;delete S.gone[bk.id];bk.t=newer(bk.t+1);S.stores.splice(x,0,bk);u();if($("sh").querySelector(".sr"))setSheet()}});
     return;
   }
   if(b.id==="ns"){NSO=true;setSheet();return}
   const s1=st(ce);
   if(b.id==="na"){
     if(s1.aisles.length>=LIM.aisles)return toast("Höchstens "+LIM.aisles+" Gänge");
-    const na={id:uid(),name:"🛒 Neuer Gang"};s1.aisles.push(na);s1.t=now();EMO_OPEN=na.id;save();render();aisleSheet(ce);
+    const na={id:uid(),name:"🛒 Neuer Gang"};s1.aisles.push(na);touch(s1);EMO_OPEN=na.id;save();render();aisleSheet(ce);
     const l=$("sh").querySelectorAll(".ar input");l[l.length-1].select();return;
   }
   if(b.id==="nd"){
-    defA().forEach(a=>{if(!has(s1,a.id)&&s1.aisles.length<LIM.aisles)s1.aisles.push(a)});s1.t=now();
-    S.items.forEach(i=>{if(!i.x&&sid(i)===s1.id&&!has(s1,i.a)){i.a=guess(i.n,s1.id);i.t=now()}});
+    defA().forEach(a=>{if(!has(s1,a.id)&&s1.aisles.length<LIM.aisles)s1.aisles.push(a)});touch(s1);
+    S.items.forEach(i=>{if(!i.x&&sid(i)===s1.id&&!has(s1,i.a)){i.a=guess(i.n,s1.id);touch(i)}});
     save();render();aisleSheet(ce);return;
   }
   const r=b.closest(".ar");
   if(r&&s1){
-    const x=s1.aisles.findIndex(a=>a.id===r.dataset.a),m=b.dataset.m;s1.t=now();
+    const x=s1.aisles.findIndex(a=>a.id===r.dataset.a),m=b.dataset.m;touch(s1);
     if(m==="x")s1.aisles.splice(x,1);
     else{const y=x+Number(m);[s1.aisles[x],s1.aisles[y]]=[s1.aisles[y],s1.aisles[x]]}
     save();render();aisleSheet(ce);
@@ -1145,13 +1159,13 @@ $("sh").onclick=e=>{
 };
 $("sh").onchange=e=>{
   const sr=e.target.closest(".sr");
-  if(sr){const s=st(sr.dataset.s);if(s){const n=cstr(e.target.value,LIM.sname);if(n){const c=storeCat(n);s.name=c&&nst(c[0])===nst(n)?c[0]:n;s.t=now();save();render();setSheet()}}return}
+  if(sr){const s=st(sr.dataset.s);if(s){const n=cstr(e.target.value,LIM.sname);if(n){const c=storeCat(n);s.name=c&&nst(c[0])===nst(n)?c[0]:n;touch(s);save();render();setSheet()}}return}
   const r=e.target.closest(".ar"),s=st(ce);if(!r||!s)return;
   const a=s.aisles.find(x=>x.id===r.dataset.a);
   if(a){
     const [em]=splitName(a.name),tx=cstr(e.target.value,LIM.aname-4);if(!tx)return;
     let e2=em;if(!em||em==="🛒"){const g=emoSug(tx);if(g.length)e2=g[0]}
-    a.name=(e2?e2+" ":"")+tx;s.t=now();save();render();
+    a.name=(e2?e2+" ":"")+tx;touch(s);save();render();
     if(EMO_OPEN===a.id||e2!==em)aisleSheet(ce);
   }
 };
@@ -1236,4 +1250,7 @@ render();
   ibShow();setTimeout(()=>{flushOthers();sweep()},4000);
 })();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+/* Offline-Speicher. Bleibt die App lange offen, sucht sie höchstens stündlich nach einer neuen Version. */
+if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{
+  let t=now();document.addEventListener("visibilitychange",()=>{if(!document.hidden&&now()-t>36e5){t=now();r.update().catch(()=>{})}});
+}).catch(()=>{}));

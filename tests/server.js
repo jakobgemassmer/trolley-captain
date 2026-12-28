@@ -1,12 +1,20 @@
 /* Kleiner Webserver für Tests und lokales Ausprobieren: npm start */
 const http = require("http"), fs = require("fs"), path = require("path");
-const ROOT = path.join(__dirname, ".."), PORT = Number(process.env.PORT) || 8123;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
-http.createServer((req, res) => {
-  const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
-  if (!file.startsWith(ROOT + path.sep)) return res.writeHead(403).end();
-  fs.readFile(file, (err, data) => {
-    if (err) return res.writeHead(404).end();
-    res.writeHead(200, { "content-type": (TYPES[path.extname(file)] || "text/plain") + "; charset=utf-8" }).end(data);
+const ROOT = path.join(__dirname, "..");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+/* version: Kennung für sw.js wie bei der Veröffentlichung. state.hang: Anfragen bleiben ohne Antwort, wie bei sehr schlechtem Empfang. */
+function start(port, state = {}) {
+  const server = http.createServer((req, res) => {
+    if (state.hang) return;
+    const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
+    if (!file.startsWith(ROOT + path.sep)) return res.writeHead(403).end();
+    fs.readFile(file, (err, data) => {
+      if (err) return res.writeHead(404).end();
+      if (state.version && file.endsWith("sw.js")) data = String(data).replace('const V="dev"', `const V="${state.version}"`);
+      res.writeHead(200, { "content-type": (TYPES[path.extname(file)] || "text/plain") + "; charset=utf-8" }).end(data);
+    });
   });
-}).listen(PORT, () => console.log("http://localhost:" + PORT + "/"));
+  return new Promise(ok => server.listen(port, () => ok(server)));
+}
+module.exports = { start };
+if (require.main === module) { const port = Number(process.env.PORT) || 8123; start(port).then(() => console.log("http://localhost:" + port + "/")) }
