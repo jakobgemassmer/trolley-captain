@@ -17,3 +17,7 @@ test("Offline-Speicher enthält alles, was die Startseite lädt", () => {
   for (const [, f] of html.matchAll(/(?:src|href)="([^"#:]+)"/g)) assert.ok(files.includes(f), f + " fehlt in sw.js");
   assert.ok(files.includes("daten/katalog.json"));
 });
+test("Nur der Server aus config.js ist in der Inhaltsrichtlinie erlaubt", () => {
+  const host = read("config.js").match(/url:"https:\/\/([^"]+)"/)[1], csp = read("index.html").match(/connect-src ([^;]+);/)[1];
+  assert.deepEqual(csp.split(" "), ["'self'", "https://" + host, "wss://" + host]);
+});

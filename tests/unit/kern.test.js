@@ -1,7 +1,7 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path"), vm = require("vm");
 /* kern.js ist ein normales Browser-Skript. Hier läuft es in einer eigenen Umgebung ohne Browser. */
 const ctx = vm.createContext({ TextEncoder });
-vm.runInContext(fs.readFileSync(path.join(__dirname, "../../kern.js"), "utf8"), ctx);
+for (const f of ["config.js", "kern.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../..", f), "utf8"), ctx);
 const K = vm.runInContext("({splitQ,parse,clean,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,parseSecrets,zeilen,laufweg,splitName,cid,cstr,cts,isObj,qrMatrix,qrSvg})", ctx);
 const known = names => { ctx.__n = names; vm.runInContext("KNOWN=new Map(__n.map(n=>[n,'x']))", ctx) };
 /* Objekte aus der anderen Umgebung haben einen anderen Prototyp */

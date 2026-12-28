@@ -80,7 +80,7 @@ test("Menge übersteht das Abhaken in einer alten App-Version", async ({ phone, 
   /* Die alte Version kennt keine Mengen und schreibt den Eintrag ohne das Feld zurück */
   await phone.page.evaluate(async () => {
     const i = S.items[0], t = now() + 1, rid = "i" + i.id;
-    await fetch(SB + "/rest/v1/items?on_conflict=list_id,id", { method: "POST", headers: H(true, L), body: JSON.stringify([{ list_id: L.id, id: rid, data: await seal(rid, { n: i.n, a: i.a, s: i.s, d: 1, x: 0, t }, L), deleted: false, t }]) });
+    await fetch(CFG.server.url + "/rest/v1/items?on_conflict=list_id,id", { method: "POST", headers: H(true, L), body: JSON.stringify([{ list_id: L.id, id: rid, data: await seal(rid, { n: i.n, a: i.a, s: i.s, d: 1, x: 0, t }, L), deleted: false, t }]) });
     await sync();
   });
   await phone.has("Hack|500 g|x"); await anna.page.evaluate(() => sync()); await anna.has("Hack|500 g|x");

@@ -2,7 +2,7 @@
    Eine neue Version lädt im Hintergrund und gilt ab dem nächsten Start. Beim Veröffentlichen ersetzt die
    GitHub-Action „dev“ durch die Kennung des Commits. Bei „dev“ kommt alles frisch vom Rechner. */
 const V="dev",C="trolley-captain-"+V;
-const F=["./","index.html","kern.js","app.js","style.css","manifest.webmanifest","daten/katalog.json","vendor/jsQR.js","icons/favicon.svg","icons/favicon.png","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-192.png","icons/icon-maskable-512.png"];
+const F=["./","index.html","config.js","kern.js","app.js","style.css","manifest.webmanifest","daten/katalog.json","vendor/jsQR.js","icons/favicon.svg","icons/favicon.png","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-192.png","icons/icon-maskable-512.png"];
 /* Ganz oder gar nicht: Fehlt eine Datei, bleibt die alte Version vollständig in Betrieb */
 self.addEventListener("install",e=>e.waitUntil(caches.open(C).then(c=>Promise.all(F.map(async u=>{
   const r=await fetch(new Request(u+"?v="+V,{cache:"reload"}));if(!r.ok)throw new Error(u);

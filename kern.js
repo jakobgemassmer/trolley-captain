@@ -1,6 +1,6 @@
 /* Reine Funktionen ohne Oberfläche, Speicher und Netz. Wird vor app.js geladen, geprüft in tests/unit. */
 /* Prüfung aller Daten, die von außen kommen (Speicher, Datenbank) */
-const ID=/^[A-Za-z0-9_-]{1,23}$/,LIM={items:2000,stores:30,aisles:40,name:100,sname:40,aname:60,learn:3000,hist:1500,lists:30,lname:40,pname:24,q:20,note:100,ppl:60};
+const ID=/^[A-Za-z0-9_-]{1,23}$/,LIM={...CFG.limits};
 const cid=x=>{x=String(x);return ID.test(x)?x:""};
 const cstr=(x,n)=>typeof x==="string"?x.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,n):"";
 const cts=x=>{x=Number(x);return Number.isFinite(x)&&x>=0?Math.min(Math.floor(x),Date.now()+864e5):0};

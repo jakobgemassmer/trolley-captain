@@ -4,8 +4,15 @@ const uid=()=>Math.random().toString(36).slice(2,9);
 const UA=navigator.userAgent||"";
 const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const ANDROID=/Android/.test(UA);
+/* Speicher des Browsers. Ist er voll oder gesperrt, läuft die App trotzdem weiter. */
+const LS={
+  get(k){try{return localStorage.getItem(k)}catch(e){return null}},
+  json(k){try{return JSON.parse(LS.get(k))}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,typeof v==="string"?v:JSON.stringify(v));return true}catch(e){return false}},
+  del(...l){l.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})},
+};
+const SK=CFG.speicher;
 const STANDALONE=!!((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone);
-document.body.classList.toggle("ios",IOS);document.body.classList.toggle("android",ANDROID);document.body.classList.toggle("app",STANDALONE);
 /* ---- Katalog: Produkte, Gänge, Geschäfte und Emojis aus daten/katalog.json ---- */
 let CAT={s:[],a:[]},CX={ex:new Map(),kw:[],sug:[],st:new Map(),dkw:{},emo:[]};
 const nst=s=>String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]/g,"");
@@ -52,13 +59,12 @@ const defA=()=>CAT.a.map(([id,e,n])=>({id,name:(e?e+" ":"")+n}));
 const mkSt=()=>[{id:"sm",name:"Supermarkt",s:0,aisles:[],t:0}];
 const storeCat=n=>CX.st.get(nst(n))||null;
 function emoSug(text){const t=text.toLowerCase(),pos=k=>Math.min(...k.split(" ").filter(Boolean).map(w=>{const i=t.indexOf(w);return i<0?1e9:i}));return CX.emo.map(([e,k],x)=>[pos(k),x,e]).filter(x=>x[0]<1e9).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2])}
-const K="tc-v1";
 function hbump(h,n,c=1){n=clean(n);const k=n.toLowerCase();if(!k||k==="__proto__")return;h[k]=[n,(h[k]?h[k][1]:0)+c];const ks=Object.keys(h).filter(x=>x!==k);if(ks.length>400){ks.sort((a,b)=>h[a][1]-h[b][1]);ks.slice(0,50).forEach(x=>delete h[x])}}
 let S=fin({}),ce=null,qrOn=false,qt=null;
 /* Jede Liste hat eigene Speicherschlüssel. Die erste (vor der Mehrlisten-Version angelegte) behält die alten. */
-const KS=k=>K+(k?"."+k:""),YS=k=>"tc-sy"+(k?"."+k:"");
+const KS=k=>SK.liste+(k?"."+k:""),YS=k=>SK.abgleich+(k?"."+k:"");
 function load(k){
-  let j=null;try{j=JSON.parse(localStorage.getItem(KS(k)))}catch(e){}
+  let j=LS.json(KS(k));
   if(!isObj(j))j={};
   try{return fin(migrate(j))}catch(e){return fin({})}
 }
@@ -111,17 +117,16 @@ function fin(j){
 const now=()=>Date.now();
 /* Neuer Zeitstempel für eine Änderung: immer neuer als der alte, auch wenn die Uhr eines anderen Handys vorgeht */
 const newer=t=>Math.max(now(),(t||0)+1),touch=o=>{o.t=newer(o.t)};
-/* Anfrage an den Server. Bricht nach zehn Sekunden ab, sonst würde eine hängende Verbindung den Abgleich blockieren. */
-const req=(u,o={})=>fetch(u,{...o,signal:AbortSignal.timeout(10000)});
+/* Anfrage an den Server. Bricht nach dem Zeitlimit ab, sonst würde eine hängende Verbindung den Abgleich blockieren. */
+const req=(l,q,o={})=>fetch(CFG.server.url+"/rest/v1/items?"+q,{cache:"no-store",headers:H(!!o.body,l),...o,signal:AbortSignal.timeout(CFG.server.zeitlimit)});
 /* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
-const SB="https://imveeijdkunumxcuqlfj.supabase.co",WSB="wss://imveeijdkunumxcuqlfj.supabase.co";
-const KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltdmVlaWpka3VudW14Y3VxbGZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMzg0NjIsImV4cCI6MjExMTgxNDQ2Mn0.ANSVbFLaPQYpoujASgIO4-kgBSR-UwE6FqGEl0uNImw";
 /* SY = Gedächtnis des Abgleichs: cur = bis wann geladen, k = zuletzt abgeglichener Stand je Zeile, v = Fassung */
 const newSY=()=>({v:2,cur:"",k:{}});
 let L=null,SY=newSY(),CK=null,net="",busy=false,again=false,kt,purged=false,OT=0,OKT=0;
 function loadSY(k){
   const R=newSY();
-  try{const y=JSON.parse(localStorage.getItem(YS(k)));if(isObj(y)&&typeof y.cur==="string"&&y.cur.length<=40&&isObj(y.k)){R.cur=y.cur;R.v=y.v===2?2:1;Object.keys(y.k).slice(0,6000).forEach(x=>{if(x!=="__proto__"&&/^[ismpl][A-Za-z0-9_-]{1,23}$/.test(x)&&Number.isFinite(y.k[x]))R.k[x]=y.k[x]})}}catch(e){}
+  const y=LS.json(YS(k));
+  if(isObj(y)&&typeof y.cur==="string"&&y.cur.length<=40&&isObj(y.k)){R.cur=y.cur;R.v=y.v===2?2:1;Object.keys(y.k).slice(0,CFG.server.zeilen).forEach(x=>{if(x!=="__proto__"&&/^[ismpl][A-Za-z0-9_-]{1,23}$/.test(x)&&Number.isFinite(y.k[x]))R.k[x]=y.k[x]})}
   return R;
 }
 /* ---- Verzeichnis der Listen auf diesem Gerät ----
@@ -129,9 +134,8 @@ function loadSY(k){
    (je Liste verschieden, damit der Server Listen nicht miteinander verknüpfen kann).
    rm = Zugang wurde erneuert, diese alte Fassung muss noch gelöscht werden.
    Vor jeder Änderung wird neu gelesen, damit ein zweiter Tab keine Liste überschreibt. */
-const LXK="tc-lists";
 function lxRead(){
-  let j=null;try{j=JSON.parse(localStorage.getItem(LXK))}catch(e){}
+  const j=LS.json(SK.listen);
   const R={cur:"",l:[]};
   if(isObj(j)&&Array.isArray(j.l)){
     j.l.slice(0,LIM.lists).forEach(e=>{
@@ -141,25 +145,26 @@ function lxRead(){
   }
   return R;
 }
-function lxDo(fn){LX=lxRead();fn(LX);try{localStorage.setItem(LXK,JSON.stringify(LX));return true}catch(e){toast("Speichern nicht möglich");return false}}
+function lxDo(fn){LX=lxRead();fn(LX);const ok=LS.set(SK.listen,LX);if(!ok)toast("Speichern nicht möglich");return ok}
 let LX=lxRead(),NEWVER=false,CNEW=false;
 if(!LX.l.length){
-  let s0="";try{s0=localStorage.getItem("tc-secret")||""}catch(e){}
+  const s0=LS.get(SK.alt)||"";
   if(SEC.test(s0)){lxDo(x=>{x.l.push({k:"",sec:s0,n:"",nt:0,me:uid()+uid()});x.cur=""});NEWVER=true}
 }
 const lists=()=>LX.l.filter(e=>!e.rm);
 const entry=k=>LX.l.find(e=>e.k===k)||null;
-const lname=e=>e&&e.n||"Einkaufsliste";
-let ME=null;try{ME=localStorage.getItem("tc-me");if(ME!==null)ME=cstr(ME,LIM.pname)}catch(e){}
+const lname=e=>e&&e.n||CFG.texte.liste;
+/* Eigener Name. null = noch nie gefragt, "" = ohne Namen */
+let ME=LS.get(SK.name);if(ME!==null)ME=cstr(ME,LIM.pname);
 {const e=lists().find(e=>e.k===LX.cur)||lists()[0];if(e){CK=e.k;S=load(CK);SY=loadSY(CK)}}
-const saveSY=c=>{if(entry(c.L.k))try{localStorage.setItem(YS(c.L.k),JSON.stringify(c.SY))}catch(e){}};
+const saveSY=c=>{if(entry(c.L.k))LS.set(YS(c.L.k),c.SY)};
 function save(clean){
   if(CK===null)return;
   /* Löschvermerke nach 30 Tagen vergessen, aber erst wenn der Server sie hat */
-  const lim=now()-30*864e5;
+  const lim=now()-CFG.frist.geloescht;
   S.items=S.items.filter(i=>!i.x||i.t>lim||!(SY.k["i"+i.id]>=i.t));
-  try{localStorage.setItem(KS(CK),JSON.stringify(S))}catch(e){toast("Speichern nicht möglich")}
-  if(!clean){again=true;if(L){clearTimeout(kt);kt=setTimeout(sync,800)}}
+  if(!LS.set(KS(CK),S))toast("Speichern nicht möglich");
+  if(!clean){again=true;if(L){clearTimeout(kt);kt=setTimeout(sync,CFG.takt.sammeln)}}
 }
 /* Stand des Abgleichs: Wolke = alles angekommen, Wolke mit rotem X = nicht. Tippen erklärt es. */
 const NET={full:"Die Liste ist voll. Leere erledigte Produkte, dann geht es weiter.",ok:"Alles gespeichert und für alle aktuell",off:"Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",deny:"Der Zugriff auf diese Liste wurde abgelehnt",bad:"Der Abgleich hat nicht geklappt. Deine Änderungen bleiben auf diesem Gerät gespeichert."};
@@ -196,14 +201,24 @@ async function unseal(rid,data,L){
   const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:a.slice(0,12),additionalData:u8(L.id+":"+rid)},L.key,a.slice(12));
   return JSON.parse(new TextDecoder().decode(pt));
 }
-const H=(j,l=L)=>({apikey:KEY,Authorization:"Bearer "+KEY,"x-list-id":l.id,...(j?{"Content-Type":"application/json"}:{})});
+const H=(j,l=L)=>({apikey:CFG.server.key,Authorization:"Bearer "+CFG.server.key,"x-list-id":l.id,...(j?{"Content-Type":"application/json"}:{})});
+/* Alle Zeilen einer Abfrage laden, seitenweise */
+async function rows(l,q){
+  const all=[],P=CFG.server.seite;let n;
+  do{
+    const r=await req(l,q+"&limit="+P+"&offset="+all.length);if(!r.ok)throw{status:r.status};
+    const j=await r.json();if(!Array.isArray(j)||j.length>P)throw{status:-1};
+    all.push(...j);n=j.length;
+  }while(n===P&&all.length<CFG.server.zeilen);
+  return all;
+}
 /* Sync arbeitet immer auf einem festen Satz c={L,S,SY}. Wird währenddessen die Liste gewechselt, bricht er ab. */
 const live=c=>{if(L!==c.L)throw{status:0}};
 const since=y=>{const ms=Date.parse(y.cur);return ms?"&updated_at=gt."+encodeURIComponent(new Date(ms-5000).toISOString()):""};
 /* Zeilen vom Server prüfen und entschlüsseln. Unlesbares wird übergangen. */
 async function* unpack(rows,l){
   for(const r of rows){
-    if(!isObj(r)||typeof r.id!=="string"||typeof r.data!=="string"||r.data.length>16384)continue;
+    if(!isObj(r)||typeof r.id!=="string"||typeof r.data!=="string"||r.data.length>CFG.server.zeichen)continue;
     let o;try{o=await unseal(r.id,r.data,l)}catch(e){continue}
     if(isObj(o))yield{rid:r.id,k:r.id[0],id:r.id.slice(1),o,t:cts(o.t),r};
   }
@@ -219,14 +234,8 @@ function compare(ids,y){
 async function pull(c){
   /* Der Server vergisst Löschvermerke nach 30 Tagen. Nach so langer Pause deshalb alles laden und vergleichen.
      Ebenso einmal nach dem Update auf v 2, weil ältere Versionen die gelernten Gänge übergangen haben. */
-  const y=c.SY,first=!y.cur,full=!first&&(y.v!==2||Date.parse(y.cur)<now()-29*864e5),q=full?"":since(y);
-  const all=[];let off=0,n;
-  do{
-    const r=await req(SB+"/rest/v1/items?select=id,data,deleted,t,updated_at"+q+"&order=updated_at.asc,id.asc&limit=1000&offset="+off,{headers:H(0,c.L),cache:"no-store"});
-    if(!r.ok)throw{status:r.status};
-    const j=await r.json();if(!Array.isArray(j)||j.length>1000)throw{status:-1};
-    all.push(...j);n=j.length;off+=n;
-  }while(n===1000&&off<6000);
+  const y=c.SY,first=!y.cur,full=!first&&(y.v!==2||Date.parse(y.cur)<now()-CFG.frist.vergleich),q=full?"":since(y);
+  const all=await rows(c.L,"select=id,data,deleted,t,updated_at"+q+"&order=updated_at.asc,id.asc");
   const p={s:[],i:[]},ppl=[],lrn=[],seen=[];let mx=Date.parse(y.cur)||0,nm=null;
   for await(const {rid,k,id,o,t,r} of unpack(all,c.L)){
     if(!ID.test(id)||(!"islp".includes(k)&&rid!=="mname"&&rid!=="mlist"))continue;
@@ -280,12 +289,12 @@ function outbox({L,S,SY}){
 async function post(l,ch){
   const body=[];
   for(const [rid,o,t,del] of ch)body.push({list_id:l.id,id:rid,data:await seal(rid,o,l),deleted:del,t});
-  const r=await req(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true,l),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
+  const r=await req(l,"on_conflict=list_id,id",{method:"POST",headers:{...H(true,l),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
   if(!r.ok)throw{status:r.status,full:/voll/.test(await r.text().catch(()=>""))};
 }
 async function push(c,w=outbox(c)){
-  for(let x=0;x<w.length;x+=100){
-    const ch=w.slice(x,x+100);await post(c.L,ch);
+  for(let x=0;x<w.length;x+=CFG.server.paket){
+    const ch=w.slice(x,x+CFG.server.paket);await post(c.L,ch);
     ch.forEach(([rid,,t])=>{c.SY.k[rid]=Math.max(c.SY.k[rid]||0,t)});
   }
   saveSY(c);return w.length;
@@ -295,15 +304,15 @@ let ASK=false; /* Beim Beitreten wird gerade nach dem Namen gefragt: erst danach
 function beat(S,e){
   if(ASK)return false;
   const m=S.ppl[e.me],n=ME||"";
-  if(m&&!m.x&&m.n===n&&m.t>now()-12*36e5)return false;
+  if(m&&!m.x&&m.n===n&&m.t>now()-CFG.frist.gesehen)return false;
   S.ppl[e.me]={n,t:newer(m&&m.t)};return true;
 }
 /* Löschvermerke, die älter als 30 Tage sind, vom Server entfernen */
-const purge=l=>req(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,l)});
+const purge=l=>req(l,"deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-CFG.frist.geloescht).toISOString()),{method:"DELETE"});
 /* Vergessenes im Wagen verschwindet nach sieben Tagen. Der Zeitstempel rückt nur um eins vor: So gewinnt jede echte
    Änderung, die ein anderes Handy inzwischen gemacht hat. */
 function tidy(){
-  const l=S.items.filter(i=>!i.x&&i.d&&!HOLD.has(i.id)&&i.t<now()-7*864e5);
+  const l=S.items.filter(i=>!i.x&&i.d&&!HOLD.has(i.id)&&i.t<now()-CFG.frist.erledigt);
   l.forEach(i=>{i.x=1;i.t++});if(l.length)render();return l.length>0;
 }
 /* Abgleich-Gedächtnis klein halten: Zeilen, die es hier nicht mehr gibt, braucht es nicht */
@@ -321,7 +330,7 @@ async function sync(){
     const n=await push(c);live(c);
     net="ok";OKT=now();forget(c);
     if(n)RT.ping();
-    if(JN){JN=false;toast("„"+lname(entry(CK))+"“ ist jetzt bei deinen Listen",3500)}
+    if(JN){JN=false;toast("„"+lname(entry(CK))+"“ ist jetzt bei deinen Listen",MITTEL)}
     if(!purged){purged=true;
       purge(c.L).catch(()=>{})}
   }catch(e){
@@ -338,7 +347,7 @@ async function flushOthers(){
     if(e.rm){await retire(e);continue}
     try{
       const s=load(e.k),y=loadSY(e.k),m=s.ppl[e.me];
-      if(m&&!m.x&&m.n!==(ME||"")){beat(s,e);localStorage.setItem(KS(e.k),JSON.stringify(s))}
+      if(m&&!m.x&&m.n!==(ME||"")){beat(s,e);LS.set(KS(e.k),s)}
       const c={L:{k:e.k,sec:e.sec},S:s,SY:y};
       if(!y.cur||!outbox(c).length)continue;
       const d=await derive(e.sec);if(e.k===CK)continue;
@@ -354,15 +363,15 @@ const RT={ws:null,hb:0,tm:0,rc:0,seq:0,ok:false,wait:false,late:false,
   send(o){try{if(RT.ws&&RT.ws.readyState===1)RT.ws.send(JSON.stringify(o))}catch(e){}},
   open(){
     if(RT.ws||!L||document.hidden||typeof WebSocket==="undefined")return;
-    let ws;try{ws=new WebSocket(WSB+"/realtime/v1/websocket?apikey="+KEY+"&vsn=1.0.0")}catch(e){return}
+    let ws;try{ws=new WebSocket(CFG.server.url.replace("https","wss")+"/realtime/v1/websocket?apikey="+CFG.server.key+"&vsn=1.0.0")}catch(e){return}
     RT.ws=ws;const tp=RT.topic();
     ws.onopen=()=>{
       RT.rc=0;
-      RT.send({topic:tp,event:"phx_join",payload:{config:{broadcast:{self:false,ack:false},presence:{key:""},postgres_changes:[],private:false},access_token:KEY},ref:String(++RT.seq),join_ref:"1"});
+      RT.send({topic:tp,event:"phx_join",payload:{config:{broadcast:{self:false,ack:false},presence:{key:""},postgres_changes:[],private:false},access_token:CFG.server.key},ref:String(++RT.seq),join_ref:"1"});
       clearInterval(RT.hb);RT.hb=setInterval(()=>{
         if(RT.ok&&RT.wait){ws.onclose();try{ws.close()}catch(e){}return} /* letzter Herzschlag blieb ohne Antwort */
         RT.wait=true;RT.send({topic:"phoenix",event:"heartbeat",payload:{},ref:String(++RT.seq)});
-      },25000);
+      },CFG.takt.herzschlag);
     };
     ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}
       if(!isObj(m))return;
@@ -424,7 +433,7 @@ async function leaveList(){
 /* Liste nur von diesem Gerät entfernen, danach next oder die erste andere Liste zeigen */
 async function dropList(k,next){
   lxDo(x=>{x.l=x.l.filter(z=>z.k!==k)});
-  [KS(k),YS(k),...(k?[]:["tc-secret"])].forEach(x=>{try{localStorage.removeItem(x)}catch(z){}});
+  LS.del(KS(k),YS(k),...(k?[]:[SK.alt]));
   if(CK!==k)return;
   L=null;CK=null;S=fin({});SY=newSY();net="";busy=false;EX=null;HOLD.clear();WK.end();JN=ASK=false;
   closeSheet();
@@ -438,8 +447,7 @@ async function dropList(k,next){
    3. Jedes Gerät, das den Vermerk sieht, entfernt die Liste bei sich. Nach 30 Tagen räumt sweep() die leeren Zeilen weg.
    Der Vermerk selbst bleibt, sonst könnte ein lange unbenutztes Gerät die Liste wiederbeleben. */
 async function deleted(l){
-  const r=await req(SB+"/rest/v1/items?select=id,data&id=eq.mlist",{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
-  const j=await r.json();let o=null;try{o=await unseal("mlist",j[0].data,l)}catch(e){}
+  const j=await rows(l,"select=id,data&id=eq.mlist");let o=null;try{o=await unseal("mlist",j[0].data,l)}catch(e){}
   return isObj(o)&&o.x||0;
 }
 const mark=(l,x)=>{const t=now()+x;return post(l,[["mlist",{v:1,x,t},t,false]])};
@@ -448,14 +456,10 @@ async function wipe(l){
   const done={};
   /* Mehrere Runden, falls ein anderes Gerät genau jetzt noch etwas hochgeladen hat */
   for(let n=0;n<5;n++){
-    const all=[];let c;
-    do{
-      const r=await req(SB+"/rest/v1/items?select=id,t&order=id.asc&limit=1000&offset="+all.length,{headers:H(0,l),cache:"no-store"});if(!r.ok)throw{status:r.status};
-      const j=await r.json();c=j.length;all.push(...j);
-    }while(c===1000&&all.length<6000);
+    const all=await rows(l,"select=id,t&order=id.asc");
     const w=all.filter(r=>r.id!=="mlist"&&done[r.id]!==Number(r.t)).map(r=>{const t=newer(Number(r.t));return[r.id,{...BLANK[r.id[0]],t},t,true]});
     if(!w.length)return mark(l,2);
-    for(let x=0;x<w.length;x+=100)await post(l,w.slice(x,x+100));
+    for(let x=0;x<w.length;x+=CFG.server.paket)await post(l,w.slice(x,x+CFG.server.paket));
     w.forEach(([id,,t])=>{done[id]=t});
   }
   throw{status:0};
@@ -464,11 +468,11 @@ async function wipe(l){
 async function finishDelete(l,g,own,next){
   const open=()=>L===l,n=lname(entry(l.k));
   if(open()){busy=true;clearTimeout(kt)}
-  try{if(g<2)await wipe(l)}catch(e){if(open()){busy=false;net="off";stat()}if(own===true)toast("„"+n+"“ ist gelöscht. Der Rest wird erledigt, sobald du wieder Netz hast.",5000);return}
-  try{const d=sweepList();if(!d.some(x=>x.id===l.id))d.push({id:l.id,t:now()});localStorage.setItem("tc-del",JSON.stringify(d.slice(-60)))}catch(e){}
+  try{if(g<2)await wipe(l)}catch(e){if(open()){busy=false;net="off";stat()}if(own===true)toast("„"+n+"“ ist gelöscht. Der Rest wird erledigt, sobald du wieder Netz hast.",LANG);return}
+  const d=sweepList();if(!d.some(x=>x.id===l.id))d.push({id:l.id,t:now()});LS.set(SK.geloescht,d.slice(-60));
   if(open()){if(own)RT.ping();RT.close()}
   await dropList(l.k,next);
-  if(own!=="still")toast(own?"„"+n+"“ ist für alle gelöscht":"„"+n+"“ wurde für alle gelöscht",5000);
+  if(own!=="still")toast(own?"„"+n+"“ ist für alle gelöscht":"„"+n+"“ wurde für alle gelöscht",LANG);
 }
 /* Warten, bis ein laufender Abgleich fertig ist */
 const idle=async()=>{for(let n=0;busy&&n<150;n++)await new Promise(f=>setTimeout(f,100))};
@@ -477,7 +481,7 @@ async function deleteList(){
   if(b){b.disabled=true;b.textContent="Wird gelöscht …"}
   clearTimeout(kt);
   await idle();if(L!==l)return;
-  const no=()=>{closeSheet();toast("Keine Verbindung. Die Liste wurde nicht gelöscht.",5000)};
+  const no=()=>{closeSheet();toast("Keine Verbindung. Die Liste wurde nicht gelöscht.",LANG)};
   if(busy)return no();
   busy=true;
   try{await mark(l,1)}catch(e){busy=false;if(L===l)no();return}
@@ -489,19 +493,19 @@ async function deleteList(){
 async function renew(){
   const l=L,e=entry(CK),b=$("rnz");if(!l||!e)return;
   if(b){b.disabled=true;b.textContent="Wird erneuert …"}
-  const no=t=>{if(L===l){closeSheet();toast(t,5000)}};
+  const no=t=>{if(L===l){closeSheet();toast(t,LANG)}};
   if(LX.l.length>=LIM.lists)return no("Höchstens "+LIM.lists+" Listen. Verlasse erst eine andere.");
   /* Alles von den anderen holen, bevor kopiert wird */
   await idle();await sync();if(L!==l)return;
   if(net!=="ok"||outbox({L,S,SY}).length)return no("Keine Verbindung. Der Zugang ist noch der alte.");
   const sec=newSec(),d=await derive(sec),k=uid()+uid(),c={L:{sec,k,id:d.id,key:d.key},S:copyStores(S.items),SY:newSY()};
   lxDo(x=>x.l.splice(x.l.findIndex(z=>z.k===e.k)+1,0,{k,sec,n:e.n,nt:now(),me:uid()+uid()}));
-  try{localStorage.setItem(KS(k),JSON.stringify(c.S));await push(c)}
+  try{LS.set(KS(k),c.S);await push(c)}
   catch(x){await dropList(k);return no("Keine Verbindung. Der Zugang ist noch der alte.")}
   lxDo(x=>{const o=x.l.find(z=>z.k===e.k);if(o)o.rm=1});
   closeSheet();clearTimeout(kt);const ok=await retire(e,sec);
   if(CK!==k)await openList(sec);
-  toast(ok?"Zugang erneuert. Lade die anderen jetzt neu ein.":"Der neue Zugang steht. Der alte wird gesperrt, sobald du wieder Netz hast.",5000);
+  toast(ok?"Zugang erneuert. Lade die anderen jetzt neu ein.":"Der neue Zugang steht. Der alte wird gesperrt, sobald du wieder Netz hast.",LANG);
 }
 /* Alte Fassung nach dem Erneuern für alle löschen. Klappt es nicht, versucht flushOthers() es später erneut. */
 async function retire(e,next){
@@ -513,17 +517,17 @@ async function retire(e,next){
   }catch(x){return false}
 }
 /* Leere Zeilen gelöschter Listen nach 30 Tagen vom Server entfernen */
-function sweepList(){try{const d=JSON.parse(localStorage.getItem("tc-del"));return Array.isArray(d)?d.filter(x=>isObj(x)&&/^[0-9a-f]{64}$/.test(x.id)&&Number.isFinite(x.t)):[]}catch(e){return[]}}
+function sweepList(){const d=LS.json(SK.geloescht);return Array.isArray(d)?d.filter(x=>isObj(x)&&/^[0-9a-f]{64}$/.test(x.id)&&Number.isFinite(x.t)):[]}
 async function sweep(){
-  for(const x of sweepList().filter(x=>x.t<now()-31*864e5))try{
-    if((await purge(x)).ok)localStorage.setItem("tc-del",JSON.stringify(sweepList().filter(y=>y.id!==x.id)));
+  for(const x of sweepList().filter(x=>x.t<now()-CFG.frist.geloescht-TAG))try{
+    if((await purge(x)).ok)LS.set(SK.geloescht,sweepList().filter(y=>y.id!==x.id));
   }catch(e){}
 }
 /* Kurze Meldung unten, auf Wunsch mit einem Knopf (z. B. Rückgängig) */
 function toast(m,ms,act){
   const t=$("ts");t.textContent="";const a=document.createElement("span");a.textContent=m;t.append(a);
   if(act){const b=document.createElement("button");b.textContent=act.t;b.onclick=()=>{toastOff();act.f()};t.append(b)}
-  t.classList.toggle("act",!!act);t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(toastOff,ms||(act?5000:2600));
+  t.classList.toggle("act",!!act);t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(toastOff,ms||(act?LANG:KURZ));
 }
 function toastOff(){clearTimeout(toast.h);$("ts").classList.remove("on","act")}
 /* Merkt sich den Zustand von Einträgen und gibt eine Funktion zurück, die ihn wiederherstellt */
@@ -542,6 +546,8 @@ function guess(n,sd){
   if(l&&has(s,l[0]))return l[0];
   return mapAisle(s,catAisle(n));
 }
+/* Produkte ohne passenden Gang neu zuordnen. own = eigene Änderung, die auch andere bekommen sollen */
+function regroup(s,own){S.items.forEach(i=>{if(!i.x&&sid(i)===s.id&&!has(s,i.a)){i.a=guess(i.n,s.id);if(own)touch(i)}})}
 /* Gang eines Produkts merken. Gilt je Geschäft und für alle, die die Liste nutzen. */
 function learn(i,aisle){
   const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.includes("__proto__"))return;
@@ -552,7 +558,7 @@ function learn(i,aisle){
 function lrow(S,id){
   const p=id+"|",o={};let n=0;
   for(const k of Object.keys(S.learn).filter(k=>k.startsWith(p)).sort((a,b)=>S.learn[b][1]-S.learn[a][1]||(a<b?-1:1))){
-    n+=u8(k).length-p.length+45;if(n>11000)break;o[k.slice(p.length)]=S.learn[k];
+    n+=u8(k).length-p.length+45;if(n>CFG.server.gelernt)break;o[k.slice(p.length)]=S.learn[k];
   }
   return n?o:null;
 }
@@ -597,7 +603,7 @@ function showSg(){
 const st=id=>S.stores.find(s=>s.id===id);
 const sid=i=>st(i.s)?i.s:(S.stores[0]?S.stores[0].id:"");
 const vis=()=>S.items.filter(i=>!i.x&&(S.view==="all"||sid(i)===S.view));
-const IC={plus:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,minus:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>`,pen:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>`,scan:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>`,link:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>`,ok:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5 9-12"/></svg>`,ios:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5v12h14V9h-3M12 15V3M8.5 6.5L12 3l3.5 3.5"/></svg>`,shr:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/></svg>`,
+const IC={plus:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,minus:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>`,pen:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>`,scan:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>`,link:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>`,ios:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5v12h14V9h-3M12 15V3M8.5 6.5L12 3l3.5 3.5"/></svg>`,shr:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/></svg>`,
   more:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>`, up:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`, dn:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`, x:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`, cmp:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>`};
 /* EX = aufgeklapptes Produkt, XG = Gang-Auswahl darin offen, HOLD = gerade abgehakt (bleibt noch kurz stehen), FL = kurz hervorheben */
 let EX=null,XG=false,FL=null,RD=false;
@@ -609,7 +615,7 @@ function panel(i){
     +`<div class="qr1"><label class="fl" for="xq">Menge</label><div class="stp"><button id="xm" aria-label="Weniger"${i.q?"":" disabled"}>${IC.minus}</button><input id="xq" value="${esc(i.q||"1")}" maxlength="${LIM.q}" autocomplete="off" enterkeyhint="done"><button id="xp" aria-label="Mehr">${IC.plus}</button></div></div>`
     +`<label class="fl" for="xo">Notiz</label><input class="fi" id="xo" value="${esc(i.o||"")}" maxlength="${LIM.note}" placeholder="z. B. laktosefrei" autocomplete="off" enterkeyhint="done">`
     +(S.stores.length>1?`<p class="fl">Geschäft</p><div class="chips">${S.stores.map(x=>`<button class="chip${x.id===s.id?" on":""}" data-s="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`:"")
-    +(s.s?`<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${XG?s.aisles.map(x=>`<button class="chip${x.id===i.a?" on":""}" data-a="${esc(x.id)}">${esc(x.name)}</button>`).join(""):`<button class="chip on" id="xg">${esc(a?a.name:"🛒 Sonstiges")}</button><button class="chip" id="xg2">Ändern</button>`}</div>`:"")
+    +(s.s?`<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${XG?s.aisles.map(x=>`<button class="chip${x.id===i.a?" on":""}" data-a="${esc(x.id)}">${esc(x.name)}</button>`).join(""):`<button class="chip on" id="xg">${esc(a?a.name:CFG.texte.rest)}</button><button class="chip" id="xg2">Ändern</button>`}</div>`:"")
     +`<div class="exb"><button class="del" id="xd">Löschen</button><button class="fin" id="xf">Fertig</button></div></div>`;
 }
 const opn=l=>l.filter(i=>!i.d).length;
@@ -619,7 +625,7 @@ function grp(s,l){
   let h="";
   s.aisles.forEach(a=>{const x=l.filter(i=>i.a===a.id);if(x.length)h+=hd(esc(a.name),x)});
   const r=l.filter(i=>!has(s,i.a));
-  if(r.length)h+=hd("🛒 Sonstiges",r);
+  if(r.length)h+=hd(CFG.texte.rest,r);
   return h;
 }
 function render(){
@@ -681,17 +687,17 @@ function addAll(list){
       return;
     }
     /* Liegt es noch vom letzten Einkauf im Wagen, diesen Eintrag wieder öffnen statt einen neuen anzulegen */
-    let it=S.items.find(i=>!i.x&&i.d&&!HOLD.has(i.id)&&sid(i)===S.sel&&same(i.n,n)&&i.t<now()-12*36e5);
+    let it=S.items.find(i=>!i.x&&i.d&&!HOLD.has(i.id)&&sid(i)===S.sel&&same(i.n,n)&&i.t<now()-CFG.frist.wiederholt);
     if(it){it.n=n;it.d=false;if(!s||!has(s,it.a))it.a=guess(n,S.sel);delete it.q;delete it.o;touch(it)}
     else{room();it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};S.items.push(it)}
     if(q)it.q=q;if(o)it.o=o;
     if(s&&s.s&&s.aisles.length&&!it.a)unk.push(it.id);
   });
-  if(full)toast("Die Liste ist voll. Leere erst erledigte Produkte.",5000);
+  if(full)toast("Die Liste ist voll. Leere erst erledigte Produkte.",LANG);
   else if(dup.length){
     const d=dup[dup.length-1],ch=dup.filter(x=>(x.i.q||"")!==x.q||(x.i.o||"")!==x.o);FL=d.i.id;
-    if(dup.length>1)toast(dup.length+" Produkte waren schon vorhanden. Angaben ergänzt",5000,ch.length?{t:"Rückgängig",f:()=>ch.slice().reverse().forEach(x=>x.u())}:null);
-    else if(ch.length)toast("Produkt war schon vorhanden. "+((d.i.q||"")!==d.q?"Neue Menge: "+d.i.q:"Notiz: "+d.i.o),5000,{t:"Rückgängig",f:d.u});
+    if(dup.length>1)toast(dup.length+" Produkte waren schon vorhanden. Angaben ergänzt",LANG,ch.length?{t:"Rückgängig",f:()=>ch.slice().reverse().forEach(x=>x.u())}:null);
+    else if(ch.length)toast("Produkt war schon vorhanden. "+((d.i.q||"")!==d.q?"Neue Menge: "+d.i.q:"Notiz: "+d.i.o),0,{t:"Rückgängig",f:d.u});
     else toast("Produkt war schon vorhanden. Menge: "+d.q);
     setTimeout(()=>{FL=null;const r=rowEl(d.i.id);if(r)r.firstElementChild.nextElementSibling.classList.remove("hi")},1800);
   }
@@ -722,7 +728,7 @@ const kill=i=>{i.x=1;touch(i)};
 function del(l,msg){
   if(!l.length)return;
   const u=undoer(l);l.forEach(kill);EX=null;save();render();
-  toast(msg||(l.length>1?l.length+" Produkte entfernt":l[0].n+" gelöscht"),5000,{t:"Rückgängig",f:u});
+  toast(msg||(l.length>1?l.length+" Produkte entfernt":l[0].n+" gelöscht"),0,{t:"Rückgängig",f:u});
 }
 /* Abhaken: bleibt drei Sekunden an seinem Platz, dann rutscht alles gemeinsam nach unten */
 let ht;
@@ -732,7 +738,7 @@ let ht;
 const wayOf=s=>S.way[s.id]||(S.way[s.id]={c:[],ct:0,l:[],no:""});
 function wayTick(i){
   const s=st(sid(i));if(!s.s||!has(s,i.a))return;
-  const w=wayOf(s);if(w.c.length&&now()-w.ct>3*36e5)wayEnd(s);
+  const w=wayOf(s);if(w.c.length&&now()-w.ct>CFG.frist.einkauf)wayEnd(s);
   if(!w.c.includes(i.a))w.c.push(i.a);w.ct=now();
 }
 /* Einkauf zu Ende: Er zählt ab drei verschiedenen Gängen */
@@ -743,7 +749,7 @@ function wayGo(yes){
   const w=wayOf(s),r=wayTip(s),old=s.aisles.slice(),c=L;w.l=[];
   if(!yes){w.no=r.neu.join();save(true);render();return}
   s.aisles=r.neu.map(id=>old.find(a=>a.id===id));touch(s);save();render();
-  toast(s.name+" ist neu sortiert",5000,{t:"Rückgängig",f:()=>{if(L!==c||st(s.id)!==s)return;s.aisles=old;w.no=r.neu.join();touch(s);save();render()}});
+  toast(s.name+" ist neu sortiert",0,{t:"Rückgängig",f:()=>{if(L!==c||st(s.id)!==s)return;s.aisles=old;w.no=r.neu.join();touch(s);save();render()}});
 }
 /* Karten über der Liste, sobald nichts mehr offen ist */
 function cards(done){
@@ -756,7 +762,7 @@ function cards(done){
 function tick(i){
   i.d=!i.d;touch(i);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
   if(i.d){HOLD.add(i.id);WK.go();wayTick(i)}else HOLD.delete(i.id);
-  save();render();clearTimeout(ht);ht=setTimeout(settle,3000);
+  save();render();clearTimeout(ht);ht=setTimeout(settle,CFG.takt.abgehakt);
 }
 function settle(){
   if(!HOLD.size)return;
@@ -766,7 +772,7 @@ function settle(){
 }
 /* Bildschirm beim Einkaufen anlassen: ab dem ersten Haken, bis alles abgehakt ist oder 20 Minuten nichts passiert */
 const WK={s:null,on:false,tm:0,
-  go(){WK.on=true;clearTimeout(WK.tm);WK.tm=setTimeout(WK.end,20*6e4);WK.req()},
+  go(){WK.on=true;clearTimeout(WK.tm);WK.tm=setTimeout(WK.end,CFG.takt.bildschirm);WK.req()},
   async req(){
     if(!WK.on||WK.s||document.hidden||!navigator.wakeLock)return;
     try{const l=await navigator.wakeLock.request("screen");if(!WK.on||WK.s){l.release();return}WK.s=l;l.addEventListener("release",()=>{if(WK.s===l){WK.s=null;stat()}});stat()}catch(e){}
@@ -791,7 +797,7 @@ function sheet(h){
 }
 function closeSheet(){
   if(!document.body.classList.contains("so"))return;
-  document.body.classList.remove("so");if(ASK){ASK=false;sync()}SC.stop();NSO=false;EMO_OPEN=null;IGO=false;
+  document.body.classList.remove("so");if(ASK){ASK=false;sync()}SC.stop();NSO=false;EMO_OPEN=null;
   BG.forEach(q=>{const e=document.querySelector(q);if(e)e.inert=false});
   $("sh").style.transform="";
   if(qrOn){qrOn=false;clearTimeout(qt);setTimeout(()=>{if(!qrOn&&!document.body.classList.contains("so"))$("sh").innerHTML=""},400)}
@@ -807,7 +813,7 @@ addEventListener("popstate",()=>{
 });
 /* Nach „Zurück“ kann in der Adresse noch eine früher geöffnete Liste stehen */
 function fixHash(){const s=parseSecret(location.hash);if(!s||LX.l.some(e=>e.sec===s)||!L)setHash()}
-let NSO=false,EMO_OPEN=null,OBSEL=[],IGO=false;
+let NSO=false,EMO_OPEN=null,OBSEL=[];
 /* Erste Frage einer neuen Liste: Welche Geschäfte? (sobald der Katalog da ist) */
 function obShow(){
   if(!L||!S.ob||!CAT.s.length||document.body.classList.contains("so"))return;
@@ -823,6 +829,8 @@ function obSheet(){
     +`<div class="ar"><input id="obn" placeholder="Anderes Geschäft" autocomplete="off" aria-label="Anderes Geschäft"><button class="gb" id="oba">Hinzufügen</button></div>`
     +`<button class="fin" id="obk">${OBSEL.length?`Fertig (${OBSEL.length})`:"Fertig"}</button><button class="skip" id="obs">Später</button>`);
 }
+/* Eigenes Geschäft aus dem Textfeld dazunehmen */
+function obAdd(){const v=cstr($("obn").value,LIM.sname);if(v){const e=storeCat(v),n=e?e[0]:v;if(!OBSEL.includes(n))OBSEL.push(n)}obSheet()}
 function obDone(){
   if(OBSEL.length){
     const old=S.stores.filter(s=>s.id==="sm"&&!S.items.some(i=>!i.x&&sid(i)==="sm"));
@@ -856,7 +864,7 @@ const svg=d=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
 const IM={shop:svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),me:svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/>'),dl:svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   mv:svg('<rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M12 8v7M9 12l3 3 3-3"/>'),lock:svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),eye:svg('<path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.3M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.4 0 2.7-.3 3.8-.8"/>'),
   srv:svg('<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>')};
-const MAIL="gemassmer.apps@gmail.com",REPO="https://github.com/jakobgemassmer/trolley-captain";
+const {name:AUTOR,mail:MAIL,repo:REPO}=CFG.kontakt;
 function menuSheet(){
   const r=(id,ic,t,s)=>`<button class="lr" id="${id}"><span class="le">${ic}</span><span class="lt"><b>${t}</b><small>${esc(s)}</small></span></button>`;
   sheet(`<h2>Einstellungen</h2>${r("ms",IM.shop,"Geschäfte und Gänge",S.stores.map(s=>s.name).join(", "))}${r("mn",IM.me,"Dein Name",ME||"Noch kein Name")}${L?r("mv",IM.mv,"Auf neues Gerät mitnehmen",lists().length>1?"Alle "+lists().length+" Listen auf einmal":"Mit QR-Code oder Link"):""}${STANDALONE?"":r("inst",IM.dl,"Als App installieren","Auch ohne Netz nutzen")}${r("ab",IM.lock,"Über & Datenschutz","Was gespeichert wird")}`);
@@ -867,7 +875,7 @@ function aboutSheet(){
     +p(IM.lock,"Verschlüsselt","Produkte und Namen kann nur lesen, wer den Schlüssel zur Liste hat. Er steckt im QR-Code und im Link.")
     +p(IM.eye,"Kein Konto, kein Tracking","Keine Werbung, keine Auswertung, keine Cookies.")
     +p(IM.srv,"Wo es liegt","Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.")
-    +`<a class="lr on" id="abm" href="mailto:${MAIL}"><span class="le">${IM.me}</span><span class="lt"><small>Wer dahintersteckt</small><b>Jakob Gemassmer</b><small class="ml">${MAIL}</small></span></a><p class="hint sm lz">Open-Source-Projekt auf <a id="abg" href="${REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>, Lizenz: AGPL-3.0</p>`
+    +`<a class="lr on" id="abm" href="mailto:${MAIL}"><span class="le">${IM.me}</span><span class="lt"><small>Wer dahintersteckt</small><b>${AUTOR}</b><small class="ml">${MAIL}</small></span></a><p class="hint sm lz">Open-Source-Projekt auf <a id="abg" href="${REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>, Lizenz: AGPL-3.0</p>`
     +`<button class="add2" id="abd">Ganze Datenschutzerklärung</button><button class="fin" id="ok">Fertig</button>`);
   $("sh").scrollTop=0;
 }
@@ -875,7 +883,7 @@ function aboutSheet(){
 function privacySheet(){
   const t=(h,x)=>`<h3>${h}</h3><p>${x}</p>`;
   sheet(`<h2>Datenschutzerklärung</h2><div class="tx">`
-    +t("Verantwortlich",`Jakob Gemassmer, <a href="mailto:${MAIL}">${MAIL}</a>`)
+    +t("Verantwortlich",`${AUTOR}, <a href="mailto:${MAIL}">${MAIL}</a>`)
     +t("Kurz gesagt","Kein Konto, keine Werbung, keine Tracker, keine Cookies.")
     +t("Auf deinem Gerät","Listen, Schlüssel, dein Name und Einstellungen liegen im Browser, bis du sie löschst. Das ist technisch erforderlich (§ 25 Abs. 2 TDDDG). Beim Scannen eines QR-Codes wird das Kamerabild nur auf deinem Gerät ausgewertet und nicht gespeichert.")
     +t("Abgleich","Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Geschäfte und Gänge werden verschlüsselt gespeichert.")
@@ -897,7 +905,6 @@ function emoGrid(tx){
   const b=e=>`<button data-pe="${esc(e)}">${esc(e)}</button>`;
   return `<div class="emg">${sg.length?`<p>Passend</p><div>${sg.map(b).join("")}</div><p>Alle</p>`:""}<div>${rest.map(b).join("")}</div></div>`;
 }
-/* Kopplung: Der Code liegt nur im Adress-Fragment (wird nie an einen Server gesendet) */
 /* Geschäft entfernen: Produkte wandern ins erste verbleibende Geschäft */
 function dropStore(id){
   const x=S.stores.findIndex(s=>s.id===id);if(x<0||S.stores.length<2)return;
@@ -909,10 +916,8 @@ function dropStore(id){
 }
 function merge(p){
   if(!isObj(p)||!Array.isArray(p.i)||p.i.length>LIM.items*2||(p.s!=null&&(!Array.isArray(p.s)||p.s.length>LIM.stores*2)))throw new Error("Ungültige Daten");
-  let na=0,nu=0;
   const rowAis=(arr,max)=>{const out=[],seen=new Set();(Array.isArray(arr)?arr:[]).slice(0,max).forEach(x=>{
     if(!Array.isArray(x))return;const aid=cid(x[0]),an=cstr(x[1],LIM.aname);if(aid&&an&&!seen.has(aid)){seen.add(aid);out.push({id:aid,name:an})}});return out};
-  const legacy=rowAis(p.a,LIM.aisles);
   const ps=new Map();
   (Array.isArray(p.s)?p.s:[]).slice(0,LIM.stores).forEach(r=>{
     if(!Array.isArray(r))return;const id=cid(r[0]),name=cstr(r[1],LIM.sname);if(!id||!name)return;
@@ -923,22 +928,22 @@ function merge(p){
     if(!Array.isArray(r))return;const id=cid(r[0]),n=cstr(r[1],LIM.name);if(!id||!n)return;
     rows.push({id,n,a:r[2]?cid(r[2]):"",d:r[3]?1:0,t:cts(r[4]),x:r[5]?1:0,s:r[6]?cid(r[6]):"",q:cstr(r[7],LIM.q),o:cstr(r[8],LIM.note),v:!!r[9]});
   });
-  const alOf=id=>{const x=ps.get(id);return x&&x.aisles?x.aisles:legacy};
+  const alOf=id=>{const x=ps.get(id);return x&&x.aisles||[]};
   /* erst neue Geschäfte übernehmen, dann gelöschte entfernen */
   ps.forEach(x=>{if(!x.x&&!st(x.id)&&!(S.gone[x.id]>=x.t)&&S.stores.length<LIM.stores)S.stores.push({id:x.id,name:x.name,s:x.s,aisles:x.s?alOf(x.id).map(a=>({...a})):[],t:x.t})});
   ps.forEach(x=>{if(!x.x)return;if(!(S.gone[x.id]>=x.t))S.gone[x.id]=x.t;const s=st(x.id);if(s&&x.t>=(s.t||0))dropStore(x.id)});
   S.stores.forEach(s=>{const x=ps.get(s.id);if(x&&x.aisles&&x.t>(s.t||0)){
     s.name=x.name;s.s=x.s;s.aisles=x.aisles.map(a=>({...a}));s.t=x.t;
-    S.items.forEach(i=>{if(!i.x&&sid(i)===s.id&&!has(s,i.a))i.a=guess(i.n,s.id)})}});
+    regroup(s)}});
   rows.forEach(r=>{if(r.x)return;const s=st(r.s);if(s&&s.s&&r.a&&!has(s,r.a)&&s.aisles.length<LIM.aisles){const f=alOf(s.id).find(a=>a.id===r.a);if(f)s.aisles.push({...f})}});
   const by=new Map(S.items.map(i=>[i.id,i]));
   rows.forEach(r=>{
     const o=by.get(r.id);
     if(o){if(r.t>o.t){o.n=r.n;o.a=r.a;if(r.s)o.s=r.s;o.d=!!r.d;o.t=r.t;if(!r.v){if(r.q)o.q=r.q;else delete o.q;if(r.o)o.o=r.o;else delete o.o}else if(o.q||o.o)o.t++; /* v: von einer alten Version ohne Mengen geschrieben. Eigene Angaben behalten und wieder hochladen */
-      if(r.x)o.x=1;else delete o.x;nu++}return}
+      if(r.x)o.x=1;else delete o.x}return}
     room();if(S.items.length>=LIM.items)return;
     const it={id:r.id,n:r.n,a:r.a,s:r.s,d:!!r.d,t:r.t};if(r.x)it.x=1;if(r.q)it.q=r.q;if(r.o)it.o=r.o;
-    S.items.push(it);by.set(r.id,it);if(!r.x){na++;hbump(S.hist,r.n)}
+    S.items.push(it);by.set(r.id,it);if(!r.x)hbump(S.hist,r.n)
   });
   /* Gleiches Produkt gleichzeitig auf zwei Geräten eingetragen: Alle Geräte behalten denselben Eintrag (kleinste Kennung) */
   const neu=new Set(rows.filter(r=>!r.x&&!r.d).map(r=>r.id)),keep=new Map();
@@ -950,7 +955,6 @@ function merge(p){
     if(q!==(o.q||"")||no!==(o.o||"")){if(q)o.q=q;if(no)o.o=no;o.t=t}
     i.x=1;i.t=t;
   });
-  return[na,nu];
 }
 /* ---- Listen ---- */
 const LE=["🛒","🏠","🛋️","🎁","🎉","🏖️","👶","🐾"];
@@ -972,10 +976,9 @@ function listSheet(){
 async function peek(e){
   try{
     const s=load(e.k),y=loadSY(e.k),d=await derive(e.sec),l={id:d.id,key:d.key};
-    const r=await req(SB+"/rest/v1/items?select=id,data,deleted,t&or=(id.like.i*,id.eq.mname)"+since(y)+"&limit=1000",{headers:H(0,l),cache:"no-store"});
-    if(!r.ok)return;
+    const all=await rows(l,"select=id,data,deleted,t&or=(id.like.i*,id.eq.mname)"+since(y)+"&order=id.asc");
     const by=new Map(s.items.map(i=>[i.id,i]));
-    for await(const {rid,k,id,o,t} of unpack(await r.json(),l)){
+    for await(const {rid,k,id,o,t} of unpack(all,l)){
       if(rid==="mname"&&t>e.nt)lxDo(x=>{const a=x.l.find(z=>z.k===e.k),n=cstr(o.n,LIM.lname);if(a&&n){a.n=n;a.nt=t}});
       if(k==="i"){const a=by.get(id);if(!a||t>a.t)by.set(id,{x:o.x,d:o.d})}
     }
@@ -1020,7 +1023,7 @@ function renGo(){
   listSheet();
 }
 /* ---- Personen und Teilen ---- */
-const ago=t=>{const d=Math.floor((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/864e5);return d<=0?"heute aktiv":d===1?"gestern aktiv":"zuletzt vor "+d+" Tagen aktiv"};
+const ago=t=>{const d=Math.floor((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/TAG);return d<=0?"heute aktiv":d===1?"gestern aktiv":"zuletzt vor "+d+" Tagen aktiv"};
 function pplSheet(){
   if(!L)return;
   const e=entry(CK),o=others(S,e),us=new Set();
@@ -1038,13 +1041,13 @@ function nameSheet(next,join){
 }
 function nameGo(skip){
   const n=skip?"":cstr($("nmi").value,LIM.pname);if(!skip&&!n){$("nmi").focus();return toast("Gib deinen Namen ein")}
-  ME=n;try{localStorage.setItem("tc-me",n)}catch(e){}
+  ME=n;LS.set(SK.name,n);
   ASK=false;const e=entry(CK);if(e&&L&&beat(S,e)){save();render()}
   flushOthers();const f=NMT;NMT=null;(f||closeSheet)();
 }
 function joined(l){
   const n=l.filter(Boolean);
-  toast(n.length?n.join(" und ")+(n.length>1?" sind":" ist")+" jetzt dabei":"Ein neues Gerät ist jetzt dabei",3500);
+  toast(n.length?und(n)+(n.length>1?" sind":" ist")+" jetzt dabei":"Ein neues Gerät ist jetzt dabei",MITTEL);
   if(qrOn)pplSheet();
 }
 /* Der Code liegt nur im Adress-Fragment (wird nie an einen Server gesendet) */
@@ -1055,11 +1058,11 @@ function qrSheet(){
     ?`<div class="qrbox">${svg}</div>`
     :`<p class="hint warn">Der Code ist zu lang für einen QR-Code.</p>`)
     +`<button class="add2 wi" id="lks">${IC.link}Link senden</button><p class="hint sm">Code und Link sind der Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern. Der Code wird nach 60 Sekunden ausgeblendet.</p><button class="fin" id="qok">Fertig</button>`);
-  if(svg){qrOn=true;qt=setTimeout(closeSheet,60000)}
+  if(svg){qrOn=true;qt=setTimeout(closeSheet,CFG.takt.qr)}
 }
 async function shareLink(url=secUrl(),title="Einkaufsliste „"+lname(entry(CK))+"“"){
   if(navigator.share){try{await navigator.share({title,text:title,url});return}catch(e){if(e&&e.name==="AbortError")return}}
-  try{await navigator.clipboard.writeText(url);toast("Link kopiert",3500)}catch(e){toast("Der Link konnte nicht kopiert werden")}
+  try{await navigator.clipboard.writeText(url);toast("Link kopiert",MITTEL)}catch(e){toast("Der Link konnte nicht kopiert werden")}
 }
 const und=l=>l.length>1?l.slice(0,-1).join(", ")+" und "+l[l.length-1]:l[0]||"";
 function renewSheet(){
@@ -1074,7 +1077,7 @@ function moveSheet(){
   const n=lists().length;let svg="";try{svg=qrSvg(moveUrl())}catch(e){}
   sheet(`<h2>Auf neues Gerät mitnehmen</h2><p class="hint">${svg?`Scanne den Code mit dem neuen Handy. Es bekommt ${n>1?"alle "+n+" Listen":"deine Liste"}, auf diesem bleibt alles, wie es ist.`:`Für ${n} Listen reicht ein QR-Code nicht. Schick dir den Link selbst und öffne ihn auf dem neuen Handy.`}</p>`
     +(svg?`<div class="qrbox">${svg}</div>`:"")+`<button class="add2 wi" id="mvl">${IC.link}Link senden</button><p class="hint sm">Wer Code oder Link hat, kann ${n>1?"alle deine Listen":"deine Liste"} lesen und ändern.${svg?" Der Code wird nach 60 Sekunden ausgeblendet.":""}</p><button class="fin" id="qok">Fertig</button>`);
-  if(svg){qrOn=true;qt=setTimeout(closeSheet,60000)}
+  if(svg){qrOn=true;qt=setTimeout(closeSheet,CFG.takt.qr)}
 }
 /* Listen aus einem Link ergänzen, ohne sie zu öffnen. Namen und Zahlen werden nachgeladen. */
 function addLists(secs){
@@ -1087,7 +1090,7 @@ async function openLink(t){
   const [s,...also]=parseSecrets(t);if(!s)return false;
   const known=LX.l.some(e=>e.sec===s),n=addLists(also);
   const ok=await openList(s,{join:!known&&!n});
-  if(ok&&n)toast((known?n:n+1)+(known&&n===1?" Liste":" Listen")+" übernommen",3500);
+  if(ok&&n)toast((known?n:n+1)+(known&&n===1?" Liste":" Listen")+" übernommen",MITTEL);
   return ok;
 }
 function leaveSheet(){
@@ -1137,8 +1140,8 @@ function joinGo(t){
   openLink(t).then(ok=>{if(ok&&has)toast("„"+lname(entry(CK))+"“ hast du schon")});
 }
 /* ---- Erklärungen beim ersten Mal ---- */
-const hKey=k=>"tc-h-"+k,hSeen=k=>{try{return localStorage.getItem(hKey(k))==="1"}catch(e){return true}};
-function coachDone(k){try{localStorage.setItem(hKey(k),"1")}catch(e){}$(k==="l"?"co":"cq").hidden=true}
+const hSeen=k=>LS.get(SK.hinweis+k)==="1";
+function coachDone(k){LS.set(SK.hinweis+k,"1");$(k==="l"?"co":"cq").hidden=true}
 function coachOff(){$("co").hidden=true}
 function coachList(){
   if(!(NEWVER||CNEW)||!L||hSeen("l")||S.ob||document.body.classList.contains("so"))return;
@@ -1153,7 +1156,6 @@ function installGo(){
   if(IP){const p=IP;IP=null;try{p.prompt();Promise.resolve(p.userChoice).then(c=>{if(c&&c.outcome==="accepted")ibOff();else ibShow()},()=>{})}catch(e){}ibShow();return}
   const S1=(l)=>`<ol class="stps">${l.map(x=>`<li><span>${x}</span></li>`).join("")}</ol>`;
   if(IOS){
-    IGO=true;
     /* Die installierte App hat auf dem iPhone einen eigenen Speicher. Die Adresse nimmt deshalb alle Listen mit. */
     sheet(`<h2>So kommt die App auf dein ${IPHN?"iPhone":"iPad"}</h2>${S1([`Tippe ${SAFARI&&IPHN?"unten":"oben"} auf Teilen ${IC.ios}. Siehst du es nicht, tippe erst auf „···“.`,"Wähle „Zum Home-Bildschirm“.","Tippe auf „Hinzufügen“."])}<p class="hint">Apple erlaubt Web-Apps keinen direkten Installieren-Knopf. Deine Listen kommen mit, solange dieses Fenster offen ist.</p><button class="fin m0" id="ok">Fertig</button>`);
     if(L)try{history.replaceState(history.state,"",moveUrl())}catch(e){}
@@ -1238,13 +1240,13 @@ $("sh").onclick=e=>{
   if(b.id==="pgo"){pasteGo();return}
   if(b.id==="qskip"){AQ.shift();askNext();return}
   if(b.dataset.ob){const n=b.dataset.ob,x=OBSEL.indexOf(n);if(x<0)OBSEL.push(n);else OBSEL.splice(x,1);obSheet();return}
-  if(b.id==="oba"){const v=cstr($("obn").value,LIM.sname);if(v){const e=storeCat(v),n=e?e[0]:v;if(!OBSEL.includes(n))OBSEL.push(n)}obSheet();return}
+  if(b.id==="oba"){obAdd();return}
   if(b.id==="obk"){obDone();return}
   if(b.id==="obs"){S.ob=0;OBSEL=[];save();closeSheet();coachList();return}
   if(b.dataset.ns){newStore(b.dataset.ns);return}
   if(b.id==="nsa"){newStore($("nsn").value);return}
   if(b.dataset.pe){
-    const s1=st(ce),r=b.closest(".ar")||null,a=s1&&s1.aisles.find(x=>x.id===EMO_OPEN);
+    const s1=st(ce),a=s1&&s1.aisles.find(x=>x.id===EMO_OPEN);
     if(a&&CX.emo.some(x=>x[0]===b.dataset.pe)){a.name=cstr(b.dataset.pe+" "+splitName(a.name)[1],LIM.aname);touch(s1);save();render()}
     EMO_OPEN=null;aisleSheet(ce);return;
   }
@@ -1287,14 +1289,14 @@ $("sh").onclick=e=>{
       s0.s=s0.s?0:1;touch(s0);let first=false;
       if(s0.s){
         first=!s0.aisles.length;if(first)s0.aisles=defA();
-        S.items.forEach(i=>{if(!i.x&&sid(i)===s0.id&&!has(s0,i.a)){i.a=guess(i.n,s0.id);touch(i)}});
+        regroup(s0,true);
       }
       save();render();if(first)aisleSheet(s0.id);else setSheet();return;
     }
     const u=undoer(S.items.filter(i=>!i.x&&sid(i)===s0.id)),bk={...s0},c=L;
     S.gone[s0.id]=newer(s0.t);dropStore(s0.id);
     save();render();setSheet();
-    toast(bk.name+" entfernt",5000,{t:"Rückgängig",f:()=>{if(L!==c||st(bk.id))return;delete S.gone[bk.id];bk.t=newer(bk.t+1);S.stores.splice(x,0,bk);if(S.lt[bk.id])S.lt[bk.id]=newer(bk.t);u();if($("sh").querySelector(".sr"))setSheet()}});
+    toast(bk.name+" entfernt",0,{t:"Rückgängig",f:()=>{if(L!==c||st(bk.id))return;delete S.gone[bk.id];bk.t=newer(bk.t+1);S.stores.splice(x,0,bk);if(S.lt[bk.id])S.lt[bk.id]=newer(bk.t);u();if($("sh").querySelector(".sr"))setSheet()}});
     return;
   }
   if(b.id==="ns"){NSO=true;setSheet();return}
@@ -1306,7 +1308,7 @@ $("sh").onclick=e=>{
   }
   if(b.id==="nd"){
     defA().forEach(a=>{if(!has(s1,a.id)&&s1.aisles.length<LIM.aisles)s1.aisles.push(a)});touch(s1);
-    S.items.forEach(i=>{if(!i.x&&sid(i)===s1.id&&!has(s1,i.a)){i.a=guess(i.n,s1.id);touch(i)}});
+    regroup(s1,true);
     save();render();aisleSheet(ce);return;
   }
   const r=b.closest(".ar");
@@ -1334,7 +1336,7 @@ $("sh").onkeydown=e=>{
   if(e.key!=="Enter"||!e.target)return;
   const go={nln:newListGo,rnn:renGo,nmi:()=>nameGo(),lk:()=>$("jn").click()}[e.target.id];if(go){e.preventDefault();go();return}
   if(e.target.id==="nsn"){e.preventDefault&&e.preventDefault();newStore(e.target.value)}
-  if(e.target.id==="obn"){e.preventDefault&&e.preventDefault();const v=cstr(e.target.value,LIM.sname);if(v){const c=storeCat(v),n=c?c[0]:v;if(!OBSEL.includes(n))OBSEL.push(n)}obSheet()}
+  if(e.target.id==="obn"){e.preventDefault&&e.preventDefault();obAdd()}
 };
 $("tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;S.view=b.dataset.v;if(S.view!=="all")S.sel=S.view;save(true);render()};
 $("tg").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.sel=b.dataset.t;if(S.view!=="all")S.view=S.sel;save(true);render()};
@@ -1356,8 +1358,8 @@ $("sg").onclick=e=>{
 };
 $("ov").onclick=()=>{AQ=[];closeSheet()};
 $("ln").onclick=()=>{if(L)listSheet()};
-$("cl").onclick=()=>toast(NET[net],net==="ok"?3000:5000,net==="ok"?null:{t:"Neu versuchen",f:sync});
-$("wk").onclick=()=>toast("Der Bildschirm bleibt beim Einkaufen an",3000);
+$("cl").onclick=()=>toast(NET[net],net==="ok"?MITTEL:LANG,net==="ok"?null:{t:"Neu versuchen",f:sync});
+$("wk").onclick=()=>toast("Der Bildschirm bleibt beim Einkaufen an",MITTEL);
 $("cok").onclick=()=>coachDone("l");$("cqk").onclick=()=>coachDone("q");
 $("gear").onclick=menuSheet;
 $("shr").onclick=()=>{if(!L)return;if(ME===null)nameSheet(pplSheet);else pplSheet()};
@@ -1366,18 +1368,16 @@ $("add").onclick=go;
 $("in").onkeydown=e=>{if(e.key==="Enter")go()};
 /* Banner zum Installieren. Android: echter Installations-Dialog, iPhone: Anleitung. Nie in der installierten App. */
 let IP=null;
-const IBKEY="tc-ib2";
 if(IOS&&!STANDALONE){const m=document.querySelector("link[rel=manifest]");if(m)m.remove()} /* sonst startet iOS mit start_url und die Listen in der Adresse gehen verloren */
 function ibShow(){
-  let off=false;try{off=localStorage.getItem(IBKEY)==="1"}catch(e){}
-  $("ib").hidden=off||STANDALONE||!(IOS||ANDROID||IP);
+  $("ib").hidden=LS.get(SK.banner)==="1"||STANDALONE||!(IOS||ANDROID||IP);
 }
-const ibOff=()=>{try{localStorage.setItem(IBKEY,"1")}catch(e){}ibShow()};
+const ibOff=()=>{LS.set(SK.banner,"1");ibShow()};
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();IP=e;ibShow()});
 addEventListener("appinstalled",()=>{IP=null;ibOff()});
 $("ib").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.id==="ibx"){ibOff();if(L)toast("Du findest „Als App installieren“ weiter in den Einstellungen",3500);return}
+  if(b.id==="ibx"){ibOff();if(L)toast("Du findest „Als App installieren“ weiter in den Einstellungen",MITTEL);return}
   if(b.id==="ibi")installGo();
 };
 $("start").onclick=e=>{
@@ -1387,25 +1387,24 @@ $("start").onclick=e=>{
   if(b.id==="abs"){aboutSheet();return}
 };
 addEventListener("hashchange",()=>{const s=parseSecret(location.hash);if(!s||(L&&s===L.sec))return;closeSheet();openLink(location.hash)});
-addEventListener("storage",e=>{if(e.key===LXK)LX=lxRead()});
-/* Nachsehen: alle 15 Sekunden, bei stehender Echtzeit-Verbindung genügen zwei Minuten */
-setInterval(()=>{if(L&&!document.hidden&&!(RT.ok&&net==="ok"&&now()-OKT<12e4))sync()},15000);
+addEventListener("storage",e=>{if(e.key===SK.listen)LX=lxRead()});
+/* Regelmäßig nachsehen. Steht die Echtzeit-Verbindung, genügt das viel seltener. */
+setInterval(()=>{if(L&&!document.hidden&&!(RT.ok&&net==="ok"&&now()-OKT<CFG.takt.mitEchtzeit))sync()},CFG.takt.nachsehen);
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){if(qrOn)closeSheet();RT.close()}else if(L){sync();RT.open();WK.req()}});
 addEventListener("offline",()=>{if(L){net="off";stat()}});
 addEventListener("online",()=>{catLoad();if(L){sync();RT.open()}flushOthers()});
 render();catLoad();
 (async()=>{
-  try{["einkauf-gh","tc-cat"].forEach(k=>localStorage.removeItem(k))}catch(e){}
+  LS.del("einkauf-gh","tc-cat"); /* Reste früherer Versionen */
   const h0=location.hash;let hs=parseSecret(h0);
-  if(!hs&&/secret=/.test(h0))toast("Der Link ist ungültig oder der Schlüssel zu kurz",5000);
+  if(!hs&&/secret=/.test(h0))toast("Der Link ist ungültig oder der Schlüssel zu kurz",LANG);
   /* Installierte App auf dem iPhone: Die Startadresse bleibt immer gleich, ihre Listen nur einmal übernehmen */
   if(IOS&&STANDALONE&&hs){
-    let took="";try{took=localStorage.getItem("tc-took")||""}catch(e){}
-    if(took===h0)hs="";
+    if(LS.get(SK.uebernommen)===h0)hs="";
     else{
       addLists(parseSecrets(h0));
-      try{localStorage.setItem("tc-took",h0)}catch(e){}
+      LS.set(SK.uebernommen,h0);
     }
   }
   const e0=entry(CK);
@@ -1417,5 +1416,5 @@ render();catLoad();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 /* Offline-Speicher. Bleibt die App lange offen, sucht sie höchstens stündlich nach einer neuen Version. */
 if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{
-  let t=now();document.addEventListener("visibilitychange",()=>{if(!document.hidden&&now()-t>36e5){t=now();r.update().catch(()=>{})}});
+  let t=now();document.addEventListener("visibilitychange",()=>{if(!document.hidden&&now()-t>CFG.takt.version){t=now();r.update().catch(()=>{})}});
 }).catch(()=>{}));
