@@ -23,7 +23,6 @@ class Server {
     if (this.hang) return; /* keine Antwort, wie bei einem Balken Empfang */
     if (this.delay) await new Promise(f => setTimeout(f, this.delay));
     const table = url.pathname.split("/").pop();
-    if (CATALOG[table]) return route.fulfill({ json: CATALOG[table], headers });
     if (table !== "items" || !list) return route.fulfill({ status: 404, headers, json: {} });
     const rows = this.rows(list);
     if (req.method() === "POST") {
@@ -39,15 +38,6 @@ class Server {
     return route.fulfill({ json: out.sort((a, b) => a.updated_at < b.updated_at ? -1 : 1), headers });
   }
 }
-const AISLES = [["ob", "🍎", "Obst", "obst"], ["br", "🥖", "Brot & Backwaren", "brot back"], ["gm", "🥦", "Gemüse", "gemüse"], ["fl", "🥩", "Fleisch & Fisch", "fleisch"], ["mi", "🧀", "Milch & Käse", "milch käse"], ["ko", "🥫", "Konserven & Nudeln", "konserv nudel"], ["ge", "🥤", "Getränke", "getränk"], ["ha", "🧻", "Haushalt & Drogerie", "haushalt drogerie"]];
-const PRODUCTS = [["Käse", "mi"], ["Milch", "mi"], ["Butter", "mi"], ["Eier", "mi"], ["Brot", "br"], ["Joghurt", "mi"], ["Kartoffeln", "gm"], ["Äpfel", "ob"], ["Nudeln", "ko"], ["Kaffee", "ge"], ["Apfelsaft", "ge"], ["Hackfleisch", "fl"]];
-const CATALOG = {
-  product_catalog: PRODUCTS.map(([term, aisle], rank) => ({ term, aisle, suggest: true, rank })),
-  store_catalog: [["EDEKA", "Supermärkte und Biomärkte"], ["REWE", "Supermärkte und Biomärkte"], ["dm", "Drogerien"]].map(([name, category], rank) => ({ name, aliases: [], rank, category })),
-  default_aisles: AISLES.map(([id, emoji, name, keywords]) => ({ id, emoji, name, keywords })),
-  emoji_choices: [{ emoji: "🍎", keywords: "obst" }],
-};
-
 /* Ein Handy mit eigenem Speicher. Fehler in der App lassen den Test scheitern. */
 class Phone {
   constructor(page) { this.page = page; this.errors = []; page.on("pageerror", e => this.errors.push(e.message)); page.on("console", m => { if (/Content Security Policy|Uncaught/.test(m.text())) this.errors.push(m.text()) }) }

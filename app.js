@@ -6,51 +6,23 @@ const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigat
 const ANDROID=/Android/.test(UA);
 const STANDALONE=!!((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone);
 document.body.classList.toggle("ios",IOS);document.body.classList.toggle("android",ANDROID);document.body.classList.toggle("app",STANDALONE);
-/* ---- Katalog aus Supabase (nur mit Listen-Kennung lesbar) ---- */
-const CATK="tc-cat";
-let CAT={p:[],s:[],a:[],e:[],at:0},CX={ex:new Map(),kw:[],sug:[],st:new Map(),dkw:{},emo:[]},catBusy=false;
+/* ---- Katalog: Produkte, Gänge, Geschäfte und Emojis aus daten/katalog.json ---- */
+let CAT={s:[],a:[]},CX={ex:new Map(),kw:[],sug:[],st:new Map(),dkw:{},emo:[]};
 const nst=s=>String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]/g,"");
 const stem=t=>t.length>4?t.replace(/(en|er|n|e|s)$/,""):t;
 function catSet(c){
-  if(!isObj(c)||!Array.isArray(c.p)||!Array.isArray(c.s)||c.p.length>3000||c.s.length>200)return false;
-  const p=[],s=[];
-  c.p.forEach(x=>{if(Array.isArray(x)&&typeof x[0]==="string"&&x[0].length&&x[0].length<=60&&/^[a-z]{2}$/.test(x[1])&&Number.isFinite(x[3]))p.push([cstr(x[0],60),x[1],!!x[2],x[3]])});
-  c.s.forEach(x=>{if(Array.isArray(x)&&typeof x[0]==="string"&&x[0].length&&x[0].length<=60&&typeof x[3]==="string"&&x[3].length&&x[3].length<=40)
-    s.push([cstr(x[0],60),(Array.isArray(x[1])?x[1]:[]).filter(a=>typeof a==="string"&&a.length<=60).slice(0,10),Number(x[2])||0,cstr(x[3],40)])});
-  const IDR=/^[A-Za-z0-9_-]{1,23}$/,str=(x,n)=>typeof x==="string"&&x.length<=n,A=x=>Array.isArray(x)?x:[];
-  const ga=A(c.a).filter(x=>Array.isArray(x)&&IDR.test(x[0])&&str(x[1],16)&&str(x[2],50)&&x[2]&&str(x[3],300)).slice(0,LIM.aisles).map(x=>[x[0],cstr(x[1],16),cstr(x[2],50),x[3].toLowerCase()]);
-  const ge=A(c.e).filter(x=>Array.isArray(x)&&str(x[0],16)&&x[0]&&!/[<>&"'\s]/.test(x[0])&&str(x[1],300)).slice(0,200).map(x=>[x[0],x[1].toLowerCase()]);
-  CAT={p,s,a:ga,e:ge,at:Number(c.at)||0};
-  const ex=new Map(),kw=[],st=new Map();
-  p.forEach(([t,a])=>{const k=t.toLowerCase();if(!ex.has(k))ex.set(k,a);if(k.length>=3&&/^[a-zäöüß]+$/.test(k))kw.push([k,stem(k),a])});
-  s.forEach(e=>{[e[0],...e[1]].forEach(n=>{const k=nst(n);if(k&&!st.has(k))st.set(k,e)})});
-  const dkw={};ga.forEach(x=>{dkw[x[0]]=x[3].split(/\s+/).filter(Boolean)});
-  KNOWN=ex;CX={ex,kw,st,dkw,emo:ge,sug:p.filter(x=>x[2]).sort((a,b)=>a[3]-b[3]).map(x=>x[0])};
-  return true;
+  const ex=new Map(),kw=[],st=new Map(),dkw={};
+  const word=(t,a)=>{const k=t.toLowerCase();if(!ex.has(k))ex.set(k,a);if(k.length>=3&&/^[a-zäöüß]+$/.test(k))kw.push([k,stem(k),a])};
+  c.produkte.forEach(([t,a])=>word(t,a));
+  Object.keys(c.stichwoerter).forEach(a=>c.stichwoerter[a].split(" ").forEach(t=>word(t,a)));
+  c.geschaefte.forEach(e=>[e[0],...e.slice(2)].forEach(n=>{const k=nst(n);if(!st.has(k))st.set(k,e)}));
+  c.gaenge.forEach(x=>{dkw[x[0]]=x[3].split(" ").filter(Boolean)});
+  KNOWN=ex;CAT={s:c.geschaefte,a:c.gaenge};CX={ex,kw,st,dkw,emo:c.emojis,sug:c.produkte.map(x=>x[0])};
 }
-try{catSet(JSON.parse(localStorage.getItem(CATK)))}catch(e){}
-async function catLoad(force){
-  if(!L||catBusy||(!force&&CAT.p.length&&CAT.a.length&&Date.now()-CAT.at<12*36e5))return;
-  catBusy=true;
-  try{
-    const h={headers:H(),cache:"no-store"};
-    const T=["product_catalog?select=term,aisle,suggest,rank&order=rank.asc,term.asc&limit=3000","store_catalog?select=name,aliases,rank,category&order=rank.asc&limit=200",
-      "default_aisles?select=id,emoji,name,keywords&order=position.asc,id.asc&limit=100",
-      "emoji_choices?select=emoji,keywords&order=position.asc&limit=300"];
-    const rr=await Promise.all(T.map(t=>req(SB+"/rest/v1/"+t,h)));
-    if(rr.every(r=>r.ok)){
-      const [jp,js,ja,je]=(await Promise.all(rr.map(r=>r.json()))).map(x=>Array.isArray(x)?x.filter(isObj):[]);
-      if(jp.length&&ja.length){
-        const c={at:Date.now(),p:jp.map(x=>[x.term,x.aisle,x.suggest,x.rank]),s:js.map(x=>[x.name,x.aliases,x.rank,x.category]),
-          a:ja.map(x=>[x.id,x.emoji,x.name,x.keywords]),e:je.map(x=>[x.emoji,x.keywords])};
-        if(catSet(c)){
-          try{localStorage.setItem(CATK,JSON.stringify(c))}catch(e){}
-          if(L){render();obShow()}
-        }
-      }
-    }
-  }catch(e){}
-  catBusy=false;
+/* Kommt aus dem Offline-Speicher, beim allerersten Besuch aus dem Netz */
+async function catLoad(){
+  if(CAT.a.length)return;
+  try{const r=await fetch("daten/katalog.json");if(!r.ok)return;catSet(await r.json());render();obShow()}catch(e){}
 }
 /* Standard-Gang laut Katalog (Gang-Kennung wie in default_aisles) oder "" */
 function catAisle(n){
@@ -75,7 +47,6 @@ function mapAisle(s,a){
   const f=s.aisles.find(x=>w.some(k=>nm(x).startsWith(k)))||s.aisles.find(x=>w.some(k=>nm(x).includes(k)));
   return f?f.id:"";
 }
-/* Standards aus Supabase */
 const defA=()=>CAT.a.map(([id,e,n])=>({id,name:(e?e+" ":"")+n}));
 /* Ersatz, solange noch keine Geschäfte gewählt sind (z. B. ohne Internet beim ersten Start) */
 const mkSt=()=>[{id:"sm",name:"Supermarkt",s:0,aisles:[],t:0}];
@@ -310,7 +281,7 @@ async function sync(){
     await pull(c);
     const e=entry(c.L.k);if(e&&beat(S,e))save(true);
     const n=await push(c);live(c);
-    net="ok";catLoad();
+    net="ok";
     if(n)RT.ping();
     if(JN){JN=false;toast("„"+lname(entry(CK))+"“ ist jetzt bei deinen Listen",3500)}
     if(!purged){purged=true;
@@ -693,7 +664,7 @@ function obShow(){
   obSheet();
 }
 function obSheet(){
-  const gr=new Map();CAT.s.forEach(e=>{if(!gr.has(e[3]))gr.set(e[3],[]);gr.get(e[3]).push(e)});
+  const gr=new Map();CAT.s.forEach(e=>{if(!gr.has(e[1]))gr.set(e[1],[]);gr.get(e[1]).push(e)});
   const own=OBSEL.filter(n=>!storeCat(n));
   const chip=n=>`<button class="chip${OBSEL.includes(n)?" on":""}" data-ob="${esc(n)}">${esc(n)}</button>`;
   sheet(`<h2>Welche Geschäfte besuchst du regelmäßig?</h2><p class="hint">Tippe alle an, die du nutzt. Weitere kannst du später jederzeit hinzufügen.</p>`
@@ -713,9 +684,9 @@ function obDone(){
 }
 function storeSug(q){
   const k=nst(q),have=new Set(S.stores.map(s=>nst(s.name)));
-  const ok=e=>![e[0],...e[1]].some(n=>have.has(nst(n)));
-  let l=CAT.s.filter(ok);
-  if(k)l=l.filter(e=>[e[0],...e[1]].some(n=>nst(n).startsWith(k))).concat(l.filter(e=>![e[0],...e[1]].some(n=>nst(n).startsWith(k))&&[e[0],...e[1]].some(n=>nst(n).includes(k))));
+  const fit=([n,,...more],f)=>[n,...more].some(x=>f(nst(x)));
+  let l=CAT.s.filter(e=>!fit(e,x=>have.has(x)));
+  if(k){const top=l.filter(e=>fit(e,x=>x.startsWith(k)));l=top.concat(l.filter(e=>!top.includes(e)&&fit(e,x=>x.includes(k))))}
   return l.slice(0,8).map(e=>`<button class="chip sc" data-ns="${esc(e[0])}">${esc(e[0])}</button>`).join("");
 }
 function newStore(n){
@@ -1227,10 +1198,10 @@ setInterval(()=>{if(L&&!document.hidden)sync()},15000);
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){if(qrOn)closeSheet();RT.close()}else if(L){sync();RT.open();WK.req()}});
 addEventListener("offline",()=>{if(L){net="off";stat()}});
-addEventListener("online",()=>{if(L){sync();RT.open()}flushOthers()});
-render();
+addEventListener("online",()=>{catLoad();if(L){sync();RT.open()}flushOthers()});
+render();catLoad();
 (async()=>{
-  try{localStorage.removeItem("einkauf-gh")}catch(e){}
+  try{["einkauf-gh","tc-cat"].forEach(k=>localStorage.removeItem(k))}catch(e){}
   const h0=location.hash;let hs=parseSecret(h0);
   if(!hs&&/secret=/.test(h0))toast("Der Link ist ungültig oder der Schlüssel zu kurz",5000);
   /* Installierte App auf dem iPhone: Die Startadresse bleibt immer gleich, ihre Listen nur einmal übernehmen */
