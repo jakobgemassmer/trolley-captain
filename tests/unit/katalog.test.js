@@ -37,6 +37,10 @@ test("Emojis passend zum Namen eines Gangs", () => {
   ctx.K = K; const run = (f, ...a) => { ctx.a = a; return JSON.parse(JSON.stringify(vm.runInContext(`${f}(...a)`, ctx) ?? null)) }; run("catSet", K);
   const three = n => run("emoPool", n).slice(0, 3).join(" ");
   assert.equal(three("Käsetheke"), "🧀 🐄 🔪"); assert.equal(three("käsetheke "), "🧀 🐄 🔪"); assert.equal(three("Kaffee & Kekse"), "☕ 🍪 🍵"); assert.match(three("Hundefutter"), /🐶/); assert.match(three("Speiseeis"), /🍦/);
+  assert.equal(three("Getränke"), "🍺 🧃 🍾\u200d💧"); assert.equal(three("Tiefkühl"), "🧊 🍟 🍕"); assert.equal(three("Getränkemarkt"), "🍺 🧃 🍾\u200d💧"); assert.match(three("Wein"), /^🍷/); assert.match(three("Säfte"), /^🧃/);
+  /* Die eigenen Bilder: gespeichert wird ein gültiges Emoji, gezeigt die Zeichnung */
+  assert.deepEqual(run("splitName", "🍾\u200d💧 Wasser"), ["🍾\u200d💧", "Wasser"]); assert.equal(run("emos", "🍺 🧃 🍾\u200d💧"), "🍺 🧃 🍾\u200d💧");
+  assert.match((ctx.esc = x => x, run("signHtml", ["🍺", "🧃", "🍾\u200d💧"])), /<i>🍺<\/i><i><svg[^>]*aria-label="Saft".*<svg[^>]*aria-label="Wasserflasche"/);
   /* Kurze Stichwörter dürfen nicht mitten im Wort treffen: „Eis“ steckt in „Fleisch“ */
   assert.doesNotMatch(run("emoPool", "Fleisch").join(), /🍦|🥚/); assert.deepEqual(run("emoPool", "Gang 7"), []); assert.deepEqual(run("emoPool", ""), []);
   /* Angezeigt wird: selbst gewählt, sonst passend, sonst das eine vorhandene */

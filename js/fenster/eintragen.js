@@ -21,7 +21,7 @@ function pasteGo(){const l=PST.filter(p=>p.on);PST=[];closeSheet();if(l.length)a
 Object.assign(TAP,{
   ".q":id=>{
     const i=S.items.find(x=>x.id===AQ[0]),s=i&&st(sid(i));
-    if(s&&has(s,id)){i.a=id;touch(i);learn(i,id);save();render()}
+    if(s&&has(s,id)){i.a=id;edited(i);learn(i,id);save();render()}
     AQ.shift();askNext();
   },
   qskip(){AQ.shift();askNext()},

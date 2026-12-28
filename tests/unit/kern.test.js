@@ -2,7 +2,7 @@ const test = require("node:test"), assert = require("node:assert/strict"), fs = 
 /* kern.js ist ein normales Browser-Skript. Hier läuft es in einer eigenen Umgebung ohne Browser. */
 const ctx = vm.createContext({ TextEncoder });
 for (const f of ["config.js", "kern.js", "qr.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../../js", f), "utf8"), ctx);
-const K = vm.runInContext("({splitQ,parse,clean,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,parseSecrets,zeilen,laufweg,splitName,cid,cstr,cts,isObj,gang,qrMatrix,qrSvg})", ctx);
+const K = vm.runInContext("({splitQ,parse,clean,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,parseSecrets,zeilen,laufweg,splitName,cid,cstr,cts,isObj,gang,mix,zeit,qrMatrix,qrSvg})", ctx);
 const known = names => { ctx.__n = names; vm.runInContext("KNOWN=new Map(__n.map(n=>[n,'x']))", ctx) };
 /* Objekte aus der anderen Umgebung haben einen anderen Prototyp */
 const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
@@ -83,6 +83,38 @@ test("Gang aus fremden Daten: höchstens drei Emojis, sonst nichts", () => {
   same(K.gang("a1", "🧀 Käse", "🧀 🐄 ❄️"), { id: "a1", name: "🧀 Käse", e: "🧀 🐄 ❄️" }); same(K.gang("a1", "Käse"), { id: "a1", name: "Käse" });
   for (const e of ["🧀 🐄 🔪 🥖", "<b>", "🧀 x", "🧀  🐄", "", " ", 5, null, {}]) same(K.gang("a1", "Käse", e), { id: "a1", name: "Käse" }, String(e));
   for (const [id, n] of [["", "Käse"], ["a b", "Käse"], ["a1", " "], ["a1", 7]]) assert.equal(K.gang(id, n), null);
+});
+const item = o => ({ n: "Milch", a: "", s: "r", d: false, t: 5, ct: 5, dt: 5, ...o });
+test("Haken und Angaben gelten getrennt", () => {
+  const mixed = (o, r) => { o = item(o); K.mix(o, item(r)); return o };
+  /* Offline abgehakt, danach ändert jemand die Menge: beides bleibt, und t rückt vor, damit der Server es bekommt */
+  same(mixed({ d: true, t: 10, dt: 10 }, { q: "3", t: 20, ct: 20 }), item({ d: true, q: "3", t: 21, ct: 20, dt: 10 }));
+  same(mixed({ q: "3", t: 10, ct: 10 }, { d: true, t: 20, dt: 20 }), item({ d: true, q: "3", t: 21, ct: 10, dt: 20 }));
+  /* Eigenes ist noch nicht gesendet und neuer: Fremde Angaben kommen trotzdem dazu */
+  same(mixed({ d: true, t: 30, dt: 30 }, { q: "3", t: 20, ct: 20 }), item({ d: true, q: "3", t: 31, ct: 20, dt: 30 }));
+  /* Nichts Eigenes: Stand des Servers ohne neues Hochladen. Gleicher Stand ändert nichts. */
+  same(mixed({}, { d: true, q: "3", t: 20, ct: 15, dt: 20 }), item({ d: true, q: "3", t: 20, ct: 15, dt: 20 })); same(mixed({}, {}), item({}));
+  /* Abgehakt und wieder geöffnet: Das Neuere gilt. Gelöscht wird nach der Zeit der Zeile. */
+  assert.equal(mixed({ d: true, t: 10, dt: 10 }, { t: 20, dt: 20 }).d, false); assert.equal(mixed({ d: true, t: 10, dt: 10 }, { x: 1, t: 20 }).x, 1); assert.equal(mixed({ x: 1, t: 30 }, { d: true, t: 20, dt: 20 }).x, 1);
+  /* Alte Version: nur t, also gilt es für beides. Ohne Mengen geschrieben: eigene Menge bleibt. */
+  assert.equal(K.zeit(undefined, 9), 9); assert.equal(K.zeit(4, 9), 4); assert.equal(K.zeit(50, 9), 9); assert.equal(K.zeit("x", 9), 0);
+  assert.equal(mixed({ q: "3" }, { t: 20, ct: 20, dt: 20, v: true }).q, "3"); assert.equal(mixed({ q: "3" }, { t: 20, ct: 20, dt: 20, v: true }).t, 21);
+});
+test("Vier Geräte ändern durcheinander, teils ohne Netz: am Ende überall dasselbe, und nichts geht verloren", () => {
+  let seed = 7; const rnd = n => (seed = seed * 1103515245 + 12345 & 0x7fffffff) >> 8 & 0xffff, pick = n => rnd() % n;
+  for (let run = 0; run < 400; run++) {
+    const dev = [0, 1, 2, 3].map(() => ({ i: item({ q: "0" }), sent: 5 })); let row = item({ q: "0" }), clock = 100, tick = [5, false], menge = [5, "0"];
+    const pull = x => { K.mix(x.i, { ...row }); x.sent = Math.max(x.sent, row.t) };
+    /* Wie items_guard(): Ein älterer Stand wird still verworfen, das Gerät hält ihn trotzdem für gesendet */
+    const push = x => { if (x.i.t <= x.sent) return; if (x.i.t >= row.t) row = { ...x.i }; x.sent = x.i.t };
+    for (let n = 0; n < 30; n++) {
+      const x = dev[pick(4)], i = x.i, t = Math.max(++clock, i.t + 1);
+      if (pick(3) === 0) { i.d = !i.d; i.t = i.dt = t; if (t > tick[0]) tick = [t, i.d] } else if (pick(2)) { i.q = String(n + 1); i.t = i.ct = t; if (t > menge[0]) menge = [t, i.q] } else if (pick(2)) pull(x); else push(x);
+      clock = Math.max(clock, t);
+    }
+    let rounds = 0; for (let before; before !== JSON.stringify([row, dev]) && rounds < 20; rounds++) { before = JSON.stringify([row, dev]); dev.forEach(x => { pull(x); push(x) }) }
+    assert.ok(rounds < 20, "kommt nicht zur Ruhe"); for (const x of dev) same([x.i.d, x.i.q, x.i.t], [tick[1], menge[1], row.t]);
+  }
 });
 test("QR-Code lässt sich wieder lesen", () => {
   const jsQR = require("../../vendor/jsQR.js"), scale = 4, quiet = 4;

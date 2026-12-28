@@ -25,6 +25,24 @@ const emos=x=>{const l=typeof x==="string"&&x.length<60?x.split(" "):[];return l
 /* Ein Gang aus fremden Daten, oder null */
 function gang(id,name,e){id=cid(id);name=cstr(name,LIM.aname);e=emos(e);return id&&name?{id,name,...(e?{e}:{})}:null}
 
+/* ---- Produkt von einem anderen Gerät übernehmen ----
+   Jedes Produkt hat drei Zeiten: ct = Angaben (Name, Menge, Notiz, Geschäft, Gang), dt = Haken, t = die ganze Zeile.
+   Angaben und Haken gelten getrennt, jeweils die neueren. So bleibt Milch abgehakt, auch wenn jemand danach die Menge ändert.
+   Gelöscht (x) richtet sich nach t. Hat dieses Gerät etwas Neueres als der Server, rückt t vor: Dann lädt es den gemeinsamen Stand hoch.
+   r.v = von einer alten Version ohne Mengen geschrieben: Eigene Menge und Notiz behalten. */
+function mix(o,r){
+  let own=o.ct>r.ct||o.dt>r.dt;const c=r.ct>o.ct,h=r.dt>o.dt;
+  if(c){
+    o.n=r.n;o.a=r.a;if(r.s)o.s=r.s;o.ct=r.ct;
+    if(!r.v){if(r.q)o.q=r.q;else delete o.q;if(r.o)o.o=r.o;else delete o.o}else if(o.q||o.o)own=true;
+  }
+  if(h){o.d=!!r.d;o.dt=r.dt}
+  if(r.t>o.t){if(r.x)o.x=1;else delete o.x}
+  o.t=r.t>=o.t?r.t+(own?1:0):o.t+(c||h?1:0);
+}
+/* Zeiten für Angaben und Haken. Ältere Versionen schreiben nur t, dann gilt es für beides. */
+const zeit=(x,t)=>x==null?t:Math.min(cts(x),t);
+
 /* Produktnamen aus dem Katalog, die trotz Zahl keine Menge enthalten (setzt katalog.js) */
 let KNOWN=new Map();
 /* ---- Mengen: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Milch“ ---- */

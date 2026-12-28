@@ -9,6 +9,8 @@ const STANDALONE=!!((window.matchMedia&&matchMedia("(display-mode: standalone)")
 const now=()=>Date.now();
 /* Neuer Zeitstempel für eine Änderung: immer neuer als der alte, auch wenn die Uhr eines anderen Handys vorgeht */
 const newer=t=>Math.max(now(),(t||0)+1),touch=o=>{o.t=newer(o.t)};
+/* Produkt: Angaben geändert, Haken geändert. Siehe mix() in kern.js */
+const edited=i=>{i.t=i.ct=newer(i.t)},ticked=i=>{i.t=i.dt=newer(i.t)};
 /* Speicher des Browsers. Ist er voll oder gesperrt, läuft die App trotzdem weiter. */
 const LS={
   get(k){try{return localStorage.getItem(k)}catch(e){return null}},
@@ -55,7 +57,7 @@ function fin(j){
   const all=(Array.isArray(j.items)?j.items:[]).filter(isObj);
   all.filter(i=>!i.x).concat(all.filter(i=>i.x)).slice(0,LIM.items).forEach(i=>{
     const id=cid(i.id),n=cstr(i.n,LIM.name);if(!id||!n)return;
-    const it={id,n,a:i.a?cid(i.a):"",s:i.s?cid(i.s):"",d:i.d?true:false,t:cts(i.t)};
+    const it={id,n,a:i.a?cid(i.a):"",s:i.s?cid(i.s):"",d:i.d?true:false,t:cts(i.t)};it.ct=zeit(i.ct,it.t);it.dt=zeit(i.dt,it.t);
     if(i.x)it.x=1;const q=cstr(i.q,LIM.q),o=cstr(i.o,LIM.note);if(q)it.q=q;if(o)it.o=o;R.items.push(it);
   });
   if(isObj(j.learn))Object.keys(j.learn).slice(0,LIM.learn).forEach(k=>{

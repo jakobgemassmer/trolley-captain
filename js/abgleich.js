@@ -41,7 +41,7 @@ async function pull(c){
     if(!ID.test(id)||(!"islp".includes(k)&&rid!=="mname"&&rid!=="mlist"))continue;
     if(rid==="mlist"){if(o.x)throw{gone:o.x};continue}
     if(t!==Number(r.t))continue;
-    if(k==="i")p.i.push([id,o.n,o.a,o.d?1:0,t,o.x?1:0,o.s,o.q,o.o,typeof o.q!=="string"]);
+    if(k==="i")p.i.push([id,o.n,o.a,o.d?1:0,t,o.x?1:0,o.s,o.q,o.o,typeof o.q!=="string",o.ct,o.dt]);
     else if(k==="s")p.s.push([id,o.name,o.f?1:0,o.al,t,o.x?1:0]);
     else if(k==="l"){if(!o.x)lrn.push([id,o.l,t])}
     else if(k==="p")ppl.push([id,cstr(o.n,LIM.pname),t,o.x?1:0]);
@@ -83,7 +83,8 @@ function merge(p){
   const rows=[];
   p.i.slice(0,LIM.items*2).forEach(r=>{
     if(!Array.isArray(r))return;const id=cid(r[0]),n=cstr(r[1],LIM.name);if(!id||!n)return;
-    rows.push({id,n,a:r[2]?cid(r[2]):"",d:r[3]?1:0,t:cts(r[4]),x:r[5]?1:0,s:r[6]?cid(r[6]):"",q:cstr(r[7],LIM.q),o:cstr(r[8],LIM.note),v:!!r[9]});
+    const t=cts(r[4]);
+    rows.push({id,n,a:r[2]?cid(r[2]):"",d:r[3]?1:0,t,ct:zeit(r[10],t),dt:zeit(r[11],t),x:r[5]?1:0,s:r[6]?cid(r[6]):"",q:cstr(r[7],LIM.q),o:cstr(r[8],LIM.note),v:!!r[9]});
   });
   const alOf=id=>{const x=ps.get(id);return x&&x.aisles||[]};
   /* erst neue Geschäfte übernehmen, dann gelöschte entfernen */
@@ -96,10 +97,9 @@ function merge(p){
   const by=new Map(S.items.map(i=>[i.id,i]));
   rows.forEach(r=>{
     const o=by.get(r.id);
-    if(o){if(r.t>o.t){o.n=r.n;o.a=r.a;if(r.s)o.s=r.s;o.d=!!r.d;o.t=r.t;if(!r.v){if(r.q)o.q=r.q;else delete o.q;if(r.o)o.o=r.o;else delete o.o}else if(o.q||o.o)o.t++; /* v: von einer alten Version ohne Mengen geschrieben. Eigene Angaben behalten und wieder hochladen */
-      if(r.x)o.x=1;else delete o.x}return}
+    if(o){mix(o,r);return}
     room();if(S.items.length>=LIM.items)return;
-    const it={id:r.id,n:r.n,a:r.a,s:r.s,d:!!r.d,t:r.t};if(r.x)it.x=1;if(r.q)it.q=r.q;if(r.o)it.o=r.o;
+    const it={id:r.id,n:r.n,a:r.a,s:r.s,d:!!r.d,t:r.t,ct:r.ct,dt:r.dt};if(r.x)it.x=1;if(r.q)it.q=r.q;if(r.o)it.o=r.o;
     S.items.push(it);by.set(r.id,it);if(!r.x)hbump(S.hist,r.n)
   });
   /* Gleiches Produkt gleichzeitig auf zwei Geräten eingetragen: Alle Geräte behalten denselben Eintrag (kleinste Kennung) */
@@ -109,14 +109,14 @@ function merge(p){
     if(!o){keep.set(k,i);return}
     if(!neu.has(i.id)&&!neu.has(o.id))return;
     const t=Math.max(o.t,i.t)+1,q=qMax(o.q||"",i.q||""),no=o.o||i.o||"";
-    if(q!==(o.q||"")||no!==(o.o||"")){if(q)o.q=q;if(no)o.o=no;o.t=t}
+    if(q!==(o.q||"")||no!==(o.o||"")){if(q)o.q=q;if(no)o.o=no;o.t=o.ct=t}
     i.x=1;i.t=t;
   });
 }
 /* Alles, was der Server noch nicht hat */
 function outbox({L,S,SY}){
   const w=[],e=entry(L.k),neu=(rid,t)=>!(rid in SY.k)||t>SY.k[rid],put=(rid,o,t,del)=>{if(neu(rid,t))w.push([rid,o,t,!!del])};
-  S.items.forEach(i=>put("i"+i.id,{n:i.n,a:i.a,s:i.s||"",d:i.d?1:0,x:i.x?1:0,t:i.t,q:i.q||"",...(i.o?{o:i.o}:{})},i.t,i.x));
+  S.items.forEach(i=>put("i"+i.id,{n:i.n,a:i.a,s:i.s||"",d:i.d?1:0,x:i.x?1:0,t:i.t,q:i.q||"",...(i.o?{o:i.o}:{}),...(i.ct<i.t?{ct:i.ct}:{}),...(i.dt<i.t?{dt:i.dt}:{})},i.t,i.x));
   if(!("mlist" in SY.k))w.push(["mlist",{v:1,t:0},0,false]);
   Object.keys(S.gone).forEach(id=>put("s"+id,{name:"x",f:0,al:[],x:1,t:S.gone[id]},S.gone[id],true));
   Object.keys(S.gone).forEach(id=>{if("l"+id in SY.k)put("l"+id,{x:1,t:S.gone[id]},S.gone[id],true)});

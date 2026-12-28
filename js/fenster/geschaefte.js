@@ -61,8 +61,8 @@ function emoPanel(a){
   const tx=splitName(a.name)[1],now=signOf(a),sets=emoSets(tx),p=emoPool(tx);
   const alle=[...new Set([...p,...CX.emo.map(x=>x[0]),...CX.idee.flatMap(x=>x[2].split(" "))])];
   return `<div class="emg">${sets.length?`<p>Passende Sets</p><div class="set">${sets.map(l=>`<button data-set="${esc(l.join(" "))}" class="${l.join()===now.join()?"on":""}" aria-label="${esc(l.join(" "))}">${signHtml(l)}</button>`).join("")}</div>`:""}`
-    +`<p>Einzeln tauschen</p><div class="set">${[0,1,2].map(x=>`<button data-sl="${x}" class="${x===SLOT?"on":""}" aria-pressed="${x===SLOT}" aria-label="Platz ${x+1}: ${esc(now[x]||"leer")}">${esc(now[x]||"＋")}</button>`).join("")}</div>`
-    +`<div class="all" tabindex="0" role="group" aria-label="Emojis">${alle.map(e=>`<button data-pe="${esc(e)}">${esc(e)}</button>`).join("")}</div></div>`;
+    +`<p>Einzeln tauschen</p><div class="set">${[0,1,2].map(x=>`<button data-sl="${x}" class="${x===SLOT?"on":""}" aria-pressed="${x===SLOT}" aria-label="Platz ${x+1}: ${esc(now[x]||"leer")}">${emo(now[x]||"＋")}</button>`).join("")}</div>`
+    +`<div class="all" tabindex="0" role="group" aria-label="Emojis">${alle.map(e=>`<button data-pe="${esc(e)}">${emo(e)}</button>`).join("")}</div></div>`;
 }
 const openAisle=()=>{const s=st(ce);return s&&s.aisles.find(a=>a.id===EMO_OPEN)};
 /* Emojis übernehmen. l = Liste aus einem Set, sonst kommt e auf den gewählten Platz */
@@ -144,7 +144,7 @@ $("sh").addEventListener("keydown",e=>{const m={ArrowUp:-1,ArrowDown:1}[e.key];i
 function dropStore(id){
   const x=S.stores.findIndex(s=>s.id===id);if(x<0||S.stores.length<2)return;
   const f=S.stores[x===0?1:0].id;
-  S.items.forEach(i=>{if(i.s===id){i.s=f;i.a=guess(i.n,f);touch(i)}});
+  S.items.forEach(i=>{if(i.s===id){i.s=f;i.a=guess(i.n,f);edited(i)}});
   S.stores.splice(x,1);
   if(!st(S.sel))S.sel=S.stores[0].id;
   if(S.view!=="all"&&!st(S.view))S.view="all";

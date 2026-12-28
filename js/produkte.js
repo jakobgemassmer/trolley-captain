@@ -14,14 +14,14 @@ function addAll(list){
       dup.push({i:old,q:old.q||"",o:old.o||"",u:undoer([old])});
       /* Nur eine Notiz dazu, etwa „Brot viel“: Menge bleibt, Notiz kommt dazu */
       const add=o&&!(old.o||"").toLowerCase().includes(o.toLowerCase());
-      if(add){old.o=cstr(old.o?old.o+", "+o:o,LIM.note);touch(old)}
-      const nq=add&&!q?old.q||"":qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;touch(old)}
+      if(add){old.o=cstr(old.o?old.o+", "+o:o,LIM.note);edited(old)}
+      const nq=add&&!q?old.q||"":qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;edited(old)}
       return;
     }
     /* Liegt es noch vom letzten Einkauf im Wagen, diesen Eintrag wieder öffnen statt einen neuen anzulegen */
     let it=S.items.find(i=>!i.x&&i.d&&!HOLD.has(i.id)&&sid(i)===S.sel&&same(i.n,n)&&i.t<now()-CFG.frist.wiederholt);
-    if(it){it.n=n;it.d=false;if(!s||!has(s,it.a))it.a=guess(n,S.sel);delete it.q;delete it.o;touch(it)}
-    else{room();it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};S.items.push(it)}
+    if(it){it.n=n;it.d=false;if(!s||!has(s,it.a))it.a=guess(n,S.sel);delete it.q;delete it.o;edited(it);it.dt=it.t}
+    else{room();const t=now();it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t,ct:t,dt:t};S.items.push(it)}
     if(q)it.q=q;if(o)it.o=o;
     if(s&&s.s&&s.aisles.length&&!it.a)unk.push(it.id);
   });
@@ -49,7 +49,7 @@ function undoer(items){
   const c=L,b=items.map(i=>({...i}));
   return()=>{
     if(L!==c)return;
-    b.forEach(o=>{const x=S.items.find(y=>y.id===o.id);if(!x)return;const t=newer(x.t);Object.keys(x).forEach(k=>delete x[k]);Object.assign(x,o,{t})});
+    b.forEach(o=>{const x=S.items.find(y=>y.id===o.id);if(!x)return;const t=newer(x.t),k=y=>[y.n,y.a,y.s,y.q,y.o].join("\n"),ct=k(x)===k(o)?x.ct:t,dt=x.d===o.d?x.dt:t;Object.keys(x).forEach(k=>delete x[k]);Object.assign(x,o,{t,ct,dt})});
     save();render();
   };
 }
@@ -75,7 +75,7 @@ function wayGo(yes){
   toast(s.name+" ist neu sortiert",0,{t:"Rückgängig",f:()=>{if(L!==c||st(s.id)!==s)return;s.aisles=old;w.no=r.neu.join();touch(s);save();render()}});
 }
 function tick(i){
-  i.d=!i.d;touch(i);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
+  i.d=!i.d;ticked(i);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
   if(i.d){HOLD.add(i.id);WK.go();wayTick(i)}else HOLD.delete(i.id);
   save();render();clearTimeout(ht);ht=setTimeout(settle,CFG.takt.abgehakt);
 }

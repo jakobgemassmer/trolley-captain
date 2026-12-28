@@ -80,3 +80,25 @@ test("Nimmt der Server gerade keine neuen Listen an, bleibt alles auf dem Gerät
   server.closed = true; await phone.start(); await phone.add("Milch"); await expect(phone.$("#sb2")).toContainText("Noch nicht gespeichert"); await phone.has("Milch");
   await phone.$("#cl").click(); await expect(phone.$("#ts")).toContainText("keine neuen Listen"); server.closed = false; await phone.$("#ts button").click(); await phone.synced(); await expect(phone.$("#sb2")).toBeEmpty();
 });
+
+test("Ohne Netz abgehakt, danach ändert jemand die Menge: Haken und Menge bleiben auf beiden Handys", async ({ phone, newPhone, server }) => {
+  await phone.start(); await phone.add("Milch, Brot, Eier"); await phone.synced();
+  const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed(); await anna.has("Milch", "Brot", "Eier"); await anna.synced();
+  /* Nur das erste Handy verliert das Netz */
+  const weg = r => r.abort(); await phone.page.context().route(/supabase\.co/, weg);
+  await phone.row("Milch").locator(".ck").click(); await phone.row("Brot").locator(".qy, .mo").first().click(); await phone.$("#xq").fill("2"); await phone.$("#xq").press("Enter"); await phone.$("#xf").click(); await phone.cut();
+  const menge = async (p, n, q) => { await p.row(n).locator(".mo").click(); await p.$("#xq").fill(q); await p.$("#xq").press("Enter"); await p.$("#xf").click() };
+  await menge(anna, "Milch", "3"); await anna.row("Brot").locator(".ck").click(); await anna.row("Eier").locator(".ck").click(); await anna.synced();
+  await phone.page.context().unroute(/supabase\.co/, weg); await phone.page.evaluate(() => sync());
+  const all = ["Milch|3|x", "Brot|2|x", "Eier|x"]; await phone.has(...all); await phone.synced(); await anna.page.evaluate(() => sync()); await anna.has(...all); await anna.synced();
+  /* Beide bleiben dabei, auch nach einem Neustart */
+  await phone.page.reload(); await phone.has(...all); await phone.synced(); expect(await phone.page.evaluate(() => S.items.map(i => i.t).sort())).toEqual(await anna.page.evaluate(() => S.items.map(i => i.t).sort()));
+});
+
+test("Eine ältere Version der App im selben Haushalt funktioniert weiter", async ({ phone, newPhone }) => {
+  await phone.start(); await phone.add("Milch"); await phone.synced();
+  const alt = await newPhone(); await alt.open("#secret=" + await phone.secret()); await alt.$("#nms").click(); await alt.closed(); await alt.has("Milch"); await alt.synced();
+  /* Schreibt wie früher nur t */
+  await alt.page.evaluate(async () => { const i = S.items[0], t = newer(i.t); await post(L, [["i" + i.id, { n: i.n, a: i.a, s: i.s, d: 1, x: 0, t, q: "2" }, t, false]]) });
+  await phone.page.evaluate(() => sync()); await phone.has("Milch|2|x"); await phone.row("Milch").locator(".ck").click(); await phone.synced(); await alt.page.evaluate(() => sync()); await alt.has("Milch|2");
+});

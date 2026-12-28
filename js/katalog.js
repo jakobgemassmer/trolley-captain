@@ -71,7 +71,15 @@ function aisleSign(id,name,e){
   return own&&!p.slice(0,3).includes(em)?[em,p[0],p[1]]:p.slice(0,3);
 }
 const signOf=a=>aisleSign(a.id,a.name,a.e);
-const signHtml=l=>`<span class="tri em${l.length}" aria-hidden="true">${l.map(x=>`<i>${esc(x)}</i>`).join("")}</span>`;
+/* Eigene kleine Bilder, weil es sie als Emoji nicht oder nur als Trinkpäckchen gibt. Gespeichert wird ein gewöhnliches Emoji.
+   Die Wasserflasche ist als 🍾 und 💧 mit Verbinder gespeichert, ältere Versionen zeigen dann beide. */
+const bild=(n,s)=>`<svg class="bild" viewBox="0 0 24 24" width="1.2em" height="1.2em" role="img" aria-label="${n}">${s}</svg>`;
+const BILD={
+  "🧃":bild("Saft",'<path fill="#e07b12" d="M16 8l3.500-3v15.500l-3.500 2.500z"/><path fill="#ffa726" d="M4.500 8H16v15H4.500z"/><path fill="#ffd08a" d="M4.500 8L8 4h11.500L16 8z"/><path fill="#fff" d="M8 1.500h11.500V4H8z"/><path fill="#cfd8d3" d="M8 3.200h11.500V4H8z"/><circle cx="10.250" cy="16" r="4.200" fill="#fff"/><circle cx="10.250" cy="16.300" r="2.900" fill="#f57c00"/><path fill="#43a047" d="M10.250 13.700c.2-1.700 1.500-2.500 3.200-2.400-.1 1.700-1.400 2.600-3.200 2.400z"/>'),
+  "🍾\u200d💧":bild("Wasserflasche",'<rect x="9" y=".5" width="6" height="3.600" rx="1" fill="#1565c0"/><path fill="#81d4fa" d="M9.500 4.100h5v2.400c0 1.500 3 2.300 3 5v9.500a2.500 2.500 0 0 1-2.500 2.500H9A2.500 2.500 0 0 1 6.500 21v-9.500c0-2.700 3-3.500 3-5z"/><path fill="#1e88e5" d="M6.500 12.500h11v6h-11z"/><path fill="#fff" d="M12 13.300c1.300 1.500 1.900 2.300 1.900 3.100a1.900 1.900 0 0 1-3.800 0c0-.8.6-1.600 1.900-3.100z"/><path fill="#e1f5fe" d="M8 10.300c.2-.9.900-1.400 1.600-1.900v3.100H8z"/>')
+};
+const emo=e=>BILD[e]||esc(e);
+const signHtml=l=>`<span class="tri em${l.length}" aria-hidden="true">${l.map(x=>`<i>${emo(x)}</i>`).join("")}</span>`;
 /* Emojis und Name, etwa für die Auswahl eines Gangs */
 const aisleHtml=a=>signHtml(signOf(a))+esc(splitName(a.name)[1]||a.name);
 /* Das erste Emoji steht zusätzlich im Namen, damit ältere Versionen der App etwas anzeigen */
@@ -98,7 +106,7 @@ function guess(n,sd){
   return mapAisle(s,catAisle(n));
 }
 /* Produkte ohne passenden Gang neu zuordnen. own = eigene Änderung, die auch andere bekommen sollen */
-function regroup(s,own){S.items.forEach(i=>{if(!i.x&&sid(i)===s.id&&!has(s,i.a)){i.a=guess(i.n,s.id);if(own)touch(i)}})}
+function regroup(s,own){S.items.forEach(i=>{if(!i.x&&sid(i)===s.id&&!has(s,i.a)){i.a=guess(i.n,s.id);if(own)edited(i)}})}
 /* Gang eines Produkts merken. Gilt je Geschäft und für alle, die die Liste nutzen. */
 function learn(i,aisle){
   const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.includes("__proto__"))return;

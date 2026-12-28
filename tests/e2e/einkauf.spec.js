@@ -92,10 +92,10 @@ test("Gänge: umbenennen, verschieben ohne Ziehen, neuer Gang mit Vorschlag, nac
 test("Drei Emojis je Gang: Set wählen, einzeln tauschen, bei allen gleich", async ({ phone, newPhone }) => {
   await phone.start(); await phone.add("Milch"); await openAisles(phone); const w = await phone.$(".gg button.em").first().evaluate(e => e.getBoundingClientRect().width); expect(w).toBe(42);
   await gang(phone, "Obst").locator("[data-em]").click(); await phone.$("#sh [data-set]").nth(1).click(); await expect(gang(phone, "Obst").locator(".gg .tri")).toHaveText("🍓🍐🍊");
-  await phone.$('#sh [data-sl="1"]').click(); await phone.$('#sh [data-pe="🍍"]').click(); await expect(gang(phone, "Obst").locator(".gg .tri")).toHaveText("🍓🍍🍊"); await expect(phone.$('#sh [data-sl="2"]')).toHaveAttribute("aria-pressed", "true");
+  await phone.$('#sh [data-sl="1"]').click(); await phone.$('#sh [data-pe="🍋"]').click(); await expect(gang(phone, "Obst").locator(".gg .tri")).toHaveText("🍓🍋🍊"); await expect(phone.$('#sh [data-sl="2"]')).toHaveAttribute("aria-pressed", "true");
   await phone.page.evaluate(() => closeSheet()); await phone.closed(); await phone.synced();
   const b = await newPhone(); await b.open("#secret=" + await phone.secret()); await b.$("#nms").click(); await b.has("Milch");
-  expect(await b.page.evaluate(() => S.stores[0].aisles[0])).toEqual({ id: "ob", name: "🍓 Obst", e: "🍓 🍍 🍊" });
+  expect(await b.page.evaluate(() => S.stores[0].aisles[0])).toEqual({ id: "ob", name: "🍓 Obst", e: "🍓 🍋 🍊" });
 });
 
 test("Gang am Griff ziehen, auch über den Rand des Fensters hinaus", async ({ phone }) => {

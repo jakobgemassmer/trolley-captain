@@ -144,7 +144,7 @@ $("list").onclick=e=>{
     else if(b.dataset.s){i.s=b.dataset.s;i.a=guess(i.n,i.s);XG=false}
     else if(b.dataset.a){i.a=b.dataset.a;XG=false;learn(i,b.dataset.a)}
     else return;
-    touch(i);save();render();return;
+    edited(i);save();render();return;
   }
   if(e.target.closest(".mo")||e.target.closest(".qy")){setX(i.id);return}
   tick(i);
@@ -158,7 +158,7 @@ $("list").onchange=e=>{
   }else if(e.target.id==="xq"){const p=qp(v),q=p?qf(p.v,p.u):cstr(v,LIM.q);if(q&&q!=="1")i.q=q;else delete i.q}
   else if(e.target.id==="xo"){const o=cstr(v,LIM.note);if(o)i.o=o;else delete i.o}
   else return;
-  touch(i);save();RD=true;stat();
+  edited(i);save();RD=true;stat();
 };
 $("list").addEventListener("focusin",e=>{if(e.target.id==="xq")e.target.select()});
 $("list").addEventListener("focusout",late);
