@@ -1,7 +1,7 @@
 /* Abgleich mit Supabase: laden, hochladen, zusammenführen, Echtzeit */
 /* Anfrage an den Server. Bricht nach dem Zeitlimit ab, sonst würde eine hängende Verbindung den Abgleich blockieren. */
 const req=(l,q,o={})=>fetch(CFG.server.url+"/rest/v1/items?"+q,{cache:"no-store",headers:H(!!o.body,l),...o,signal:AbortSignal.timeout(CFG.server.zeitlimit)});
-const H=(j,l=L)=>({apikey:CFG.server.key,Authorization:"Bearer "+CFG.server.key,"x-list-id":l.id,...(j?{"Content-Type":"application/json"}:{})});
+const H=(j,l=L)=>({apikey:CFG.server.key,"x-list-id":l.id,...(j?{"Content-Type":"application/json"}:{})});
 /* Alle Zeilen einer Abfrage laden, seitenweise */
 async function rows(l,q){
   const all=[],P=CFG.server.seite;let n;
@@ -209,7 +209,7 @@ const RT={ws:null,hb:0,tm:0,rc:0,seq:0,ok:false,wait:false,late:false,
     RT.ws=ws;const tp=RT.topic();
     ws.onopen=()=>{
       RT.rc=0;
-      RT.send({topic:tp,event:"phx_join",payload:{config:{broadcast:{self:false,ack:false},presence:{key:""},postgres_changes:[],private:false},access_token:CFG.server.key},ref:String(++RT.seq),join_ref:"1"});
+      RT.send({topic:tp,event:"phx_join",payload:{config:{broadcast:{self:false,ack:false},presence:{key:""},postgres_changes:[],private:false}},ref:String(++RT.seq),join_ref:"1"});
       clearInterval(RT.hb);RT.hb=setInterval(()=>{
         if(RT.ok&&RT.wait){ws.onclose();try{ws.close()}catch(e){}return} /* letzter Herzschlag blieb ohne Antwort */
         RT.wait=true;RT.send({topic:"phoenix",event:"heartbeat",payload:{},ref:String(++RT.seq)});

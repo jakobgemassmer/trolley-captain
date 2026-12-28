@@ -6,7 +6,7 @@ const CFG=Object.freeze({
   server:{
     url:"https://imveeijdkunumxcuqlfj.supabase.co", /* steht auch in der Inhaltsrichtlinie (CSP) von index.html */
     /* Öffentlicher Schlüssel, darf im Code stehen. Geschützt sind die Daten durch die Regeln in datenbank/schema.sql. */
-    key:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltdmVlaWpka3VudW14Y3VxbGZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMzg0NjIsImV4cCI6MjExMTgxNDQ2Mn0.ANSVbFLaPQYpoujASgIO4-kgBSR-UwE6FqGEl0uNImw",
+    key:"sb_publishable_xubCsHuYk8tbVEPF6KJsyw_wVQydugN",
     zeitlimit:10*SEKUNDE, /* danach gilt eine Anfrage als gescheitert */
     seite:1000,           /* Zeilen je Anfrage */
     zeilen:6000,          /* höchstens so viele je Liste laden (die Datenbank erlaubt 3000) */
