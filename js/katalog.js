@@ -1,6 +1,5 @@
 /* Katalog: Produkte, Gänge, Geschäfte und Emojis aus daten/katalog.json. Dazu gelernte Gänge und Vorschläge */
-/* ---- Katalog: Produkte, Gänge, Geschäfte und Emojis aus daten/katalog.json ---- */
-let CAT={s:[],a:[]},CX={ex:new Map(),kw:[],sug:[],st:new Map(),dkw:{},emo:[],mix:{}};
+let CAT={s:[],a:[]},CX={ex:new Map(),kw:[],sug:[],st:new Map(),dkw:{},emo:[],idee:[]};
 const nst=s=>String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]/g,"");
 const stem=t=>t.length>4?t.replace(/(en|er|n|e|s)$/,""):t;
 function catSet(c){
@@ -10,7 +9,7 @@ function catSet(c){
   Object.keys(c.stichwoerter).forEach(a=>c.stichwoerter[a].split(" ").forEach(t=>word(t,a)));
   c.geschaefte.forEach(e=>[e[0],...e.slice(2)].forEach(n=>{const k=nst(n);if(!st.has(k))st.set(k,e)}));
   c.gaenge.forEach(x=>{dkw[x[0]]=x[3].split(" ").filter(Boolean)});
-  KNOWN=ex;CAT={s:c.geschaefte,a:c.gaenge};CX={ex,kw,st,dkw,emo:c.emojis,mix:c.mischung||{},sug:c.produkte.map(x=>x[0])};
+  KNOWN=ex;EP=new Map();CAT={s:c.geschaefte,a:c.gaenge};CX={ex,kw,st,dkw,emo:c.emojis,idee:c.gangideen||[],sug:c.produkte.map(x=>x[0])};
 }
 /* Kommt aus dem Offline-Speicher, beim allerersten Besuch aus dem Netz */
 async function catLoad(){
@@ -41,15 +40,56 @@ function mapAisle(s,a){
   return f?f.id:"";
 }
 const defA=()=>CAT.a.map(([id,e,n])=>({id,name:(e?e+" ":"")+n}));
-/* Zeichen eines Gangs: für die Standard-Gänge drei Emojis, sonst das eigene. Wer das Emoji eines Gangs ändert, sieht seines. */
-function aisleSign(id,name){
-  const [e,t]=splitName(name),d=CAT.a.find(x=>x[0]===id||x[2]===t);
-  return (d&&(!e||e===d[1])&&CX.mix[d[0]]||e||"🛒").split(" ");
+/* ---- Emojis der Gänge ----
+   Jeder Gang zeigt drei. Selbst gewählte stehen in a.e („🧀 🐄 🔪“). Sonst sucht emoPool() passende zum Namen. */
+const words=t=>t.toLowerCase().split(/[^a-zäöüß]+/).filter(Boolean);
+/* Länge des besten Stichworts, mit dem ein Wort des Namens beginnt oder endet. 0 = passt nicht */
+const kwHit=(ws,kws)=>Math.max(0,...kws.split(" ").filter(k=>k&&ws.some(w=>w===k||(k.length>2&&(w.startsWith(k)||w.endsWith(k))))).map(k=>k.length));
+const best=(ws,l)=>l.map(x=>[kwHit(ws,x[0]),x[1]]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
+let EP=new Map();
+/* Passende Emojis zu einem Namen, die besten zuerst. Bei „Kaffee & Kekse“ abwechselnd aus beiden Teilen. */
+function emoPool(name){
+  const key=name.trim().toLowerCase();if(EP.has(key))return EP.get(key);
+  const ideen=CX.idee.map(([,k,e])=>[k,e.split(" ")]),exact=CX.idee.find(x=>x[0].toLowerCase()===key);
+  const parts=key.split(/[&,+/]| und /).map(t=>{
+    const ws=words(t),one=best(ws,CX.emo.map(([e,k])=>[k,[e]])).slice(0,1),d=CAT.a.find(x=>x[0]===catAisle(t)),i=d&&CX.idee.find(x=>x[0]===d[2]);
+    let l=[...one,...best(ws,ideen).slice(0,2)].flat();
+    if(!l.length&&i)l=i[2].split(" ");
+    return [...new Set(l)];
+  });
+  const mix=[];for(let n=0;n<12;n++)parts.forEach(p=>{if(p[n])mix.push(p[n])});
+  const out=[...new Set([...(exact?exact[2].split(" "):[]),...mix])].slice(0,12);
+  if(CX.idee.length)EP.set(key,out);return out;
+}
+/* Bis zu drei fertige Sets aus je drei Emojis */
+const emoSets=name=>{const p=emoPool(name);return [0,3,6].map(x=>p.slice(x,x+3)).filter(x=>x.length===3)};
+/* Emojis eines Gangs als Liste. Ein einzelnes, das nicht zum Namen passt, hat jemand selbst gewählt: Dann bleibt es allein. */
+function aisleSign(id,name,e){
+  if(e)return e.split(" ");
+  const [em,t]=splitName(name),d=CAT.a.find(x=>x[0]===id),p=emoPool(d&&(!em||em===d[1])?d[2]:t),own=em&&em!=="🛒"&&!(d&&em===d[1]);
+  if(p.length<3||(own&&!p.includes(em)))return [em||"🛒"];
+  return own&&!p.slice(0,3).includes(em)?[em,p[0],p[1]]:p.slice(0,3);
+}
+const signOf=a=>aisleSign(a.id,a.name,a.e);
+const signHtml=l=>`<span class="tri em${l.length}" aria-hidden="true">${l.map(x=>`<i>${esc(x)}</i>`).join("")}</span>`;
+/* Emojis und Name, etwa für die Auswahl eines Gangs */
+const aisleHtml=a=>signHtml(signOf(a))+esc(splitName(a.name)[1]||a.name);
+/* Das erste Emoji steht zusätzlich im Namen, damit ältere Versionen der App etwas anzeigen */
+function setSign(a,l,tx=splitName(a.name)[1]){a.e=l.join(" ");a.name=cstr(l[0]+" "+tx,LIM.aname)}
+/* Gang umbenennen. Die Emojis ziehen mit, solange sie niemand selbst gewählt hat. */
+function renameAisle(a,tx){
+  const [em,old]=splitName(a.name),auto=signOf(a).join(" ")===emoPool(old).slice(0,3).join(" ")||em==="🛒"||!em,p=emoPool(tx);
+  if(auto&&p.length>2)setSign(a,p.slice(0,3),tx);else a.name=(em?em+" ":"")+tx;
+}
+/* Vorschläge für einen neuen Gang: was mit dem Getippten beginnt, ohne die vorhandenen */
+function aisleIdeas(q,s){
+  const have=new Set(s.aisles.map(a=>nst(splitName(a.name)[1]))),k=q.trim().toLowerCase(),fit=t=>words(t).some(w=>w.startsWith(k));
+  const l=CX.idee.filter(x=>!have.has(nst(x[0]))),top=l.filter(x=>x[0].toLowerCase().startsWith(k));
+  return (k?[...top,...l.filter(x=>!top.includes(x)&&(fit(x[0])||fit(x[1])))].slice(0,5):l.slice(0,8));
 }
 /* Ersatz, solange noch keine Geschäfte gewählt sind (z. B. ohne Internet beim ersten Start) */
 const mkSt=()=>[{id:"sm",name:"Supermarkt",s:0,aisles:[],t:0}];
 const storeCat=n=>CX.st.get(nst(n))||null;
-function emoSug(text){const t=text.toLowerCase(),pos=k=>Math.min(...k.split(" ").filter(Boolean).map(w=>{const i=t.indexOf(w);return i<0?1e9:i}));return CX.emo.map(([e,k],x)=>[pos(k),x,e]).filter(x=>x[0]<1e9).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2])}
 const has=(s,id)=>s.aisles.some(a=>a.id===id);
 function guess(n,sd){
   const s=st(sd);if(!s||!s.s)return "";

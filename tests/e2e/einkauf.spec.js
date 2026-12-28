@@ -15,7 +15,7 @@ test("Mehrere Zeilen einfügen: Vorschau, Vorhandenes abgewählt", async ({ phon
 
 test("Alles abgehakt: Einkauf abschließen räumt auf, mit Rückgängig", async ({ phone }) => {
   await phone.start(); await phone.add("Milch, Brot"); for (const n of ["Milch", "Brot"]) await phone.row(n).locator(".ck").click();
-  await expect(phone.$(".cd")).toContainText("2 Produkte im Wagen", { timeout: 6000 }); await expect(phone.$("#clr")).toHaveCount(0);
+  await expect(phone.$("#list .cd")).toContainText("2 Produkte im Wagen", { timeout: 6000 }); await expect(phone.$("#clr")).toHaveCount(0);
   await phone.$("#fi").click(); await phone.has(); await expect(phone.$("#ts")).toContainText("Einkauf abgeschlossen"); await phone.$("#ts button").click(); await phone.has("Brot|x", "Milch|x");
 });
 
@@ -23,7 +23,7 @@ test("Laufweg: nach drei Einkäufen ein Vorschlag, Nein gilt dauerhaft", async (
   await phone.start(); await aisles(phone); const order = () => phone.page.evaluate(() => S.stores[0].aisles.map(a => a.id)), before = await order();
   const shop = async () => { await phone.add("Milch, Bananen, Brot"); await phone.page.evaluate(() => { for (const n of ["Milch", "Brot", "Bananen"]) tick(S.items.find(i => i.n === n && !i.d && !i.x)); clearTimeout(ht); settle() }); await expect(phone.$("#fi")).toBeVisible(); await phone.$("#fi").click(); await phone.has() };
   await shop(); await shop(); await expect(phone.$("#wy")).toHaveCount(0); await shop();
-  await expect(phone.$(".cd")).toContainText("Du holst „Brot & Backwaren“ meist vor „Obst“"); await phone.page.reload(); await phone.$("#wy").click();
+  await expect(phone.$("#list .cd")).toContainText("Du holst „Brot & Backwaren“ meist vor „Obst“"); await phone.page.reload(); await phone.$("#wy").click();
   /* Milch, Brot, Obst tauschen untereinander, alle anderen Gänge bleiben an ihrem Platz */
   const after = await order(), moved = ["mi", "br", "ob"]; expect(after.filter(x => moved.includes(x))).toEqual(moved); expect(after.map(x => moved.includes(x) ? "" : x)).toEqual(before.map(x => moved.includes(x) ? "" : x));
   await phone.$("#ts button").click(); expect(await order()).toEqual(before);
@@ -66,17 +66,55 @@ test("Bricht das Erneuern ab, wird der alte Zugang später gesperrt", async ({ p
   server.offline = false; await phone.page.evaluate(() => dispatchEvent(new Event("online"))); await expect.poll(() => phone.page.evaluate(() => LX.l.length)).toBe(1); expect([...rows.values()].filter(r => r.id !== "mlist" && !r.deleted)).toEqual([]);
 });
 
-test("Gänge: sortieren, nachfragen, umbenennen, Emoji, verschieben, neuer Gang", async ({ phone }) => {
-  await phone.start(); await phone.add("Milch, Bananen"); await phone.$("#gear").click(); await phone.$("#ms").click(); await phone.$(".sr [data-g]").click();
-  const names = () => phone.page.evaluate(() => S.stores[0].aisles.map(a => a.name)), first = phone.$(".gg").first(); await expect(first).toBeVisible(); const [a, b] = await names();
-  await first.getByRole("button", { name: "Nach unten" }).click(); expect((await names()).slice(0, 2)).toEqual([b, a]); await first.getByRole("button", { name: "Nach unten" }).click(); expect((await names()).slice(0, 2)).toEqual([a, b]);
-  await first.locator("input").fill("Früchte"); await first.locator("input").press("Tab"); await first.locator("[data-em]").click(); await phone.$('[data-pe="🍓"]').first().click(); expect((await names())[0]).toBe("🍓 Früchte");
-  await phone.$("#na").click(); const last = phone.$(".gg").last().locator("input"); await last.fill("Zeitschriften"); await last.press("Tab"); expect((await names()).at(-1)).toMatch(/Zeitschriften$/);
-  await phone.$("#back").click(); await phone.$("#ok").click(); await phone.closed(); await expect(phone.$("#list .gs").first()).toHaveAccessibleName("Früchte"); await expect(phone.$("#list .gs").first()).toHaveText("🍓");
+const names = p => p.page.evaluate(() => S.stores[0].aisles.map(a => splitName(a.name)[1])), openAisles = async p => { await p.$("#gear").click(); await p.$("#ms").click(); const go = p.$(".sr [data-e]").first(); if (await go.isVisible()) await go.click(); else await p.$(".sr [data-g]").first().click(); await expect(p.$(".gg").first()).toBeVisible() };
+const gang = (p, n) => p.page.locator(".gw").filter({ has: p.page.getByRole("button", { name: `Emojis von ${n} ändern` }) });
+
+test("Gänge: umbenennen, verschieben ohne Ziehen, neuer Gang mit Vorschlag, nachfragen", async ({ phone }) => {
+  await phone.start(); await phone.add("Milch, Bananen"); await openAisles(phone); const [a, b] = await names(phone);
+  /* Tipp auf den Griff zeigt Knöpfe, der Fokus bleibt beim Gang */
+  await gang(phone, a).locator("[data-h]").click(); await phone.$("#sh").getByRole("button", { name: "Nach unten" }).click(); expect((await names(phone)).slice(0, 2)).toEqual([b, a]);
+  await phone.$("#sh").getByRole("button", { name: "Nach oben" }).click(); expect((await names(phone)).slice(0, 2)).toEqual([a, b]);
+  await gang(phone, a).locator("[data-h]").focus(); await phone.page.keyboard.press("ArrowDown"); await phone.page.keyboard.press("ArrowDown"); expect((await names(phone))[2]).toBe(a); await phone.page.keyboard.press("ArrowUp"); await phone.page.keyboard.press("ArrowUp"); expect((await names(phone))[0]).toBe(a);
+  const first = phone.$(".gw input").first(); await first.fill("Früchte"); await first.press("Tab"); expect((await names(phone))[0]).toBe("Früchte"); await expect(phone.$(".gw .tri").first()).toHaveText("🍎🍌🍇");
+  /* Zwei Buchstaben, ein Tipp */
+  await phone.$("#na").click(); await phone.$("#ann").fill("zeit"); await phone.$("#ans").getByRole("button", { name: "Zeitschriften & Bücher" }).click(); expect((await names(phone)).at(-1)).toBe("Zeitschriften & Bücher"); await expect(phone.$(".gw .tri").last()).toHaveText("📰📚📖");
+  /* Eigener Name bekommt passende Emojis, doppelte Namen gibt es nicht */
+  await phone.$("#na").click(); await phone.$("#ann").fill("Kaffee & Kekse"); await expect(phone.$("#ans")).toContainText("☕🍪🍵"); await phone.$("#ann").press("Enter"); expect((await names(phone)).at(-1)).toBe("Kaffee & Kekse");
+  await phone.$("#na").click(); await phone.$("#ann").fill("kaffee & kekse"); await phone.$("#ann").press("Enter"); await expect(phone.$("#ts")).toContainText("gibt es schon"); await phone.$("#anx").click();
+  await gang(phone, "Kaffee & Kekse").locator("[data-h]").click(); await phone.$("#sh").getByRole("button", { name: "Gang löschen" }).click(); expect((await names(phone)).at(-1)).toBe("Zeitschriften & Bücher");
+  await phone.$("#back").click(); await phone.$("#ok").click(); await phone.closed(); await expect(phone.$("#list .gn").first()).toHaveText("Früchte"); await expect(phone.$("#list .gs").first()).toHaveAccessibleName("Früchte");
   /* Unbekanntes Produkt: einmal fragen, danach merken */
-  await phone.add("Kicker"); await expect(phone.$("#sh h2")).toHaveText("Wo findest du „Kicker“?"); await phone.$("#sh .chip").filter({ hasText: "Zeitschriften" }).click(); await phone.closed();
+  await phone.add("Kicker"); await expect(phone.$("#sh h2")).toHaveText("Wo findest du „Kicker“?"); const c = phone.$("#sh .chip").filter({ hasText: "Zeitschriften" }); await expect(c).toHaveText("📰📚📖Zeitschriften & Bücher"); await c.click(); await phone.closed();
   await phone.page.evaluate(() => del(S.items.filter(i => i.n === "Kicker")));
-  await phone.add("Kicker"); await expect(phone.$("#list .gp").filter({ has: phone.page.getByRole("button", { name: "Zeitschriften", exact: true }) })).toContainText("Kicker"); expect(await phone.sheetOpen()).toBe(false);
+  await phone.add("Kicker"); await expect(phone.$("#list .gp").filter({ has: phone.page.getByRole("button", { name: "Zeitschriften & Bücher", exact: true }) })).toContainText("Kicker"); expect(await phone.sheetOpen()).toBe(false);
+});
+
+test("Drei Emojis je Gang: Set wählen, einzeln tauschen, bei allen gleich", async ({ phone, newPhone }) => {
+  await phone.start(); await phone.add("Milch"); await openAisles(phone); const w = await phone.$(".gg button.em").first().evaluate(e => e.getBoundingClientRect().width); expect(w).toBe(42);
+  await gang(phone, "Obst").locator("[data-em]").click(); await phone.$("#sh [data-set]").nth(1).click(); await expect(gang(phone, "Obst").locator(".gg .tri")).toHaveText("🍓🍐🍊");
+  await phone.$('#sh [data-sl="1"]').click(); await phone.$('#sh [data-pe="🍍"]').click(); await expect(gang(phone, "Obst").locator(".gg .tri")).toHaveText("🍓🍍🍊"); await expect(phone.$('#sh [data-sl="2"]')).toHaveAttribute("aria-pressed", "true");
+  await phone.page.evaluate(() => closeSheet()); await phone.closed(); await phone.synced();
+  const b = await newPhone(); await b.open("#secret=" + await phone.secret()); await b.$("#nms").click(); await b.has("Milch");
+  expect(await b.page.evaluate(() => S.stores[0].aisles[0])).toEqual({ id: "ob", name: "🍓 Obst", e: "🍓 🍍 🍊" });
+});
+
+test("Gang am Griff ziehen, auch über den Rand des Fensters hinaus", async ({ phone }) => {
+  await phone.start(); await openAisles(phone); const before = await names(phone);
+  const drag = async (n, to) => { const h = gang(phone, n).locator("[data-h]"); await h.scrollIntoViewIfNeeded(); const r = await h.boundingBox(), x = r.x + r.width / 2; await phone.page.mouse.move(x, r.y + r.height / 2); await phone.page.mouse.down(); await phone.page.mouse.move(x, r.y + r.height / 2 + 12); await to(x, r.y + r.height / 2); await phone.page.mouse.up() };
+  await drag(before[0], (x, y) => phone.page.mouse.move(x, y + 125, { steps: 6 })); expect((await names(phone)).slice(0, 4)).toEqual([before[1], before[2], before[0], before[3]]);
+  /* Ziehen öffnet die Knöpfe nicht, und der Stand wird übertragen */
+  await expect(phone.$("#sh .gt")).toHaveCount(0); await phone.synced();
+  const end = phone.page.viewportSize().height - 5; await drag(before[1], async x => { await phone.page.mouse.move(x, end, { steps: 6 }); await expect.poll(() => phone.page.evaluate(() => $("gl").lastElementChild.classList.contains("dr")), { timeout: 8000 }).toBe(true) });
+  expect((await names(phone)).at(-1)).toBe(before[1]); expect([...await names(phone)].sort()).toEqual([...before].sort());
+});
+
+test("Geschäft im Eingabefeld wählen", async ({ phone }) => {
+  await phone.start(["REWE", "dm"]); await expect(phone.$("#tg")).toBeHidden(); await expect(phone.$("#tb")).toHaveAccessibleName("Geschäft: REWE. Ändern"); await phone.add("Milch");
+  await phone.$("#in").focus(); await phone.$("#tb").click(); await expect(phone.$("#in")).toBeFocused(); await phone.$('#tg [data-t]').filter({ hasText: "dm" }).click(); await expect(phone.$("#tg")).toBeHidden(); await expect(phone.$("#tb")).toHaveText("dm");
+  await phone.add("Seife"); expect(await phone.page.evaluate(() => S.items.map(i => i.n + "|" + st(i.s).name))).toEqual(["Milch|REWE", "Seife|dm"]);
+  /* Ein Tipp daneben schließt die Auswahl, der Reiter oben wählt mit */
+  await phone.$("#tb").click(); await expect(phone.$("#tg")).toBeVisible(); await phone.$("#prog").evaluate(e => e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))); await expect(phone.$("#tg")).toBeHidden();
+  await phone.$("#tabs .tab").filter({ hasText: "REWE" }).click(); await expect(phone.$("#tb")).toHaveText("REWE");
 });
 
 test("Neues Geschäft anlegen und umbenennen", async ({ phone }) => {
@@ -91,10 +129,10 @@ test("Link senden: Teilen-Menü des Handys, sonst Zwischenablage", async ({ phon
   await phone.page.evaluate(() => { navigator.share = undefined }); await phone.$("#lks").click(); await expect(phone.$("#ts")).toContainText("Link kopiert"); expect((await sent())[1]).toBe(url);
 });
 
-test("Ein Zeichen aus drei Emojis je Gang, auch ohne Sortierung", async ({ phone }) => {
+test("Drei Emojis je Gang, sortiert auch mit Namen", async ({ phone }) => {
   await phone.start(); await phone.add("Milch, Bananen, Äpfel, Käse"); const signs = () => phone.$("#list .gp").evaluateAll(l => l.map(g => [g.querySelector(".gs").textContent, ...[...g.querySelectorAll(".sw .nm")].map(n => n.firstChild.textContent)].join(" ")));
   /* Unsortiert: Reihenfolge wie eingetragen */
   const order = await phone.page.evaluate(() => vis().map(i => i.n)); expect((await signs()).flatMap(s => s.split(" ").slice(1))).toEqual(order);
   await phone.$("#list .gs").first().click(); await expect(phone.$("#ts")).toContainText(/Obst|Milch & Käse/);
-  await aisles(phone); expect(await signs()).toEqual([expect.stringMatching(/^🍎🍌🍇 /), expect.stringMatching(/^🥛🧀🥚 /)]); await expect(phone.$("#list .gs").first()).toHaveAccessibleName("Obst");
+  await expect(phone.$("#list .gn")).toHaveCount(0); await aisles(phone); await expect(phone.$("#list .gn")).toHaveText(["Obst", "Milch & Käse"]); expect(await signs()).toEqual([expect.stringMatching(/^🍎🍌🍇 /), expect.stringMatching(/^🥛🧀🥚 /)]); await expect(phone.$("#list .gs").first()).toHaveAccessibleName("Obst");
 });

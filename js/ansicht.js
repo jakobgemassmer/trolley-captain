@@ -7,8 +7,8 @@ function toast(m,ms,act){
 }
 function toastOff(){clearTimeout(toast.h);$("ts").classList.remove("on","act")}
 /* Stand des Abgleichs: Wolke = alles angekommen, Wolke mit rotem X = nicht. Tippen erklärt es. */
-const NET={full:"Die Liste ist voll. Leere erledigte Produkte, dann geht es weiter.",ok:"Alles gespeichert und für alle aktuell",off:"Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",deny:"Der Zugriff auf diese Liste wurde abgelehnt",bad:"Der Abgleich hat nicht geklappt. Deine Änderungen bleiben auf diesem Gerät gespeichert."};
-const WHY={off:"Kein Netz",full:"Liste ist voll",deny:"Kein Zugriff",bad:"Fehler beim Abgleich"};
+const NET={neu:"Gerade lassen sich keine neuen Listen speichern. Die App versucht es weiter, bis dahin liegt alles auf diesem Gerät.",full:"Die Liste ist voll. Leere erledigte Produkte, dann geht es weiter.",ok:"Alles gespeichert und für alle aktuell",off:"Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",deny:"Der Zugriff auf diese Liste wurde abgelehnt",bad:"Der Abgleich hat nicht geklappt. Deine Änderungen bleiben auf diesem Gerät gespeichert."};
+const WHY={neu:"Noch nicht gespeichert",off:"Kein Netz",full:"Liste ist voll",deny:"Kein Zugriff",bad:"Fehler beim Abgleich"};
 function stat(){
   const v=vis(),d=v.filter(i=>i.d).length;
   /* Wartet etwas auf den Abgleich, steht das im Klartext da */
@@ -18,7 +18,7 @@ function stat(){
   $("wk").hidden=!WK.s;const c=$("cl");c.hidden=!net;c.classList.toggle("bad",!!net&&net!=="ok");c.setAttribute("aria-label",NET[net]||"");
 }
 const IC={plus:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,minus:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>`,pen:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>`,scan:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>`,link:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>`,ios:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5v12h14V9h-3M12 15V3M8.5 6.5L12 3l3.5 3.5"/></svg>`,shr:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/></svg>`,
-  more:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>`, up:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`, dn:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`, x:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`, cmp:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>`};
+  more:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>`, up:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`, dn:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`, x:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`, grip:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>`, cmp:`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>`};
 /* EX = aufgeklapptes Produkt, XG = Gang-Auswahl darin offen, HOLD = gerade abgehakt (bleibt noch kurz stehen), FL = kurz hervorheben */
 let EX=null,XG=false,FL=null,RD=false;
 const HOLD=new Set();
@@ -29,20 +29,20 @@ function panel(i){
     +`<div class="qr1"><label class="fl" for="xq">Menge</label><div class="stp"><button id="xm" aria-label="Weniger"${i.q?"":" disabled"}>${IC.minus}</button><input id="xq" value="${esc(i.q||"1")}" maxlength="${LIM.q}" autocomplete="off" enterkeyhint="done"><button id="xp" aria-label="Mehr">${IC.plus}</button></div></div>`
     +`<label class="fl" for="xo">Notiz</label><input class="fi" id="xo" value="${esc(i.o||"")}" maxlength="${LIM.note}" placeholder="z. B. laktosefrei" autocomplete="off" enterkeyhint="done">`
     +(S.stores.length>1?`<p class="fl">Geschäft</p><div class="chips">${S.stores.map(x=>`<button class="chip${x.id===s.id?" on":""}" data-s="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`:"")
-    +(s.s?`<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${XG?s.aisles.map(x=>`<button class="chip${x.id===i.a?" on":""}" data-a="${esc(x.id)}">${esc(x.name)}</button>`).join(""):`<button class="chip on" id="xg">${esc(a?a.name:CFG.texte.rest)}</button><button class="chip" id="xg2">Ändern</button>`}</div>`:"")
+    +(s.s?`<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${XG?s.aisles.map(x=>`<button class="chip${x.id===i.a?" on":""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join(""):`<button class="chip on" id="xg">${aisleHtml(a||{id:"so",name:CFG.texte.rest})}</button><button class="chip" id="xg2">Ändern</button>`}</div>`:"")
     +`<div class="exb"><button class="del" id="xd">Löschen</button><button class="fin" id="xf">Fertig</button></div></div>`;
 }
 const opn=l=>l.filter(i=>!i.d).length;
-/* Gruppe mit dem Zeichen des Gangs links. Sagt das Zeichen nichts aus (🛒), steht der Name darüber. Ein Tipp auf das Zeichen nennt ihn. */
-function grpRow(id,name,l){
-  const e=aisleSign(id,name),t=splitName(name)[1]||name,n=esc(t);
-  return `<div class="gp"><h3><button class="gs" data-gn="${n}" aria-label="${n}"><span class="em${e.length}" aria-hidden="true">${e.map(x=>`<i>${esc(x)}</i>`).join("")}</span></button></h3><div>${e[0]==="🛒"&&id!=="so"?`<p class="gn" aria-hidden="true">${n}</p>`:""}${l.map(row).join("")}</div></div>`;
+/* Gruppe mit den Emojis des Gangs links, bei sortierten Geschäften (named) mit seinem Namen darüber. Ein Tipp auf die Emojis nennt ihn. */
+function grpRow(id,name,l,e,named){
+  const n=esc(splitName(name)[1]||name);
+  return `<div class="gp"><h3><button class="gs" data-gn="${n}" aria-label="${n}">${signHtml(aisleSign(id,name,e))}</button></h3><div>${named?`<p class="gn" aria-hidden="true">${n}</p>`:""}${l.map(row).join("")}</div></div>`;
 }
 function grp(s,l){
   let h="";
   if(s.s){
-    s.aisles.forEach(a=>{const x=l.filter(i=>i.a===a.id);if(x.length)h+=grpRow(a.id,a.name,x)});
-    const r=l.filter(i=>!has(s,i.a));if(r.length)h+=grpRow("so",CFG.texte.rest,r);
+    s.aisles.forEach(a=>{const x=l.filter(i=>i.a===a.id);if(x.length)h+=grpRow(a.id,a.name,x,a.e,true)});
+    const r=l.filter(i=>!has(s,i.a));if(r.length)h+=grpRow("so",CFG.texte.rest,r,"",true);
     return h;
   }
   /* Ohne Sortierung bleibt die Reihenfolge. Nur was ohnehin untereinander steht und zusammengehört, teilt sich ein Zeichen. */
@@ -66,7 +66,8 @@ function render(){
   $("prog").style.width=(v.length?v.filter(i=>i.d).length/v.length*100:0)+"%";
   const cnt=id=>S.items.filter(i=>!i.x&&!i.d&&(id==="all"||sid(i)===id)).length;
   $("tabs").innerHTML=[["all","Alle"],...S.stores.map(s=>[s.id,s.name])].map(([id,n])=>`<button class="tab${S.view===id?" on":""}" data-v="${esc(id)}"${S.view===id?' aria-current="true"':""}>${esc(n)}<i>${cnt(id)||""}</i></button>`).join("");
-  $("tg").innerHTML="<em>Für</em>"+S.stores.map(s=>`<button data-t="${esc(s.id)}" class="${S.sel===s.id?"on":""}" aria-pressed="${S.sel===s.id}">${esc(s.name)}</button>`).join("");
+  const ts=st(S.sel);$("tb").hidden=S.stores.length<2;$("tbn").textContent=ts?ts.name:"";$("tb").setAttribute("aria-label","Geschäft: "+(ts?ts.name:"")+". Ändern");
+  $("tg").innerHTML="<em>Eintragen für</em>"+S.stores.map(s=>`<button data-t="${esc(s.id)}" class="${S.sel===s.id?"on":""}" aria-pressed="${S.sel===s.id}">${esc(s.name)}</button>`).join("");
   /* Während in der Liste getippt oder gewischt wird, bleibt sie stehen und wird danach neu gezeichnet */
   const f=document.activeElement,inL=f&&$("list").contains(f);
   if((inL&&f.tagName==="INPUT")||(SW&&SW.on)){RD=true;return}
@@ -75,7 +76,7 @@ function render(){
   S.stores.forEach(s=>{const l=open.filter(i=>sid(i)===s.id);if(l.length)h+=`<section>${S.view==="all"?`<h2>${esc(s.name)}${opn(l)?`<span>${opn(l)}</span>`:""}</h2>`:""}${grp(s,l)}</section>`});
   if(!open.length)h=cards(done.length);
   if(done.length)h+=`<section><h3>✓ Im Wagen<span>${done.length}</span>${open.length?`<button id="clr">Leeren</button>`:""}</h3>${done.map(row).join("")}</section>`;
-  if(!v.length)h+=`<div class="empty"><b>🛒</b>Noch nichts auf der Liste.<br>Wähle unten das Geschäft und tippe ein Produkt ein, gern mit Menge. Mehrere trennst du mit Komma.</div>`;
+  if(!v.length)h+=`<div class="empty"><b>🛒</b>Noch nichts auf der Liste.<br>${S.stores.length>1?"Wähle unten das Geschäft und tippe":"Tippe unten"} ein Produkt ein, gern mit Menge. Mehrere trennst du mit Komma.</div>`;
   const fk=inL?f.id||(f.classList.contains("ck")?"ck":f.classList.contains("mo")?"mo":""):"",fr=inL&&f.closest(".sw");
   $("list").innerHTML=h;SW=null; /* begonnenes Wischen gehört zu einer Zeile, die es nicht mehr gibt */
   if(fk){const r=fr&&rowEl(fr.dataset.id),n=r&&(fk==="ck"||fk==="mo"?r.querySelector("."+fk):$(fk));if(n&&n.focus)n.focus({preventScroll:true})}
@@ -183,7 +184,12 @@ const swEnd=e=>{
 };
 $("list").addEventListener("pointerup",swEnd);$("list").addEventListener("pointercancel",swEnd);
 $("tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;S.view=b.dataset.v;if(S.view!=="all")S.sel=S.view;save(true);render()};
-$("tg").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.sel=b.dataset.t;if(S.view!=="all")S.view=S.sel;save(true);render()};
+$("tg").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.sel=b.dataset.t;if(S.view!=="all")S.view=S.sel;tgOpen(false);save(true);render()};
+/* Auswahl des Geschäfts: klappt über dem Eingabefeld auf, ein Tipp daneben schließt sie */
+function tgOpen(on){$("tg").hidden=!on;$("tb").setAttribute("aria-expanded",on)}
+$("tb").onclick=()=>tgOpen($("tg").hidden);
+addEventListener("pointerdown",e=>{if(!$("tg").hidden&&!e.target.closest(".bar"))tgOpen(false)});
+$("tb").onkeydown=$("tg").onkeydown=e=>{if(e.key==="Escape"){tgOpen(false);$("tb").focus()}};
 $("in").oninput=showSg;
 /* Das Eingabefeld würde Zeilenumbrüche verschlucken und alles zu einem Produkt machen */
 $("in").addEventListener("paste",e=>{
@@ -193,14 +199,14 @@ $("in").addEventListener("paste",e=>{
 $("in").onfocus=()=>{showSg();coachQty()};
 $("in").onblur=()=>setTimeout(()=>{if(document.activeElement!==$("in"))showSg()},120);
 /* Tipp auf einen Vorschlag darf die Tastatur nicht schließen */
-["pointerdown","mousedown"].forEach(t=>["sg","cq"].forEach(k=>$(k).addEventListener(t,e=>e.preventDefault())));
+["pointerdown","mousedown"].forEach(t=>["sg","cq","tb","tg"].forEach(k=>$(k).addEventListener(t,e=>e.preventDefault())));
 $("sg").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.a){add(b.dataset.a);showSg();return}
   const v=$("in").value,i=tailAt(v),{q,o}=parse(v.slice(i));
   $("in").value=(i>0?v.slice(0,i)+" ":"")+(q?q+" ":"")+b.dataset.n+(o?" ("+o+")":"")+", ";$("in").focus();showSg();
 };
-const go=()=>{const v=$("in").value;if(v.trim()){coachDone("q");add(v);$("in").value="";$("in").focus();showSg()}};
+const go=()=>{tgOpen(false);const v=$("in").value;if(v.trim()){coachDone("q");add(v);$("in").value="";$("in").focus();showSg()}};
 $("add").onclick=go;
 $("in").onkeydown=e=>{if(e.key==="Enter")go()};
 $("cl").onclick=()=>toast(NET[net],net==="ok"?MITTEL:LANG,net==="ok"?null:{t:"Neu versuchen",f:sync});

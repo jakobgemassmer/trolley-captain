@@ -4,14 +4,14 @@ const { expect } = base;
 /* Ersatz für Supabase mit denselben Regeln wie die echte Datenbank: Kennung im Kopf, nur neuere Stände
    überschreiben, updated_at als Zeiger, Echtzeit-Nachrichten. Kein Test spricht mit der echten Datenbank. */
 class Server {
-  constructor() { this.lists = new Map(); this.offline = false; this.hang = false; this.delay = 0; this.clock = Date.now() - 1000; this.sockets = new Set() }
+  constructor() { this.lists = new Map(); this.offline = false; this.hang = false; this.delay = 0; this.clock = Date.now() - 1000; this.sockets = new Set(); this.bad = [] }
   rows(id) { if (!this.lists.has(id)) this.lists.set(id, new Map()); return this.lists.get(id) }
   async attach(context) {
     await context.route(/supabase\.co/, r => this.http(r));
     await context.routeWebSocket(/supabase\.co/, ws => {
       const me = { ws, topic: "" }; this.sockets.add(me); ws.onClose(() => this.sockets.delete(me));
       ws.onMessage(raw => {
-        const m = JSON.parse(raw); if (m.event === "phx_join") me.topic = m.topic;
+        const m = JSON.parse(raw); if (m.event === "phx_join") { me.topic = m.topic; if (m.payload.access_token) this.bad.push("Echtzeit mit Token") }
         if (m.event === "phx_join" || m.event === "heartbeat") ws.send(JSON.stringify({ topic: m.topic, event: "phx_reply", ref: m.ref, payload: { status: "ok", response: {} } }));
         if (m.event === "broadcast" && !this.offline) for (const s of this.sockets) if (s !== me && s.topic === m.topic) s.ws.send(raw);
       });
@@ -21,6 +21,9 @@ class Server {
     const req = route.request(), url = new URL(req.url()), list = req.headers()["x-list-id"], headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     if (this.offline) return route.abort();
+    /* Der neue Schlüssel ist kein JWT und darf nur im Kopf apikey stehen. Löschen darf auf dem Server nur die Datenbank selbst. */
+    if (!/^sb_publishable_/.test(req.headers().apikey || "") || req.headers().authorization) this.bad.push("Schlüssel falsch gesendet");
+    if (!["GET", "POST"].includes(req.method())) { this.bad.push(req.method()); return route.fulfill({ status: 401, headers, json: {} }) }
     if (this.hang) return; /* keine Antwort, wie bei einem Balken Empfang */
     if (this.delay) await new Promise(f => setTimeout(f, this.delay));
     const table = url.pathname.split("/").pop();
@@ -28,13 +31,12 @@ class Server {
     const rows = this.rows(list);
     if (req.method() === "POST") {
       const body = JSON.parse(req.postData());
+      if (this.closed && !rows.size) return route.fulfill({ status: 400, headers, json: { message: "Gerade keine neuen Listen moeglich" } });
       if (this.max && body.some(x => !rows.has(x.id)) && rows.size + body.length > this.max) return route.fulfill({ status: 400, headers, json: { message: "Liste ist voll" } });
       if (body.some(x => x.list_id !== list || !/^[A-Za-z0-9_-]{1,24}$/.test(x.id) || x.data.length < 32 || x.data.length > 16384)) return route.fulfill({ status: 400, headers, json: {} });
       for (const x of body) { const o = rows.get(x.id); if (o && x.t < o.t) continue; this.clock = Math.max(this.clock + 1, Date.now()); rows.set(x.id, { ...x, updated_at: new Date(this.clock).toISOString() }) }
       return route.fulfill({ status: 201, headers, body: "" });
     }
-    if (req.method() === "DELETE") { const lim = Math.min(Date.now() - 30 * 864e5, Date.parse(url.searchParams.get("updated_at").slice(3))); for (const [id, x] of rows) if (x.deleted && Date.parse(x.updated_at) < lim) rows.delete(id) }
-    if (req.method() !== "GET") return route.fulfill({ status: 204, headers });
     const since = url.searchParams.get("updated_at"), like = url.searchParams.get("id"), or = url.searchParams.get("or");
     if (or && or !== "(id.like.i*,id.eq.mname)") return route.fulfill({ status: 400, headers, json: {} });
     const out = [...rows.values()].filter(x => (!since || Date.parse(x.updated_at) > Date.parse(since.replace(/^gte?\./, ""))) && (!or || x.id[0] === "i" || x.id === "mname") && (!/^eq\./.test(like || "") || x.id === like.slice(3)));
@@ -73,7 +75,7 @@ const test = base.test.extend({
     const all = [], u = info.project.use, dev = {};
     for (const k of ["userAgent", "viewport", "deviceScaleFactor", "isMobile", "hasTouch"]) if (u[k] !== undefined) dev[k] = u[k];
     await use(async (o = {}) => { const c = await browser.newContext({ ...contextOptions, ...dev, baseURL, locale: "de-DE", serviceWorkers: "block", ...o }); await server.attach(c); const p = new Phone(await c.newPage()); all.push([c, p]); return p });
-    for (const [c, p] of all) { expect(p.errors, "Fehler in der App").toEqual([]); await c.close() }
+    for (const [c, p] of all) { expect(p.errors, "Fehler in der App").toEqual([]); expect(server.bad, "Unerlaubte Anfragen").toEqual([]); await c.close() }
   },
   phone: async ({ newPhone }, use) => { await use(await newPhone()) },
 });

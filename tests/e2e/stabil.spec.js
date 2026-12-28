@@ -75,3 +75,8 @@ test("Steht die Echtzeit-Verbindung, fragt die App seltener nach. Meldungen vor 
   await anna.page.evaluate(() => { RT.close(); RT.late = false; RT.ping(); S.items.push({ id: uid(), n: "Tee", a: "", s: S.sel, d: false, t: now() }); save() }); await anna.synced(); await anna.page.evaluate(() => RT.open()); await phone.has("Tee");
   await phone.page.evaluate(() => { SY.k.iweg = 1; return sync() }); expect(await phone.page.evaluate(() => "iweg" in SY.k)).toBe(false);
 });
+
+test("Nimmt der Server gerade keine neuen Listen an, bleibt alles auf dem Gerät und wird nachgereicht", async ({ phone, server }) => {
+  server.closed = true; await phone.start(); await phone.add("Milch"); await expect(phone.$("#sb2")).toContainText("Noch nicht gespeichert"); await phone.has("Milch");
+  await phone.$("#cl").click(); await expect(phone.$("#ts")).toContainText("keine neuen Listen"); server.closed = false; await phone.$("#ts button").click(); await phone.synced(); await expect(phone.$("#sb2")).toBeEmpty();
+});

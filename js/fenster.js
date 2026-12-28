@@ -1,7 +1,7 @@
 /* Fenster von unten: öffnen, schließen, Knöpfe verteilen. Die Fenster selbst liegen in js/fenster/ */
 /* ---- Fenster von unten. Die Zurück-Geste schließt das Fenster statt der App. ---- */
 let HB=false,BK=false,HP=false,OPN=null;
-const BG=["header",".pr","#tabs","#ib","#list",".bar","#start"];
+const BG=["header",".pr","#tabs","#ib","#sik","#list",".bar","#start"];
 const hPush=()=>{if(!HB)try{history.pushState({tc:1},"");HB=true}catch(e){}};
 function sheet(h){
   qrOn=false;clearTimeout(qt);SC.stop();
@@ -17,7 +17,7 @@ function sheet(h){
 }
 function closeSheet(){
   if(!document.body.classList.contains("so"))return;
-  document.body.classList.remove("so");if(ASK){ASK=false;sync()}SC.stop();NSO=false;EMO_OPEN=null;
+  document.body.classList.remove("so");if(ASK){ASK=false;sync()}SC.stop();NSO=false;EMO_OPEN=HND_OPEN=null;
   BG.forEach(q=>{const e=document.querySelector(q);if(e)e.inert=false});
   $("sh").style.transform="";
   if(qrOn){qrOn=false;clearTimeout(qt);setTimeout(()=>{if(!qrOn&&!document.body.classList.contains("so"))$("sh").innerHTML=""},400)}
@@ -41,6 +41,8 @@ const grEnd=e=>{if(!GR)return;const d=GR.d;GR=null;$("sh").classList.remove("dra
 $("sh").addEventListener("pointerup",grEnd);$("sh").addEventListener("pointercancel",grEnd);
 addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("so")){AQ=[];closeSheet()}});
 $("ov").onclick=()=>{AQ=[];closeSheet()};
+/* Zeile mit Symbol, Titel und Erklärung */
+const zeile=(id,ic,t,s,cl="")=>`<button class="lr ${cl}" id="${id}"><span class="le">${ic}</span><span class="lt"><b>${t}</b><small>${esc(s)}</small></span></button>`;
 /* Jedes Fenster meldet seine Knöpfe selbst an: „ok“ = Knopf mit id="ok", „.lo“ = Knopf mit data-lo="…".
    ENTER = was die Eingabetaste im Feld mit dieser id macht */
 const TAP={},ENTER={};

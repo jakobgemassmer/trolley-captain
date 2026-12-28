@@ -5,7 +5,7 @@ function askNext(){
   while(AQ.length){const i=S.items.find(x=>x.id===AQ[0]),s=i&&st(sid(i));if(i&&!i.x&&s&&s.s&&!has(s,i.a))break;AQ.shift()}
   if(!AQ.length){if(document.body.classList.contains("so")&&/data-q=/.test($("sh").innerHTML))closeSheet();return}
   const i=S.items.find(x=>x.id===AQ[0]),s=st(sid(i));
-  sheet(`<h2>Wo findest du „${esc(i.n)}“?</h2><p class="hint">${esc(s.name)}: In welchem Gang liegt das Produkt? Die App merkt sich deine Wahl.</p><div class="chips">${s.aisles.map(a=>`<button class="chip" data-q="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div><button class="skip" id="qskip">Überspringen${AQ.length>1?` (noch ${AQ.length-1})`:""}</button>`);
+  sheet(`<h2>Wo findest du „${esc(i.n)}“?</h2><p class="hint">${esc(s.name)}: In welchem Gang liegt das Produkt? Die App merkt sich deine Wahl.</p><div class="chips">${s.aisles.map(a=>`<button class="chip" data-q="${esc(a.id)}">${aisleHtml(a)}</button>`).join("")}</div><button class="skip" id="qskip">Überspringen${AQ.length>1?` (noch ${AQ.length-1})`:""}</button>`);
 }
 /* Eingefügter Text mit mehreren Zeilen: erst zeigen, was erkannt wurde */
 let PST=[];

@@ -74,7 +74,7 @@ async function pull(c){
 function merge(p){
   if(!isObj(p)||!Array.isArray(p.i)||p.i.length>LIM.items*2||(p.s!=null&&(!Array.isArray(p.s)||p.s.length>LIM.stores*2)))throw new Error("Ungültige Daten");
   const rowAis=(arr,max)=>{const out=[],seen=new Set();(Array.isArray(arr)?arr:[]).slice(0,max).forEach(x=>{
-    if(!Array.isArray(x))return;const aid=cid(x[0]),an=cstr(x[1],LIM.aname);if(aid&&an&&!seen.has(aid)){seen.add(aid);out.push({id:aid,name:an})}});return out};
+    const g=Array.isArray(x)&&gang(...x);if(g&&!seen.has(g.id)){seen.add(g.id);out.push(g)}});return out};
   const ps=new Map();
   (Array.isArray(p.s)?p.s:[]).slice(0,LIM.stores).forEach(r=>{
     if(!Array.isArray(r))return;const id=cid(r[0]),name=cstr(r[1],LIM.sname);if(!id||!name)return;
@@ -120,7 +120,7 @@ function outbox({L,S,SY}){
   if(!("mlist" in SY.k))w.push(["mlist",{v:1,t:0},0,false]);
   Object.keys(S.gone).forEach(id=>put("s"+id,{name:"x",f:0,al:[],x:1,t:S.gone[id]},S.gone[id],true));
   Object.keys(S.gone).forEach(id=>{if("l"+id in SY.k)put("l"+id,{x:1,t:S.gone[id]},S.gone[id],true)});
-  S.stores.forEach(s=>put("s"+s.id,{name:s.name,f:s.s?1:0,al:s.aisles.map(a=>[a.id,a.name]),t:s.t||0},s.t||0));
+  S.stores.forEach(s=>put("s"+s.id,{name:s.name,f:s.s?1:0,al:s.aisles.map(a=>[a.id,a.name,...(a.e?[a.e]:[])]),t:s.t||0},s.t||0));
   S.stores.forEach(s=>{const t=S.lt[s.id]||0;if(neu("l"+s.id,t)){const l=lrow(S,s.id);if(l)put("l"+s.id,{l,t},t)}});
   if(e){
     if(e.nt)put("mname",{n:e.n,t:e.nt},e.nt);
@@ -128,11 +128,13 @@ function outbox({L,S,SY}){
   }
   return w;
 }
+/* Grenzen der Datenbank, siehe items_guard() in datenbank/schema.sql */
+const why=t=>({full:/voll/.test(t),neu:/neuen Listen/.test(t)});
 async function post(l,ch){
   const body=[];
   for(const [rid,o,t,del] of ch)body.push({list_id:l.id,id:rid,data:await seal(rid,o,l),deleted:del,t});
   const r=await req(l,"on_conflict=list_id,id",{method:"POST",headers:{...H(true,l),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
-  if(!r.ok)throw{status:r.status,full:/voll/.test(await r.text().catch(()=>""))};
+  if(!r.ok)throw{status:r.status,...why(await r.text().catch(()=>""))};
 }
 async function push(c,w=outbox(c)){
   for(let x=0;x<w.length;x+=CFG.server.paket){
@@ -149,8 +151,6 @@ function beat(S,e){
   if(m&&!m.x&&m.n===n&&m.t>now()-CFG.frist.gesehen)return false;
   S.ppl[e.me]={n,t:newer(m&&m.t)};return true;
 }
-/* Löschvermerke, die älter als 30 Tage sind, vom Server entfernen */
-const purge=l=>req(l,"deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-CFG.frist.geloescht).toISOString()),{method:"DELETE"});
 /* Vergessenes im Wagen verschwindet nach sieben Tagen. Der Zeitstempel rückt nur um eins vor: So gewinnt jede echte
    Änderung, die ein anderes Handy inzwischen gemacht hat. */
 function tidy(){
@@ -173,12 +173,10 @@ async function sync(){
     net="ok";OKT=now();forget(c);
     if(n)RT.ping();
     if(JN){JN=false;toast("„"+lname(entry(CK))+"“ ist jetzt bei deinen Listen",MITTEL)}
-    if(!purged){purged=true;
-      purge(c.L).catch(()=>{})}
   }catch(e){
     if(L!==c.L)return;
     if(e&&e.gone){await finishDelete(c.L,e.gone);return}
-    const s=e&&e.status;net=e&&e.full?"full":(s===401||s===403)?"deny":s===-1||(s>=400&&s<500&&s!==408&&s!==429)?"bad":"off"}
+    const s=e&&e.status;net=e&&e.full?"full":e&&e.neu?"neu":(s===401||s===403)?"deny":s===-1||(s>=400&&s<500&&s!==408&&s!==429)?"bad":"off"}
   busy=false;stat();
   if(again&&L)setTimeout(sync,300);
 }

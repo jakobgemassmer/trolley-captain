@@ -14,11 +14,13 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, au
 - Zutaten oder eine Nachricht mit mehreren Zeilen einfügen: Die App zeigt erst, was sie erkannt hat
 - Nach links wischen löscht, mit „Rückgängig“
 - Ist alles abgehakt, räumt „Einkauf abschließen“ auf. Vergessenes im Wagen verschwindet nach sieben Tagen.
-- Mehrere Geschäfte, pro Geschäft auf Wunsch nach Gängen sortiert. Geschäfte, Gänge (samt Emoji) und die Zuordnung der Produkte lassen sich anpassen. Gelernte Zuordnungen gelten für alle.
-- Drei kleine Emojis zeigen links, was zusammengehört, etwa 🍎🍌🍇 für Obst. Ein Tipp darauf nennt den Gang.
+- Mehrere Geschäfte, pro Geschäft auf Wunsch nach Gängen sortiert. Geschäfte, Gänge und die Zuordnung der Produkte lassen sich anpassen. Gelernte Zuordnungen gelten für alle.
+- Drei kleine Emojis zeigen links, was zusammengehört, etwa 🍎🍌🍇 für Obst. Bei sortierten Geschäften steht der Name des Gangs darüber.
+- Gänge am Griff in die richtige Reihenfolge ziehen. Für neue Gänge schlägt die App beim Tippen Namen und drei passende Emojis vor, jedes lässt sich tauschen.
 - Nach drei Einkäufen schlägt die App eine Reihenfolge der Gänge vor, die zu deinem Laufweg passt
 - Der Bildschirm bleibt beim Einkaufen an, wenn das Gerät es unterstützt
 - Funktioniert auch ohne Netz und gleicht später ab. Oben steht, wie viele Änderungen noch warten.
+- Auf dem iPhone erinnert eine Karte daran, die Listen zu sichern, solange die App nicht installiert ist. Safari kann sie sonst löschen.
 - Als App installierbar (Android über den Knopf im Banner, iPhone mit Anleitung)
 - Alle Listen auf einmal auf ein neues Handy mitnehmen (Einstellungen)
 
@@ -26,7 +28,7 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, au
 
 Es gibt kein Konto. Teilen-Symbol > „Person einladen“ zeigt einen QR-Code und darunter „Link senden“. Die andere Person scannt den Code mit der Handykamera oder in der App über „Geteilte Liste öffnen“. Code und Link enthalten den Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern.
 
-Ebenfalls über das Teilen-Symbol: „Liste auf diesem Gerät verlassen“ entfernt sie nur bei dir, „Liste für alle löschen“ löscht sie nach einer Rückfrage überall. „Zugang erneuern“ sperrt alte Links und QR-Codes: Der Inhalt bleibt, alle anderen brauchen eine neue Einladung.
+Ebenfalls über das Teilen-Symbol: „Liste verlassen“ entfernt sie nur auf diesem Gerät, „Liste für alle löschen“ löscht sie nach einer Rückfrage überall. „Zugang erneuern“ sperrt alte Links und QR-Codes: Der Inhalt bleibt, alle anderen brauchen eine neue Einladung.
 
 ## Datenschutz
 
@@ -47,7 +49,7 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | `js/listen.js`, `js/produkte.js` | Was man mit Listen und Produkten tun kann |
 | `js/ansicht.js`, `js/fenster.js`, `js/fenster/` | Die Seite selbst und die Fenster. Jedes Fenster meldet seine Knöpfe selbst an. |
 | `js/start.js` | Start der App |
-| `daten/katalog.json` | Katalog der Produkte, Gänge, Geschäfte und Emojis |
+| `daten/katalog.json` | Katalog der Produkte, Gänge, Geschäfte und Emojis. `gangideen` sind die Vorschläge für Gänge mit je zwei Sets aus drei Emojis. |
 | `datenbank/` | Aufbau der Datenbank und die tägliche Abfrage, die sie wach hält |
 | `sw.js` | Offline-Speicher: startet sofort, eine neue Version gilt ab dem nächsten Start |
 | `tests/` | Unit-Tests, Datenbank-Tests und Tests der ganzen App im Browser, auch mit mehreren Handys gleichzeitig |
@@ -65,7 +67,9 @@ npm run test:e2e
 
 Aufbau und Regeln stehen in `datenbank/schema.sql`. Nach einer Änderung den ganzen Inhalt im SQL-Editor von Supabase ausführen. Das darf beliebig oft passieren und löscht keine Einträge.
 
-Supabase legt kostenlose Projekte nach sieben Tagen mit wenig Betrieb schlafen. Die Action „Datenbank wach halten“ spricht die Datenbank deshalb täglich an und meldet per E-Mail, wenn sie nicht antwortet. Eine Garantie von Supabase gibt es dafür nicht. Ein pausiertes Projekt lässt sich dort mit einem Klick wieder starten.
+Die App darf Einträge nur anlegen und ändern. Gelöscht wird allein in der Datenbank durch `aufraeumen()`: Löschvermerke nach 30 Tagen, unbenutzte Listen nach 24 Monaten. Grenzen gegen Missbrauch: 3000 Zeilen und 100 große Zeilen je Liste, 100 neue Listen je Stunde, ab 400 MB keine neuen Listen mehr. Ein Test vergleicht die Werte mit `js/config.js`.
+
+Supabase legt kostenlose Projekte nach sieben Tagen mit wenig Betrieb schlafen. Die Action „Datenbank wach halten“ spricht die Datenbank deshalb täglich an, ruft `aufraeumen()` auf und meldet per E-Mail, wenn sie nicht antwortet. Eine Garantie von Supabase gibt es dafür nicht. Ein pausiertes Projekt lässt sich dort mit einem Klick wieder starten.
 
 ## Lizenz
 

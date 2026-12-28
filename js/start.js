@@ -15,7 +15,7 @@ addEventListener("offline",()=>{if(L){net="off";stat()}});
 addEventListener("online",()=>{catLoad();if(L){sync();RT.open()}flushOthers()});
 render();catLoad();
 (async()=>{
-  LS.del("einkauf-gh","tc-cat"); /* Reste früherer Versionen */
+  LS.del("einkauf-gh","tc-cat","tc-del"); /* Reste früherer Versionen */
   const h0=location.hash;let hs=parseSecret(h0);
   if(!hs&&/secret=/.test(h0))toast("Der Link ist ungültig oder der Schlüssel zu kurz",LANG);
   /* Installierte App auf dem iPhone: Die Startadresse bleibt immer gleich, ihre Listen nur einmal übernehmen */
@@ -30,7 +30,7 @@ render();catLoad();
   if(hs)await openLink(h0);
   else if(e0)await openList(e0.sec);
   else document.body.classList.add("st");
-  ibShow();setTimeout(()=>{flushOthers();sweep()},4000);
+  ibShow();setTimeout(flushOthers,4000);
 })();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 /* Offline-Speicher. Bleibt die App lange offen, sucht sie höchstens stündlich nach einer neuen Version. */

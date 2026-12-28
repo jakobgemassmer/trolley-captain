@@ -47,8 +47,7 @@ function fin(j){
     if(!id||!name||seenS.has(id))return;seenS.add(id);
     const seenA=new Set(),aisles=[];
     (Array.isArray(s.aisles)?s.aisles:[]).slice(0,LIM.aisles).forEach(a=>{
-      if(!isObj(a))return;const aid=cid(a.id),an=cstr(a.name,LIM.aname);
-      if(aid&&an&&!seenA.has(aid)){seenA.add(aid);aisles.push({id:aid,name:an})}});
+      const g=isObj(a)&&gang(a.id,a.name,a.e);if(g&&!seenA.has(g.id)){seenA.add(g.id);aisles.push(g)}});
     R.stores.push({id,name,s:s.s?1:0,aisles,t:cts(s.t)});
   });
   if(!R.stores.length)R.stores=mkSt();
@@ -75,7 +74,7 @@ function fin(j){
 /* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
 /* SY = Gedächtnis des Abgleichs: cur = bis wann geladen, k = zuletzt abgeglichener Stand je Zeile, v = Fassung */
 const newSY=()=>({v:2,cur:"",k:{}});
-let L=null,SY=newSY(),CK=null,net="",busy=false,again=false,kt,purged=false,OT=0,OKT=0;
+let L=null,SY=newSY(),CK=null,net="",busy=false,again=false,kt,OT=0,OKT=0;
 function loadSY(k){
   const R=newSY();
   const y=LS.json(YS(k));

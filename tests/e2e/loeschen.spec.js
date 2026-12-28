@@ -55,11 +55,3 @@ test("Bricht das Löschen mittendrin ab, wird es später beendet", async ({ phon
   await phone.$("#dlk").click(); await expect(phone.$("#ts")).toContainText("sobald du wieder Netz hast"); rows.set = set;
   server.offline = false; await phone.page.evaluate(() => dispatchEvent(new Event("online"))); await expect(phone.$("#mk")).toBeVisible(); empty(await content(phone, server, sec));
 });
-
-test("Leere Einträge einer gelöschten Liste verschwinden nach 30 Tagen, der Vermerk bleibt", async ({ phone, server }) => {
-  await phone.start(); await phone.add("Milch"); await phone.synced(); const id = await phone.page.evaluate(() => L.id); await del(phone); await phone.$("#dlk").click(); await expect(phone.$("#mk")).toBeVisible();
-  const old = new Date(Date.now() - 40 * 864e5).toISOString(); for (const x of server.rows(id).values()) x.updated_at = old;
-  await phone.page.evaluate(() => sweep()); expect(server.rows(id).size).toBeGreaterThan(1);
-  await phone.page.evaluate(() => { const d = sweepList(); d[0].t -= 40 * 864e5; localStorage["tc-del"] = JSON.stringify(d); return sweep() });
-  expect([...server.rows(id).keys()]).toEqual(["mlist"]); expect(await phone.page.evaluate(() => sweepList())).toEqual([]);
-});

@@ -20,7 +20,7 @@ async function openList(sec,o={}){
   if(!entry(k))return false;
   L={sec,id:d.id,key:d.key,k};
   if(CK!==k){S=add&&o.S?o.S:load(k);SY=loadSY(k);CK=k}
-  busy=false;again=false;purged=false;net="";ce=null;EX=null;HOLD.clear();RD=false;JN=!!(add&&o.join);ASK=JN&&ME===null;
+  busy=false;again=false;net="";ce=null;EX=null;HOLD.clear();RD=false;JN=!!(add&&o.join);ASK=JN&&ME===null;
   save(true);setHash();
   document.body.classList.remove("st");
   render();window.scrollTo(0,0);sync();RT.open();ibShow();obShow();coachList();
@@ -72,10 +72,10 @@ async function dropList(k,next){
   setHash();render();document.body.classList.add("st");ibShow();
 }
 /* ---- Liste für alle löschen ----
-   Der Server löscht nur Zeilen, die seit 30 Tagen als gelöscht markiert sind. Deshalb:
+   Die App darf auf dem Server nichts löschen, nur als gelöscht markieren. Deshalb:
    1. Vermerk in der Zeile "mlist" (x:1). Ab jetzt lädt kein Gerät mehr etwas hoch.
    2. Alle anderen Zeilen mit leerem Inhalt überschreiben, danach Vermerk x:2. Bricht das ab, macht das nächste Gerät weiter.
-   3. Jedes Gerät, das den Vermerk sieht, entfernt die Liste bei sich. Nach 30 Tagen räumt sweep() die leeren Zeilen weg.
+   3. Jedes Gerät, das den Vermerk sieht, entfernt die Liste bei sich. Nach 30 Tagen räumt aufraeumen() in der Datenbank die leeren Zeilen weg.
    Der Vermerk selbst bleibt, sonst könnte ein lange unbenutztes Gerät die Liste wiederbeleben. */
 async function deleted(l){
   const j=await rows(l,"select=id,data&id=eq.mlist");let o=null;try{o=await unseal("mlist",j[0].data,l)}catch(e){}
@@ -100,7 +100,6 @@ async function finishDelete(l,g,own,next){
   const open=()=>L===l,n=lname(entry(l.k));
   if(open()){busy=true;clearTimeout(kt)}
   try{if(g<2)await wipe(l)}catch(e){if(open()){busy=false;net="off";stat()}if(own===true)toast("„"+n+"“ ist gelöscht. Der Rest wird erledigt, sobald du wieder Netz hast.",LANG);return}
-  const d=sweepList();if(!d.some(x=>x.id===l.id))d.push({id:l.id,t:now()});LS.set(SK.geloescht,d.slice(-60));
   if(open()){if(own)RT.ping();RT.close()}
   await dropList(l.k,next);
   if(own!=="still")toast(own?"„"+n+"“ ist für alle gelöscht":"„"+n+"“ wurde für alle gelöscht",LANG);
@@ -146,11 +145,4 @@ async function retire(e,next){
     if(!g)await mark(l,1);
     await finishDelete(l,g||1,"still",next);return !entry(e.k);
   }catch(x){return false}
-}
-/* Leere Zeilen gelöschter Listen nach 30 Tagen vom Server entfernen */
-function sweepList(){const d=LS.json(SK.geloescht);return Array.isArray(d)?d.filter(x=>isObj(x)&&/^[0-9a-f]{64}$/.test(x.id)&&Number.isFinite(x.t)):[]}
-async function sweep(){
-  for(const x of sweepList().filter(x=>x.t<now()-CFG.frist.geloescht-TAG))try{
-    if((await purge(x)).ok)LS.set(SK.geloescht,sweepList().filter(y=>y.id!==x.id));
-  }catch(e){}
 }

@@ -7,7 +7,7 @@ function pplSheet(){
   sheet(`<h2>${esc(lname(e))}</h2><p class="hint">Diese Personen sehen und ändern die Liste. Alle Einträge und Namen sind verschlüsselt.</p>`
     +`<div class="lr">${av(ME,us)}<span class="lt"><b>${esc(ME||"Du")}</b><small>${ME?"Du":"Noch kein Name"}</small></span><button class="gb2" id="nmb">${ME?"Ändern":"Eintragen"}</button></div>`
     +o.map(p=>`<div class="lr">${av(p.n,us)}<span class="lt"><b>${esc(p.n||"Ohne Namen")}</b><small>${ago(p.t)}</small></span></div>`).join("")
-    +`<button class="add2" id="gqr">+ Person einladen</button><button class="skip" id="rnw">Zugang erneuern</button><button class="skip" id="gx">Liste auf diesem Gerät verlassen</button><button class="del" id="dl">Liste für alle löschen</button>`);
+    +`<button class="add2 ab" id="gqr">+ Person einladen</button>`+zeile("rnw",IM.key,"Zugang erneuern","Alte Links und QR-Codes gelten nicht mehr")+zeile("gx",IM.out,"Liste verlassen","Nur auf diesem Gerät. Die anderen behalten sie.")+zeile("dl",IM.del,"Liste für alle löschen","Endgültig, bei allen Personen","rot"));
 }
 let NMT=null;
 /* Einmalige Frage nach dem Namen, beim ersten Teilen oder Beitreten. next = womit es danach weitergeht */
@@ -37,9 +37,10 @@ function qrSheet(){
     +`<button class="add2 wi" id="lks">${IC.link}Link senden</button><p class="hint sm">Code und Link sind der Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern. Der Code wird nach 60 Sekunden ausgeblendet.</p><button class="fin" id="qok">Fertig</button>`);
   if(svg){qrOn=true;qt=setTimeout(closeSheet,CFG.takt.qr)}
 }
+/* Gibt zurück, ob der Link wirklich verschickt oder kopiert wurde */
 async function shareLink(url=secUrl(),title="Einkaufsliste „"+lname(entry(CK))+"“"){
-  if(navigator.share){try{await navigator.share({title,text:title,url});return}catch(e){if(e&&e.name==="AbortError")return}}
-  try{await navigator.clipboard.writeText(url);toast("Link kopiert",MITTEL)}catch(e){toast("Der Link konnte nicht kopiert werden")}
+  if(navigator.share){try{await navigator.share({title,text:title,url});return true}catch(e){if(e&&e.name==="AbortError")return false}}
+  try{await navigator.clipboard.writeText(url);toast("Link kopiert",MITTEL);return true}catch(e){toast("Der Link konnte nicht kopiert werden");return false}
 }
 function renewSheet(){
   const e=entry(CK),nm=others(S,e).map(p=>p.n||"Ohne Namen");

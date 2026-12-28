@@ -20,6 +20,11 @@ function parseSecrets(t){
 const EMRE=/^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*)\s*/u;
 function splitName(n){const m=EMRE.exec(n||"");return m?[m[1],n.slice(m[0].length)]:["",n||""]}
 
+/* Emojis eines Gangs: höchstens drei, durch Leerzeichen getrennt, sonst "" */
+const emos=x=>{const l=typeof x==="string"&&x.length<60?x.split(" "):[];return l.length<4&&l.every(e=>{const m=EMRE.exec(e);return m&&m[1]===e})?l.join(" "):""};
+/* Ein Gang aus fremden Daten, oder null */
+function gang(id,name,e){id=cid(id);name=cstr(name,LIM.aname);e=emos(e);return id&&name?{id,name,...(e?{e}:{})}:null}
+
 /* Produktnamen aus dem Katalog, die trotz Zahl keine Menge enthalten (setzt katalog.js) */
 let KNOWN=new Map();
 /* ---- Mengen: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Milch“ ---- */

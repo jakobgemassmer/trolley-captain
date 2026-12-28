@@ -2,7 +2,7 @@ const test = require("node:test"), assert = require("node:assert/strict"), fs = 
 /* kern.js ist ein normales Browser-Skript. Hier läuft es in einer eigenen Umgebung ohne Browser. */
 const ctx = vm.createContext({ TextEncoder });
 for (const f of ["config.js", "kern.js", "qr.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../../js", f), "utf8"), ctx);
-const K = vm.runInContext("({splitQ,parse,clean,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,parseSecrets,zeilen,laufweg,splitName,cid,cstr,cts,isObj,qrMatrix,qrSvg})", ctx);
+const K = vm.runInContext("({splitQ,parse,clean,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,parseSecrets,zeilen,laufweg,splitName,cid,cstr,cts,isObj,gang,qrMatrix,qrSvg})", ctx);
 const known = names => { ctx.__n = names; vm.runInContext("KNOWN=new Map(__n.map(n=>[n,'x']))", ctx) };
 /* Objekte aus der anderen Umgebung haben einen anderen Prototyp */
 const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
@@ -78,6 +78,11 @@ test("Fremde Daten säubern", () => {
   assert.equal(K.cts(-1), 0); assert.equal(K.cts("x"), 0); assert.equal(K.cts(5.9), 5);
   assert.ok(K.cts(9e15) <= Date.now() + 864e5, "Zeitstempel aus der fernen Zukunft werden begrenzt");
   assert.equal(K.isObj([]), false); assert.equal(K.isObj(null), false); assert.equal(K.isObj({}), true);
+});
+test("Gang aus fremden Daten: höchstens drei Emojis, sonst nichts", () => {
+  same(K.gang("a1", "🧀 Käse", "🧀 🐄 ❄️"), { id: "a1", name: "🧀 Käse", e: "🧀 🐄 ❄️" }); same(K.gang("a1", "Käse"), { id: "a1", name: "Käse" });
+  for (const e of ["🧀 🐄 🔪 🥖", "<b>", "🧀 x", "🧀  🐄", "", " ", 5, null, {}]) same(K.gang("a1", "Käse", e), { id: "a1", name: "Käse" }, String(e));
+  for (const [id, n] of [["", "Käse"], ["a b", "Käse"], ["a1", " "], ["a1", 7]]) assert.equal(K.gang(id, n), null);
 });
 test("QR-Code lässt sich wieder lesen", () => {
   const jsQR = require("../../vendor/jsQR.js"), scale = 4, quiet = 4;

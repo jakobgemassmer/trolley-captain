@@ -25,16 +25,17 @@ const CFG=Object.freeze({
     qr:MINUTE,                  /* QR-Code ausblenden */
   },
   frist:{
-    geloescht:30*TAG,           /* Löschvermerke vergessen, wie in der Datenbank */
+    geloescht:30*TAG,           /* Löschvermerke vergessen, wie aufraeumen() in der Datenbank */
     vergleich:29*TAG,           /* nach so langer Pause alles laden. Muss kürzer sein als geloescht */
     erledigt:7*TAG,             /* Vergessenes im Wagen aufräumen */
     wiederholt:12*STUNDE,       /* ab dann wird ein erledigter Eintrag wieder geöffnet statt ein zweiter angelegt */
+    sichern:7*TAG,              /* Karte „Liste sichern“ nach dem Schließen so lange ausblenden */
     gesehen:12*STUNDE,          /* so oft höchstens „ist noch dabei“ melden */
     einkauf:3*STUNDE,           /* so lange Pause beendet einen Einkauf (Laufweg) */
   },
   limits:{items:2000,stores:30,aisles:40,name:100,sname:40,aname:60,learn:3000,hist:1500,lists:30,lname:40,pname:24,q:20,note:100,ppl:60},
   /* Namen im Speicher des Browsers. Nie ändern, sonst sind die Listen auf den Geräten weg. */
-  speicher:{liste:"tc-v1",abgleich:"tc-sy",listen:"tc-lists",name:"tc-me",geloescht:"tc-del",banner:"tc-ib2",hinweis:"tc-h-",uebernommen:"tc-took",alt:"tc-secret"},
+  speicher:{liste:"tc-v1",abgleich:"tc-sy",listen:"tc-lists",name:"tc-me",banner:"tc-ib2",gesichert:"tc-sik",hinweis:"tc-h-",uebernommen:"tc-took",alt:"tc-secret"},
   texte:{liste:"Einkaufsliste",rest:"🛒 Sonstiges"},
   kontakt:{name:"Jakob Gemassmer",mail:"gemassmer.apps@gmail.com",repo:"https://github.com/jakobgemassmer/trolley-captain"},
 });

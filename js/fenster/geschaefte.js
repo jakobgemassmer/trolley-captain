@@ -1,5 +1,6 @@
 /* Fenster: Geschäfte auswählen und bearbeiten, Gänge ordnen */
-let NSO=false,EMO_OPEN=null,OBSEL=[];
+/* NSO = Feld für ein neues Geschäft offen, SLOT = gewählter Platz bei den Emojis, OBSEL = gewählte Geschäfte der ersten Frage */
+let NSO=false,EMO_OPEN=null,HND_OPEN=null,SLOT=0,OBSEL=[];
 /* Erste Frage einer neuen Liste: Welche Geschäfte? (sobald der Katalog da ist) */
 function obShow(){
   if(!L||!S.ob||!CAT.s.length||document.body.classList.contains("so"))return;
@@ -45,16 +46,100 @@ function setSheet(){
   sheet(`<h2>Geschäfte</h2><p class="hint">Mit dem Kompass-Schalter werden die Produkte eines Geschäfts nach Gängen sortiert. Die Reihenfolge der Gänge stellst du für jedes Geschäft einzeln ein.</p>${S.stores.map(s=>`<div class="ar sr" data-s="${esc(s.id)}"><input value="${esc(s.name)}" aria-label="Name des Geschäfts"><button data-g="1"${s.s?"":' class="off"'} aria-pressed="${s.s?"true":"false"}" aria-label="Nach Gängen sortieren">${IC.cmp}</button>${s.s?`<button data-e="1" class="gb">Gänge ›</button>`:""}<button data-m="x" aria-label="Geschäft löschen"${m>1?"":" disabled"}>${IC.x}</button></div>`).join("")}${NSO?`<div class="nsb"><input class="fi" id="nsn" placeholder="Name, z. B. REWE" autocomplete="off" aria-label="Name des neuen Geschäfts"><div class="chips" id="nss">${storeSug("")}</div><button class="add2" id="nsa">Hinzufügen</button></div>`:`<button class="add2" id="ns">+ Neues Geschäft</button>`}<button class="fin" id="ok">Fertig</button>`);
   if(NSO){const x=$("nsn");if(x&&x.focus)x.focus()}
 }
+/* Gänge eines Geschäfts. Offen ist höchstens eins: die Emojis eines Gangs (EMO_OPEN) oder seine Knöpfe hinter dem Griff (HND_OPEN) */
 function aisleSheet(id){
   ce=id;const s=st(id),n=s.aisles.length;
-  sheet(`<h2>Gänge: ${esc(s.name)}</h2><p class="hint">So läufst du durch ${esc(s.name)}. Die Liste wird in dieser Reihenfolge sortiert.</p>${s.aisles.map((a,x)=>{const [em,tx]=splitName(a.name);return `<div class="ar gg" data-a="${esc(a.id)}"><button class="em${EMO_OPEN===a.id?" on":""}" data-em="1" aria-label="Emoji wählen" aria-expanded="${EMO_OPEN===a.id}">${esc(em||"＋")}</button><input value="${esc(tx)}" aria-label="Name des Gangs"><button data-m="-1" aria-label="Nach oben"${x?"":" disabled"}>${IC.up}</button><button data-m="1" aria-label="Nach unten"${x<n-1?"":" disabled"}>${IC.dn}</button><button data-m="x" aria-label="Gang löschen">${IC.x}</button></div>`+(EMO_OPEN===a.id?emoGrid(tx):"")}).join("")}<button class="add2" id="na">+ Neuen Gang hinzufügen</button><button class="add2" id="nd">Standard-Gänge ergänzen</button><button class="fin" id="back">Fertig</button>`);
+  const zeile=(a,x)=>{const tx=splitName(a.name)[1],em=EMO_OPEN===a.id,h=HND_OPEN===a.id;
+    return `<div class="gw" data-a="${esc(a.id)}"><div class="ar gg"><button class="em${em?" on":""}" data-em="1" aria-label="Emojis von ${esc(tx)} ändern" aria-expanded="${em}">${signHtml(signOf(a))}</button><input value="${esc(tx)}" aria-label="Name des Gangs"><button class="hd" data-h="1" aria-label="${esc(tx)} verschieben oder löschen" aria-expanded="${h}">${IC.grip}</button></div>`
+      +(h?`<div class="ar gt"><button data-m="-1"${x?"":" disabled"}>${IC.up}Nach oben</button><button data-m="1"${x<n-1?"":" disabled"}>${IC.dn}Nach unten</button><button data-m="x" aria-label="Gang löschen">${IC.x}Löschen</button></div>`:"")
+      +(em?emoPanel(a):"")+`</div>`};
+  sheet(`<h2>Gänge: ${esc(s.name)}</h2><p class="hint">So läufst du durch ${esc(s.name)}. Halte den Griff rechts und zieh den Gang an seinen Platz. Ein Tipp darauf zeigt weitere Knöpfe.</p><div id="gl">${s.aisles.map(zeile).join("")}</div><button class="add2" id="na">+ Neuen Gang hinzufügen</button><button class="add2" id="nd">Standard-Gänge ergänzen</button><button class="fin" id="back">Fertig</button>`);
 }
-function emoGrid(tx){
+/* Emojis eines Gangs ändern: oben fertige Sets, darunter jeden der drei Plätze einzeln */
+function emoPanel(a){
   if(!CX.emo.length)return `<div class="emg"><p>Emojis werden geladen, sobald die App online ist.</p></div>`;
-  const sg=emoSug(tx),rest=CX.emo.map(x=>x[0]).filter(e=>!sg.includes(e));
-  const b=e=>`<button data-pe="${esc(e)}">${esc(e)}</button>`;
-  return `<div class="emg">${sg.length?`<p>Passend</p><div>${sg.map(b).join("")}</div><p>Alle</p>`:""}<div>${rest.map(b).join("")}</div></div>`;
+  const tx=splitName(a.name)[1],now=signOf(a),sets=emoSets(tx),p=emoPool(tx);
+  const alle=[...new Set([...p,...CX.emo.map(x=>x[0]),...CX.idee.flatMap(x=>x[2].split(" "))])];
+  return `<div class="emg">${sets.length?`<p>Passende Sets</p><div class="set">${sets.map(l=>`<button data-set="${esc(l.join(" "))}" class="${l.join()===now.join()?"on":""}" aria-label="${esc(l.join(" "))}">${signHtml(l)}</button>`).join("")}</div>`:""}`
+    +`<p>Einzeln tauschen</p><div class="set">${[0,1,2].map(x=>`<button data-sl="${x}" class="${x===SLOT?"on":""}" aria-pressed="${x===SLOT}" aria-label="Platz ${x+1}: ${esc(now[x]||"leer")}">${esc(now[x]||"＋")}</button>`).join("")}</div>`
+    +`<div class="all" tabindex="0" role="group" aria-label="Emojis">${alle.map(e=>`<button data-pe="${esc(e)}">${esc(e)}</button>`).join("")}</div></div>`;
 }
+const openAisle=()=>{const s=st(ce);return s&&s.aisles.find(a=>a.id===EMO_OPEN)};
+/* Emojis übernehmen. l = Liste aus einem Set, sonst kommt e auf den gewählten Platz */
+function emoSet(l,e){
+  const s=st(ce),a=openAisle();if(!a)return;
+  if(!l){l=signOf(a).slice();l[Math.min(SLOT,l.length)]=e;SLOT=(SLOT+1)%3}
+  if(emos(l.join(" "))){setSign(a,l);touch(s);save();render()}
+  emoDraw();
+}
+/* Neu zeichnen, ohne dass die Auswahl nach oben springt */
+function emoDraw(){
+  const y=$("sh").querySelector(".all"),top=y&&y.scrollTop;aisleSheet(ce);
+  const z=$("sh").querySelector(".all");if(z)z.scrollTop=top;
+}
+/* Neuer Gang: passende Vorschläge beim Tippen, sonst ein eigener Name */
+function newAisleSheet(){
+  const s=st(ce);if(s.aisles.length>=LIM.aisles)return toast("Höchstens "+LIM.aisles+" Gänge");
+  EMO_OPEN=HND_OPEN=null;
+  sheet(`<h2>Neuer Gang</h2><p class="hint">Für ${esc(s.name)}. Du kannst ihn danach an seinen Platz ziehen.</p><input class="fi" id="ann" placeholder="Name, z. B. Käsetheke" maxlength="${LIM.aname-12}" autocomplete="off" enterkeyhint="done" aria-label="Name des Gangs"><div id="ans">${aisleSug("")}</div><button class="skip" id="anx">Abbrechen</button>`);
+  $("sh").scrollTop=0;$("ann").focus();
+}
+function aisleSug(q){
+  q=cstr(q,LIM.aname-12);const l=aisleIdeas(q,st(ce)),b=(n,e,own)=>`<button class="lr" data-an="${esc(n)}"><span class="le">${signHtml(e)}</span><span class="lt"><b>${esc(own?"„"+n+"“ hinzufügen":n)}</b></span></button>`;
+  const eigen=q&&!l.some(x=>nst(x[0])===nst(q)),p=emoPool(q);
+  return l.map(x=>b(x[0],x[2].split(" ").slice(0,3))).join("")+(eigen?(l.length?`<p class="fl">Oder eigener Name</p>`:"")+b(q,p.length>2?p.slice(0,3):["🛒"],true):"");
+}
+function aisleAdd(n){
+  const s=st(ce),a={id:uid(),name:""};n=cstr(n,LIM.aname-12);if(!s)return;
+  if(!n){$("ann").focus();return toast("Bitte einen Namen eingeben")}
+  if(s.aisles.some(x=>nst(splitName(x.name)[1])===nst(n)))return toast(n+" gibt es schon");
+  const [em,tx]=splitName(n),p=emoPool(tx);
+  if(em)a.name=n;else setSign(a,p.length>2?p.slice(0,3):["🛒"],n);
+  s.aisles.push(a);touch(s);save();render();aisleSheet(ce);
+  $("gl").lastElementChild.scrollIntoView({block:"center"});
+}
+/* ---- Gang am Griff ziehen ----
+   Der gezogene Gang bleibt im Dokument stehen und wird nur verschoben gezeichnet, die Nachbarn rücken um ihn herum. Sonst
+   verliert der Browser den Finger. */
+let DR=null,DRC=0;
+/* Abstand zu seinem Platz. Weiter als bis zum ersten und letzten Gang geht es nicht. */
+function drTop(d){
+  const g=$("gl"),y=d.el.offsetTop,min=g.offsetTop-y;
+  return Math.max(min,Math.min(min+g.offsetHeight-d.el.offsetHeight,d.y-d.y0+$("sh").scrollTop-d.s0-(y-d.t0)));
+}
+function drMove(d){
+  if(!d.on){if(Math.abs(d.y-d.y0)<5)return;d.on=true;d.el.classList.add("dr");$("sh").querySelectorAll(".emg,.gt").forEach(x=>x.remove());EMO_OPEN=HND_OPEN=null;d.t0=d.el.offsetTop;d.s0=$("sh").scrollTop;d.y0=d.y;drScroll(d)}
+  /* Getauscht wird, sobald der Gang gut zur Hälfte beim Nachbarn ist */
+  const h=d.el.offsetHeight,mid=()=>d.el.offsetTop+drTop(d)+h/2,half=x=>x.offsetTop+x.offsetHeight/2;let x;
+  while((x=d.el.previousElementSibling)&&mid()-h*.4<=half(x))d.el.after(x);
+  while((x=d.el.nextElementSibling)&&mid()+h*.4>=half(x))d.el.before(x);
+  d.el.style.transform="translateY("+drTop(d)+"px)";
+}
+/* Am Rand des Fensters weiterrollen */
+function drScroll(d){
+  if(DR!==d)return;
+  const r=$("sh").getBoundingClientRect(),v=d.y<r.top+70?-8:d.y>Math.min(r.bottom,innerHeight)-70?8:0,o=$("sh").scrollTop;
+  if(v){$("sh").scrollTop+=v;if($("sh").scrollTop!==o)drMove(d)}
+  requestAnimationFrame(()=>drScroll(d));
+}
+$("sh").addEventListener("pointerdown",e=>{
+  const h=e.target.closest(".hd");if(!h||e.button)return;
+  const el=h.closest(".gw");DR={id:e.pointerId,el,y:e.clientY,y0:e.clientY,s0:$("sh").scrollTop,t0:el.offsetTop,on:false};
+  try{h.setPointerCapture(e.pointerId)}catch(_){}
+});
+$("sh").addEventListener("pointermove",e=>{if(DR&&e.pointerId===DR.id){DR.y=e.clientY;drMove(DR)}});
+const drEnd=e=>{
+  const d=DR;if(!d||e.pointerId!==d.id)return;DR=null;if(!d.on)return;DRC=now();
+  const s=st(ce);if(!s||!d.el.isConnected)return;
+  if(e.type==="pointerup"){
+    const o=[...$("gl").children].map(x=>x.dataset.a),at=a=>{const x=o.indexOf(a.id);return x<0?o.length:x},neu=s.aisles.slice().sort((a,b)=>at(a)-at(b));
+    if(neu.some((a,x)=>a!==s.aisles[x])){s.aisles=neu;touch(s);save();render()}
+  }
+  aisleSheet(ce);
+};
+$("sh").addEventListener("pointerup",drEnd);$("sh").addEventListener("pointercancel",drEnd);
+/* Mit der Tastatur: Pfeiltasten auf dem Griff */
+$("sh").addEventListener("keydown",e=>{const m={ArrowUp:-1,ArrowDown:1}[e.key];if(m&&e.target.dataset.h){e.preventDefault();aisleMove(m,e.target.closest(".gw").dataset.a,"[data-h]")}});
 /* Geschäft entfernen: Produkte wandern ins erste verbleibende Geschäft */
 function dropStore(id){
   const x=S.stores.findIndex(s=>s.id===id);if(x<0||S.stores.length<2)return;
@@ -77,16 +162,12 @@ function storeDel(s){
   save();render();setSheet();
   toast(bk.name+" entfernt",0,{t:"Rückgängig",f:()=>{if(L!==c||st(bk.id))return;delete S.gone[bk.id];bk.t=newer(bk.t+1);S.stores.splice(x,0,bk);if(S.lt[bk.id])S.lt[bk.id]=newer(bk.t);u();if($("sh").querySelector(".sr"))setSheet()}});
 }
-function aisleNew(){
-  const s=st(ce);if(s.aisles.length>=LIM.aisles)return toast("Höchstens "+LIM.aisles+" Gänge");
-  const a={id:uid(),name:"🛒 Neuer Gang"};s.aisles.push(a);touch(s);EMO_OPEN=a.id;save();render();aisleSheet(ce);
-  const l=$("sh").querySelectorAll(".ar input");l[l.length-1].select();
-}
-/* m = x löscht den Gang, -1 und 1 verschieben ihn */
-function aisleMove(m,id){
-  const s=st(ce),l=s.aisles,x=l.findIndex(a=>a.id===id);touch(s);
-  if(m==="x")l.splice(x,1);else{const y=x+Number(m);[l[x],l[y]]=[l[y],l[x]]}
-  save();render();aisleSheet(ce);
+/* m = x löscht den Gang, -1 und 1 verschieben ihn. Danach steht der Fokus wieder auf demselben Knopf. */
+function aisleMove(m,id,f=`[data-m="${m}"]`){
+  const s=st(ce),l=s.aisles,x=l.findIndex(a=>a.id===id),y=x+Number(m);
+  if(m==="x")l.splice(x,1);else{if(!l[x]||!l[y])return;[l[x],l[y]]=[l[y],l[x]]}
+  touch(s);save();render();aisleSheet(ce);
+  const g=[...$("gl").children].find(e=>e.dataset.a===id),b=g&&(g.querySelector(f+":not(:disabled)")||g.querySelector("[data-h]"));if(b){b.focus({preventScroll:true});g.scrollIntoView({block:"nearest"})}
 }
 const storeAt=b=>st(b.closest(".sr").dataset.s);
 Object.assign(TAP,{
@@ -94,27 +175,19 @@ Object.assign(TAP,{
   oba:obAdd,obk:obDone,obs(){S.ob=0;OBSEL=[];save();closeSheet();coachList()},
   ms:setSheet,ns(){NSO=true;setSheet()},".ns":newStore,nsa(){newStore($("nsn").value)},
   ".e":(_,b)=>aisleSheet(storeAt(b).id),".g":(_,b)=>sortToggle(storeAt(b)),
-  ".m":(m,b)=>{const a=b.closest(".gg");if(a)aisleMove(m,a.dataset.a);else storeDel(storeAt(b))},
-  na:aisleNew,back(){EMO_OPEN=null;setSheet()},
+  ".m":(m,b)=>{const a=b.closest(".gw");if(a)aisleMove(m,a.dataset.a);else storeDel(storeAt(b))},
+  na:newAisleSheet,anx(){aisleSheet(ce)},".an":aisleAdd,back(){EMO_OPEN=HND_OPEN=null;setSheet()},
   nd(){const s=st(ce);defA().forEach(a=>{if(!has(s,a.id)&&s.aisles.length<LIM.aisles)s.aisles.push(a)});touch(s);regroup(s,true);save();render();aisleSheet(ce)},
-  ".em":(_,b)=>{const id=b.closest(".ar").dataset.a;EMO_OPEN=EMO_OPEN===id?null:id;aisleSheet(ce)},
-  ".pe":e=>{
-    const s=st(ce),a=s&&s.aisles.find(x=>x.id===EMO_OPEN);
-    if(a&&CX.emo.some(x=>x[0]===e)){a.name=cstr(e+" "+splitName(a.name)[1],LIM.aname);touch(s);save();render()}
-    EMO_OPEN=null;aisleSheet(ce);
-  },
+  ".em":(_,b)=>{const id=b.closest(".gw").dataset.a;EMO_OPEN=EMO_OPEN===id?null:id;HND_OPEN=null;SLOT=0;aisleSheet(ce)},
+  ".h":(_,b)=>{if(now()-DRC<350)return;const id=b.closest(".gw").dataset.a;HND_OPEN=HND_OPEN===id?null:id;EMO_OPEN=null;aisleSheet(ce)},
+  ".set":t=>{emoSet(t.split(" "))},".sl":x=>{SLOT=Number(x);emoDraw()},".pe":e=>emoSet(null,e),
 });
-Object.assign(ENTER,{obn:obAdd,nsn:TAP.nsa});
+Object.assign(ENTER,{obn:obAdd,nsn:TAP.nsa,ann(){aisleAdd($("ann").value)}});
 $("sh").onchange=e=>{
   const sr=e.target.closest(".sr");
   if(sr){const s=st(sr.dataset.s);if(s){const n=cstr(e.target.value,LIM.sname);if(n){const c=storeCat(n);s.name=c&&nst(c[0])===nst(n)?c[0]:n;touch(s);save();render();setSheet()}}return}
-  const r=e.target.closest(".ar"),s=st(ce);if(!r||!s)return;
-  const a=s.aisles.find(x=>x.id===r.dataset.a);
-  if(a){
-    const [em]=splitName(a.name),tx=cstr(e.target.value,LIM.aname-4);if(!tx)return;
-    let e2=em;if(!em||em==="🛒"){const g=emoSug(tx);if(g.length)e2=g[0]}
-    a.name=(e2?e2+" ":"")+tx;touch(s);save();render();
-    if(EMO_OPEN===a.id||e2!==em)aisleSheet(ce);
-  }
+  const r=e.target.closest(".gw"),s=st(ce),a=r&&s&&s.aisles.find(x=>x.id===r.dataset.a),tx=a&&cstr(e.target.value,LIM.aname-12);if(!tx)return;
+  const alt=signOf(a).join();renameAisle(a,tx);touch(s);save();render();
+  if(EMO_OPEN===a.id||signOf(a).join()!==alt)aisleSheet(ce);
 };
-$("sh").oninput=e=>{if(e.target&&e.target.id==="nsn")$("nss").innerHTML=storeSug(e.target.value)};
+$("sh").oninput=e=>{const t=e.target;if(t.id==="nsn")$("nss").innerHTML=storeSug(t.value);if(t.id==="ann")$("ans").innerHTML=aisleSug(t.value)};
