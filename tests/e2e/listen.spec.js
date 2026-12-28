@@ -1,10 +1,10 @@
 const { test, expect } = require("./helfer");
 
 test("Liste aus der alten Version bleibt vollständig erhalten", async ({ phone }) => {
-  const sec = "Z".repeat(43);
+  const sec = "Z".repeat(43), t = Date.now() - 864e5;
   await phone.page.addInitScript(([k, s]) => { if (localStorage["tc-secret"]) return; localStorage["tc-secret"] = k; localStorage["tc-v1"] = s }, [sec, JSON.stringify({
     v: 4, stores: [{ id: "abc1", name: "REWE", s: 0, aisles: [], t: 1 }, { id: "abc2", name: "dm", s: 0, aisles: [], t: 1 }], learn: {}, hist: { milch: ["Milch", 3] }, gone: {}, sel: "abc1", view: "all",
-    items: [{ id: "i1", n: "Milch", a: "", s: "abc1", d: false, t: 5 }, { id: "i2", n: "Brot", a: "", s: "abc1", d: true, t: 6 }, { id: "i3", n: "Seife", a: "", s: "abc2", d: false, t: 7 }],
+    items: [{ id: "i1", n: "Milch", a: "", s: "abc1", d: false, t: t + 5 }, { id: "i2", n: "Brot", a: "", s: "abc1", d: true, t: t + 6 }, { id: "i3", n: "Seife", a: "", s: "abc2", d: false, t: t + 7 }],
   })]);
   await phone.open();
   await phone.has("Milch", "Brot|x", "Seife");

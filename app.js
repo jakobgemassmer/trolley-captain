@@ -75,7 +75,7 @@ function migrate(j){
   return j;
 }
 function fin(j){
-  const R={v:4,items:[],stores:[],learn:{},hist:{},gone:{},ppl:{},ob:j.ob?1:0},seenS=new Set();
+  const R={v:4,items:[],stores:[],learn:{},lt:{},hist:{},gone:{},ppl:{},ob:j.ob?1:0},seenS=new Set();
   if(isObj(j.ppl))Object.keys(j.ppl).slice(0,LIM.ppl).forEach(k=>{const p=j.ppl[k];if(k!=="__proto__"&&cid(k)&&isObj(p))R.ppl[k]={n:cstr(p.n,LIM.pname),t:cts(p.t),...(p.x?{x:1}:{})}});
   if(isObj(j.gone))Object.keys(j.gone).slice(0,200).forEach(k=>{const id=cid(k),t=cts(j.gone[k]);if(id&&id!=="__proto__")R.gone[id]=t});
   (Array.isArray(j.stores)?j.stores:[]).slice(0,LIM.stores).forEach(s=>{
@@ -88,13 +88,16 @@ function fin(j){
     R.stores.push({id,name,s:s.s?1:0,aisles,t:cts(s.t)});
   });
   if(!R.stores.length)R.stores=mkSt();
-  (Array.isArray(j.items)?j.items:[]).slice(0,LIM.items).forEach(i=>{
-    if(!isObj(i))return;const id=cid(i.id),n=cstr(i.n,LIM.name);if(!id||!n)return;
+  /* Löschvermerke zuletzt: Passt nicht alles hinein, fallen zuerst sie weg */
+  const all=(Array.isArray(j.items)?j.items:[]).filter(isObj);
+  all.filter(i=>!i.x).concat(all.filter(i=>i.x)).slice(0,LIM.items).forEach(i=>{
+    const id=cid(i.id),n=cstr(i.n,LIM.name);if(!id||!n)return;
     const it={id,n,a:i.a?cid(i.a):"",s:i.s?cid(i.s):"",d:i.d?true:false,t:cts(i.t)};
     if(i.x)it.x=1;const q=cstr(i.q,LIM.q),o=cstr(i.o,LIM.note);if(q)it.q=q;if(o)it.o=o;R.items.push(it);
   });
   if(isObj(j.learn))Object.keys(j.learn).slice(0,LIM.learn).forEach(k=>{
-    if(k==="__proto__"||k.length>200||k.indexOf("|")<1)return;const v=cid(j.learn[k]);if(v)R.learn[k]=v});
+    if(k==="__proto__"||k.length>200||k.indexOf("|")<1)return;const e=j.learn[k],v=cid(Array.isArray(e)?e[0]:e);if(v)R.learn[k]=[v,Array.isArray(e)?cts(e[1]):0]});
+  if(isObj(j.lt))R.stores.forEach(s=>{const t=cts(j.lt[s.id]);if(t)R.lt[s.id]=t});
   if(isObj(j.hist))Object.keys(j.hist).slice(0,LIM.hist).forEach(k=>{
     const e=j.hist[k];if(k==="__proto__"||!Array.isArray(e))return;
     const n=cstr(e[0],LIM.name),c=Math.min(Math.max(Math.floor(Number(e[1]))||1,1),1e6);if(n)hbump(R.hist,n,c)});
@@ -111,10 +114,12 @@ const req=(u,o={})=>fetch(u,{...o,signal:AbortSignal.timeout(10000)});
 /* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
 const SB="https://imveeijdkunumxcuqlfj.supabase.co",WSB="wss://imveeijdkunumxcuqlfj.supabase.co";
 const KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltdmVlaWpka3VudW14Y3VxbGZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMzg0NjIsImV4cCI6MjExMTgxNDQ2Mn0.ANSVbFLaPQYpoujASgIO4-kgBSR-UwE6FqGEl0uNImw";
-let L=null,SY={cur:"",k:{}},CK=null,net="",busy=false,again=false,kt,purged=false,OT=0;
+/* SY = Gedächtnis des Abgleichs: cur = bis wann geladen, k = zuletzt abgeglichener Stand je Zeile, v = Fassung */
+const newSY=()=>({v:2,cur:"",k:{}});
+let L=null,SY=newSY(),CK=null,net="",busy=false,again=false,kt,purged=false,OT=0,OKT=0;
 function loadSY(k){
-  const R={cur:"",k:{}};
-  try{const y=JSON.parse(localStorage.getItem(YS(k)));if(isObj(y)&&typeof y.cur==="string"&&y.cur.length<=40&&isObj(y.k)){R.cur=y.cur;Object.keys(y.k).slice(0,6000).forEach(x=>{if(x!=="__proto__"&&/^[ismp][A-Za-z0-9_-]{1,23}$/.test(x)&&Number.isFinite(y.k[x]))R.k[x]=y.k[x]})}}catch(e){}
+  const R=newSY();
+  try{const y=JSON.parse(localStorage.getItem(YS(k)));if(isObj(y)&&typeof y.cur==="string"&&y.cur.length<=40&&isObj(y.k)){R.cur=y.cur;R.v=y.v===2?2:1;Object.keys(y.k).slice(0,6000).forEach(x=>{if(x!=="__proto__"&&/^[ismpl][A-Za-z0-9_-]{1,23}$/.test(x)&&Number.isFinite(y.k[x]))R.k[x]=y.k[x]})}}catch(e){}
   return R;
 }
 /* ---- Verzeichnis der Listen auf diesem Gerät ----
@@ -145,14 +150,15 @@ let ME=null;try{ME=localStorage.getItem("tc-me");if(ME!==null)ME=cstr(ME,LIM.pna
 {const e=entry(LX.cur)||LX.l[0];if(e){CK=e.k;S=load(CK);SY=loadSY(CK)}}
 const saveSY=c=>{if(entry(c.L.k))try{localStorage.setItem(YS(c.L.k),JSON.stringify(c.SY))}catch(e){}};
 function save(clean){
-  const lim=now()-30*864e5;
-  S.items=S.items.filter(i=>!i.x||i.t>lim);
   if(CK===null)return;
+  /* Löschvermerke nach 30 Tagen vergessen, aber erst wenn der Server sie hat */
+  const lim=now()-30*864e5;
+  S.items=S.items.filter(i=>!i.x||i.t>lim||!(SY.k["i"+i.id]>=i.t));
   try{localStorage.setItem(KS(CK),JSON.stringify(S))}catch(e){toast("Speichern nicht möglich")}
   if(!clean){again=true;if(L){clearTimeout(kt);kt=setTimeout(sync,800)}}
 }
 /* Stand des Abgleichs: Wolke = alles angekommen, Wolke mit rotem X = nicht. Tippen erklärt es. */
-const NET={ok:"Alles gespeichert und für alle aktuell",off:"Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",deny:"Der Zugriff auf diese Liste wurde abgelehnt",bad:"Die Daten vom Server sind ungültig"};
+const NET={full:"Die Liste ist voll. Leere erledigte Produkte, dann geht es weiter.",ok:"Alles gespeichert und für alle aktuell",off:"Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",deny:"Der Zugriff auf diese Liste wurde abgelehnt",bad:"Der Abgleich hat nicht geklappt. Deine Änderungen bleiben auf diesem Gerät gespeichert."};
 function stat(){
   const v=vis(),d=v.filter(i=>i.d).length;
   $("sb1").textContent=v.length?d+" von "+v.length+" im Wagen":"Bereit zum Planen";
@@ -186,6 +192,14 @@ const H=(j,l=L)=>({apikey:KEY,Authorization:"Bearer "+KEY,"x-list-id":l.id,...(j
 /* Sync arbeitet immer auf einem festen Satz c={L,S,SY}. Wird währenddessen die Liste gewechselt, bricht er ab. */
 const live=c=>{if(L!==c.L)throw{status:0}};
 const since=y=>{const ms=Date.parse(y.cur);return ms?"&updated_at=gt."+encodeURIComponent(new Date(ms-5000).toISOString()):""};
+/* Zeilen vom Server prüfen und entschlüsseln. Unlesbares wird übergangen. */
+async function* unpack(rows,l){
+  for(const r of rows){
+    if(!isObj(r)||typeof r.id!=="string"||typeof r.data!=="string"||r.data.length>16384)continue;
+    let o;try{o=await unseal(r.id,r.data,l)}catch(e){continue}
+    if(isObj(o))yield{rid:r.id,k:r.id[0],id:r.id.slice(1),o,t:cts(o.t),r};
+  }
+}
 /* Entfernt hier, was auf dem Server nicht mehr steht. Eigene Änderungen, die er noch nicht kennt, bleiben. */
 function compare(ids,y){
   if(!ids.has("mlist")){y.k={};return} /* Liste fehlt dort ganz: alles wieder hochladen */
@@ -195,8 +209,9 @@ function compare(ids,y){
   Object.keys(y.k).forEach(k=>{if(!ids.has(k))delete y.k[k]});
 }
 async function pull(c){
-  /* Der Server vergisst Löschvermerke nach 30 Tagen. Nach so langer Pause deshalb alles laden und vergleichen. */
-  const y=c.SY,first=!y.cur,full=!first&&Date.parse(y.cur)<now()-29*864e5,q=full?"":since(y);
+  /* Der Server vergisst Löschvermerke nach 30 Tagen. Nach so langer Pause deshalb alles laden und vergleichen.
+     Ebenso einmal nach dem Update auf v 2, weil ältere Versionen die gelernten Gänge übergangen haben. */
+  const y=c.SY,first=!y.cur,full=!first&&(y.v!==2||Date.parse(y.cur)<now()-29*864e5),q=full?"":since(y);
   const all=[];let off=0,n;
   do{
     const r=await req(SB+"/rest/v1/items?select=id,data,deleted,t,updated_at"+q+"&order=updated_at.asc,id.asc&limit=1000&offset="+off,{headers:H(0,c.L),cache:"no-store"});
@@ -204,19 +219,17 @@ async function pull(c){
     const j=await r.json();if(!Array.isArray(j)||j.length>1000)throw{status:-1};
     all.push(...j);n=j.length;off+=n;
   }while(n===1000&&off<6000);
-  const p={s:[],i:[]},ppl=[],seen=[];let mx=Date.parse(y.cur)||0,nm=null;
-  for(const r of all){
-    if(!isObj(r)||typeof r.id!=="string"||typeof r.data!=="string"||r.data.length>16384)continue;
-    const k=r.id[0],id=r.id.slice(1);if(!ID.test(id)||(k!=="i"&&k!=="s"&&k!=="p"&&r.id!=="mname"&&r.id!=="mlist"))continue;
-    let o;try{o=await unseal(r.id,r.data,c.L)}catch(e){continue}
-    if(!isObj(o))continue;
-    if(r.id==="mlist"){if(o.x)throw{gone:o.x};continue}
-    const t=cts(o.t);if(t!==Number(r.t))continue;
+  const p={s:[],i:[]},ppl=[],lrn=[],seen=[];let mx=Date.parse(y.cur)||0,nm=null;
+  for await(const {rid,k,id,o,t,r} of unpack(all,c.L)){
+    if(!ID.test(id)||(!"islp".includes(k)&&rid!=="mname"&&rid!=="mlist"))continue;
+    if(rid==="mlist"){if(o.x)throw{gone:o.x};continue}
+    if(t!==Number(r.t))continue;
     if(k==="i")p.i.push([id,o.n,o.a,o.d?1:0,t,o.x?1:0,o.s,o.q,o.o,typeof o.q!=="string"]);
     else if(k==="s")p.s.push([id,o.name,o.f?1:0,o.al,t,o.x?1:0]);
+    else if(k==="l"){if(!o.x)lrn.push([id,o.l,t])}
     else if(k==="p")ppl.push([id,cstr(o.n,LIM.pname),t,o.x?1:0]);
     else nm=[cstr(o.n,LIM.lname),t];
-    seen.push([r.id,t]);
+    seen.push([rid,t]);
     const ms=Date.parse(r.updated_at);if(ms>mx)mx=ms;
   }
   live(c);
@@ -230,22 +243,26 @@ async function pull(c){
     S.ppl[id]={n,t,...(x?{x:1}:{})};
   });
   if(p.i.length||p.s.length){try{merge(p)}catch(e){throw{status:-1}}}
+  lrn.forEach(x=>learnt(...x));
   /* Platzhalter-Geschäft einer frisch geteilten Liste entfernen, wenn die Liste eigene Geschäfte hat */
   const sm=first&&S.stores.length>1&&st("sm");
   if(sm&&!sm.t&&!p.s.some(x=>x[0]==="sm"))dropStore("sm");
-  if(full||p.i.length||p.s.length||ppl.length||nm){save(true);render()}
+  if(full||p.i.length||p.s.length||ppl.length||lrn.length||nm){save(true);render()}
   seen.forEach(([rid,t])=>{y.k[rid]=Math.max(y.k[rid]||0,t)});
   if(mx)y.cur=new Date(mx).toISOString();
+  y.v=2;
   saveSY(c);
   if(neu.length)joined(neu);
 }
 /* Alles, was der Server noch nicht hat */
 function outbox({L,S,SY}){
-  const w=[],e=entry(L.k),put=(rid,o,t,del)=>{if(!(rid in SY.k)||t>SY.k[rid])w.push([rid,o,t,!!del])};
+  const w=[],e=entry(L.k),neu=(rid,t)=>!(rid in SY.k)||t>SY.k[rid],put=(rid,o,t,del)=>{if(neu(rid,t))w.push([rid,o,t,!!del])};
   S.items.forEach(i=>put("i"+i.id,{n:i.n,a:i.a,s:i.s||"",d:i.d?1:0,x:i.x?1:0,t:i.t,q:i.q||"",...(i.o?{o:i.o}:{})},i.t,i.x));
   if(!("mlist" in SY.k))w.push(["mlist",{v:1,t:0},0,false]);
-  Object.keys(S.gone).forEach(id=>put("s"+id,{name:"x",f:0,al:[],x:1,t:S.gone[id]},S.gone[id]));
+  Object.keys(S.gone).forEach(id=>put("s"+id,{name:"x",f:0,al:[],x:1,t:S.gone[id]},S.gone[id],true));
+  Object.keys(S.gone).forEach(id=>{if("l"+id in SY.k)put("l"+id,{x:1,t:S.gone[id]},S.gone[id],true)});
   S.stores.forEach(s=>put("s"+s.id,{name:s.name,f:s.s?1:0,al:s.aisles.map(a=>[a.id,a.name]),t:s.t||0},s.t||0));
+  S.stores.forEach(s=>{const t=S.lt[s.id]||0;if(neu("l"+s.id,t)){const l=lrow(S,s.id);if(l)put("l"+s.id,{l,t},t)}});
   if(e){
     if(e.nt)put("mname",{n:e.n,t:e.nt},e.nt);
     const m=S.ppl[e.me];if(m)put("p"+e.me,{n:m.n,x:m.x?1:0,t:m.t},m.t);
@@ -256,7 +273,7 @@ async function post(l,ch){
   const body=[];
   for(const [rid,o,t,del] of ch)body.push({list_id:l.id,id:rid,data:await seal(rid,o,l),deleted:del,t});
   const r=await req(SB+"/rest/v1/items?on_conflict=list_id,id",{method:"POST",headers:{...H(true,l),Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(body)});
-  if(!r.ok)throw{status:r.status};
+  if(!r.ok)throw{status:r.status,full:/voll/.test(await r.text().catch(()=>""))};
 }
 async function push(c,w=outbox(c)){
   for(let x=0;x<w.length;x+=100){
@@ -273,23 +290,36 @@ function beat(S,e){
   if(m&&!m.x&&m.n===n&&m.t>now()-12*36e5)return false;
   S.ppl[e.me]={n,t:newer(m&&m.t)};return true;
 }
+/* Löschvermerke, die älter als 30 Tage sind, vom Server entfernen */
+const purge=l=>req(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,l)});
+/* Vergessenes im Wagen verschwindet nach sieben Tagen. Der Zeitstempel rückt nur um eins vor: So gewinnt jede echte
+   Änderung, die ein anderes Handy inzwischen gemacht hat. */
+function tidy(){
+  const l=S.items.filter(i=>!i.x&&i.d&&!HOLD.has(i.id)&&i.t<now()-7*864e5);
+  l.forEach(i=>{i.x=1;i.t++});if(l.length)render();return l.length>0;
+}
+/* Abgleich-Gedächtnis klein halten: Zeilen, die es hier nicht mehr gibt, braucht es nicht */
+function forget({S,SY}){
+  const ids=new Set(S.items.map(i=>"i"+i.id));
+  Object.keys(SY.k).forEach(k=>{if(k[0]==="i"&&!ids.has(k))delete SY.k[k]});
+}
 async function sync(){
   if(!L){return}
   if(busy){again=true;return}
   const c={L,S,SY};busy=true;again=false;stat();
   try{
     await pull(c);
-    const e=entry(c.L.k);if(e&&beat(S,e))save(true);
+    const e=entry(c.L.k),old=tidy();if((e&&beat(S,e))||old)save(true);
     const n=await push(c);live(c);
-    net="ok";
+    net="ok";OKT=now();forget(c);
     if(n)RT.ping();
     if(JN){JN=false;toast("„"+lname(entry(CK))+"“ ist jetzt bei deinen Listen",3500)}
     if(!purged){purged=true;
-      req(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,c.L)}).catch(()=>{})}
+      purge(c.L).catch(()=>{})}
   }catch(e){
     if(L!==c.L)return;
     if(e&&e.gone){await finishDelete(c.L,e.gone);return}
-    const s=e&&e.status;net=s===-1?"bad":(s===401||s===403)?"deny":"off"}
+    const s=e&&e.status;net=e&&e.full?"full":(s===401||s===403)?"deny":s===-1||(s>=400&&s<500&&s!==408&&s!==429)?"bad":"off"}
   busy=false;stat();
   if(again&&L)setTimeout(sync,300);
 }
@@ -310,7 +340,7 @@ async function flushOthers(){
   }
 }
 /* Echtzeit: Supabase Realtime Broadcast (Kanal = list_id). Es wird nur "es gab eine Änderung" gemeldet, keine Daten. */
-const RT={ws:null,hb:0,tm:0,rc:0,seq:0,
+const RT={ws:null,hb:0,tm:0,rc:0,seq:0,ok:false,wait:false,late:false,
   topic(){return"realtime:tc-"+L.id},
   send(o){try{if(RT.ws&&RT.ws.readyState===1)RT.ws.send(JSON.stringify(o))}catch(e){}},
   open(){
@@ -320,20 +350,30 @@ const RT={ws:null,hb:0,tm:0,rc:0,seq:0,
     ws.onopen=()=>{
       RT.rc=0;
       RT.send({topic:tp,event:"phx_join",payload:{config:{broadcast:{self:false,ack:false},presence:{key:""},postgres_changes:[],private:false},access_token:KEY},ref:String(++RT.seq),join_ref:"1"});
-      clearInterval(RT.hb);RT.hb=setInterval(()=>RT.send({topic:"phoenix",event:"heartbeat",payload:{},ref:String(++RT.seq)}),25000);
+      clearInterval(RT.hb);RT.hb=setInterval(()=>{
+        if(RT.ok&&RT.wait){ws.onclose();try{ws.close()}catch(e){}return} /* letzter Herzschlag blieb ohne Antwort */
+        RT.wait=true;RT.send({topic:"phoenix",event:"heartbeat",payload:{},ref:String(++RT.seq)});
+      },25000);
     };
     ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}
-      if(isObj(m)&&m.event==="broadcast"&&m.topic===tp){clearTimeout(RT.dt);RT.dt=setTimeout(sync,150)}};
-    ws.onclose=()=>{clearInterval(RT.hb);if(RT.ws===ws)RT.ws=null;
+      if(!isObj(m))return;
+      if(m.event==="phx_reply"){
+        if(m.topic==="phoenix")RT.wait=false;
+        else if(m.topic===tp&&isObj(m.payload)&&m.payload.status==="ok"&&!RT.ok){RT.ok=true;if(RT.late)RT.ping()}
+      }
+      if(m.event==="broadcast"&&m.topic===tp){clearTimeout(RT.dt);RT.dt=setTimeout(sync,150)}};
+    ws.onclose=()=>{if(RT.ws!==ws)return;RT.reset();
       if(L&&!document.hidden){RT.rc=Math.min(RT.rc+1,6);clearTimeout(RT.tm);RT.tm=setTimeout(RT.open,1000*Math.pow(2,RT.rc))}};
     ws.onerror=()=>{try{ws.close()}catch(e){}};
   },
-  close(){clearTimeout(RT.tm);clearInterval(RT.hb);const w=RT.ws;RT.ws=null;if(w){w.onclose=null;try{w.close()}catch(e){}}},
+  reset(){clearInterval(RT.hb);RT.ws=null;RT.ok=RT.wait=false},
+  close(){clearTimeout(RT.tm);const w=RT.ws;RT.reset();if(w){w.onclose=null;try{w.close()}catch(e){}}},
   msg:tp=>({topic:tp,event:"broadcast",payload:{type:"broadcast",event:"ch",payload:{}},ref:String(++RT.seq),join_ref:"1"}),
-  ping(){if(L)RT.send(RT.msg(RT.topic()))},
+  /* Den anderen Bescheid geben. Steht die Verbindung noch nicht, geschieht das direkt nach dem Beitritt. */
+  ping(){RT.late=!RT.ok;if(L&&RT.ok)RT.send(RT.msg(RT.topic()))},
   /* Liste wechseln oder verlassen: letzte Änderungen hochladen, den anderen Bescheid geben, erst dann die Verbindung schließen */
   bye(c){
-    const w=RT.ws,tp=L?RT.topic():"";if(w)w.onclose=w.onmessage=null;RT.ws=null;RT.close();
+    const w=RT.ws,tp=L?RT.topic():"";if(w)w.onclose=w.onmessage=null;RT.ws=null;RT.close();RT.late=false;
     const end=n=>{if(w)try{if(n&&w.readyState===1)w.send(JSON.stringify(RT.msg(tp)));w.close()}catch(e){}};
     /* sofort zusammenstellen: Beim Verlassen ist die Liste gleich nicht mehr im Verzeichnis */
     const o=c.L?outbox(c):[];if(o.length)deleted(c.L).then(g=>g?0:push(c,o)).then(end,()=>end(0));else end(0);
@@ -377,7 +417,7 @@ async function dropList(k){
   lxDo(x=>{x.l=x.l.filter(z=>z.k!==k)});
   [KS(k),YS(k),...(k?[]:["tc-secret"])].forEach(x=>{try{localStorage.removeItem(x)}catch(z){}});
   if(CK!==k)return;
-  L=null;CK=null;S=fin({});SY={cur:"",k:{}};net="";busy=false;EX=null;HOLD.clear();WK.end();JN=ASK=false;
+  L=null;CK=null;S=fin({});SY=newSY();net="";busy=false;EX=null;HOLD.clear();WK.end();JN=ASK=false;
   closeSheet();
   if(LX.l.length){await openList(LX.l[0].sec);return}
   setHash();render();document.body.classList.add("st");ibShow();
@@ -394,7 +434,7 @@ async function deleted(l){
   return isObj(o)&&o.x||0;
 }
 const mark=(l,x)=>{const t=now()+x;return post(l,[["mlist",{v:1,x,t},t,false]])};
-const BLANK={i:{n:"x",a:"",s:"",d:0,x:1,q:""},s:{name:"x",f:0,al:[],x:1},p:{n:"",x:1},m:{n:""}};
+const BLANK={i:{n:"x",a:"",s:"",d:0,x:1,q:""},s:{name:"x",f:0,al:[],x:1},l:{x:1},p:{n:"",x:1},m:{n:""}};
 async function wipe(l){
   const done={};
   /* Mehrere Runden, falls ein anderes Gerät genau jetzt noch etwas hochgeladen hat */
@@ -437,8 +477,7 @@ async function deleteList(){
 function sweepList(){try{const d=JSON.parse(localStorage.getItem("tc-del"));return Array.isArray(d)?d.filter(x=>isObj(x)&&/^[0-9a-f]{64}$/.test(x.id)&&Number.isFinite(x.t)):[]}catch(e){return[]}}
 async function sweep(){
   for(const x of sweepList().filter(x=>x.t<now()-31*864e5))try{
-    const r=await req(SB+"/rest/v1/items?deleted=eq.true&updated_at=lt."+encodeURIComponent(new Date(now()-30*864e5).toISOString()),{method:"DELETE",headers:H(0,x)});
-    if(r.ok)localStorage.setItem("tc-del",JSON.stringify(sweepList().filter(y=>y.id!==x.id)));
+    if((await purge(x)).ok)localStorage.setItem("tc-del",JSON.stringify(sweepList().filter(y=>y.id!==x.id)));
   }catch(e){}
 }
 /* Kurze Meldung unten, auf Wunsch mit einem Knopf (z. B. Rückgängig) */
@@ -460,9 +499,34 @@ function undoer(items){
 const has=(s,id)=>s.aisles.some(a=>a.id===id);
 function guess(n,sd){
   const s=st(sd);if(!s||!s.s)return "";
-  n=clean(n);const k=n.toLowerCase(),L=S.learn[sd+"|"+k];
-  if(L&&has(s,L))return L;
+  n=clean(n);const l=S.learn[sd+"|"+n.toLowerCase()];
+  if(l&&has(s,l[0]))return l[0];
   return mapAisle(s,catAisle(n));
+}
+/* Gang eines Produkts merken. Gilt je Geschäft und für alle, die die Liste nutzen. */
+function learn(i,aisle){
+  const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.includes("__proto__"))return;
+  S.learn[k]=[aisle,now()];S.lt[sid(i)]=newer(S.lt[sid(i)]);
+  const all=Object.keys(S.learn);if(all.length>LIM.learn)all.sort((a,b)=>S.learn[a][1]-S.learn[b][1]).slice(0,100).forEach(x=>delete S.learn[x]);
+}
+/* Gelerntes eines Geschäfts als eine Zeile für den Server: das Neueste zuerst, so viel wie hineinpasst */
+function lrow(S,id){
+  const p=id+"|",o={};let n=0;
+  for(const k of Object.keys(S.learn).filter(k=>k.startsWith(p)).sort((a,b)=>S.learn[b][1]-S.learn[a][1]||(a<b?-1:1))){
+    n+=u8(k).length-p.length+45;if(n>11000)break;o[k.slice(p.length)]=S.learn[k];
+  }
+  return n?o:null;
+}
+/* Gelerntes von anderen Handys übernehmen: je Produkt gilt das Neueste. Weiß dieses Handy mehr, schickt es den gemeinsamen Stand. */
+function learnt(id,l,t){
+  if(!isObj(l))return;
+  const nw=(a,b)=>!b||a[1]>b[1]||(a[1]===b[1]&&a[0]>b[0]);
+  Object.keys(l).slice(0,1000).forEach(n=>{
+    const k=id+"|"+n,e=l[n];if(n==="__proto__"||n.length>LIM.name||!Array.isArray(e)||!cid(e[0]))return;
+    const x=[cid(e[0]),cts(e[1])];if(nw(x,S.learn[k]))S.learn[k]=x;
+  });
+  const m=lrow(S,id)||{},more=Object.keys(m).some(n=>!Array.isArray(l[n])||nw(m[n],l[n]));
+  S.lt[id]=more?newer(Math.max(t,S.lt[id]||0)):Math.max(t,S.lt[id]||0);
 }
 const openHas=n=>S.items.some(i=>!i.x&&!i.d&&same(i.n,n));
 /* Gemerkte Produkte ohne ältere Einträge, in denen noch Menge oder Notiz steckt */
@@ -556,13 +620,16 @@ function headr(){
   $("shr").classList.toggle("ppl",o.length>0);
   $("shr").innerHTML=o.length?[ME||"",...o.map(p=>p.n)].slice(0,o.length>1?1+(o.length===2):2).map(n=>av(n,us)).join("")+(o.length>1?`<i class="av pl">+${o.length===2?1:o.length}</i>`:""):IC.shr;
 }
+/* Platz schaffen: Löschvermerke, die der Server schon hat, müssen nicht hier liegen */
+function room(){if(S.items.length>=LIM.items){const x=S.items.findIndex(i=>i.x&&SY.k["i"+i.id]>=i.t);if(x>=0)S.items.splice(x,1)}}
 let AQ=[];
 const same=(a,b)=>(clean(a)||a).toLowerCase()===(clean(b)||b).toLowerCase();
 function add(txt){
-  const unk=[],dup=[],s=st(S.sel);
+  const unk=[],dup=[],s=st(S.sel);let full=false;
   segs(txt).forEach(t=>{
     let {n,q,o}=parse(t);n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);o=cstr(o,LIM.note);if(!n)return;
     const old=S.items.find(i=>!i.x&&!i.d&&sid(i)===S.sel&&same(i.n,n));
+    if(!old&&S.items.filter(i=>!i.x).length>=LIM.items){full=true;return}
     hbump(S.hist,n);
     if(old){
       dup.push({i:old,q:old.q||"",o:old.o||"",u:undoer([old])});
@@ -572,11 +639,15 @@ function add(txt){
       const nq=add&&!q?old.q||"":qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;touch(old)}
       return;
     }
-    const it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};if(q)it.q=q;if(o)it.o=o;
-    S.items.push(it);
+    /* Liegt es noch vom letzten Einkauf im Wagen, diesen Eintrag wieder öffnen statt einen neuen anzulegen */
+    let it=S.items.find(i=>!i.x&&i.d&&!HOLD.has(i.id)&&sid(i)===S.sel&&same(i.n,n)&&i.t<now()-12*36e5);
+    if(it){it.n=n;it.d=false;if(!s||!has(s,it.a))it.a=guess(n,S.sel);delete it.q;delete it.o;touch(it)}
+    else{room();it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};S.items.push(it)}
+    if(q)it.q=q;if(o)it.o=o;
     if(s&&s.s&&s.aisles.length&&!it.a)unk.push(it.id);
   });
-  if(dup.length){
+  if(full)toast("Die Liste ist voll. Leere erst erledigte Produkte.",5000);
+  else if(dup.length){
     const d=dup[dup.length-1],ch=dup.filter(x=>(x.i.q||"")!==x.q||(x.i.o||"")!==x.o);FL=d.i.id;
     if(dup.length>1)toast(dup.length+" Produkte waren schon vorhanden. Angaben ergänzt",5000,ch.length?{t:"Rückgängig",f:()=>ch.slice().reverse().forEach(x=>x.u())}:null);
     else if(ch.length)toast("Produkt war schon vorhanden. "+((d.i.q||"")!==d.q?"Neue Menge: "+d.i.q:"Notiz: "+d.i.o),5000,{t:"Rückgängig",f:d.u});
@@ -786,7 +857,7 @@ function merge(p){
     const o=by.get(r.id);
     if(o){if(r.t>o.t){o.n=r.n;o.a=r.a;if(r.s)o.s=r.s;o.d=!!r.d;o.t=r.t;if(!r.v){if(r.q)o.q=r.q;else delete o.q;if(r.o)o.o=r.o;else delete o.o}else if(o.q||o.o)o.t++; /* v: von einer alten Version ohne Mengen geschrieben. Eigene Angaben behalten und wieder hochladen */
       if(r.x)o.x=1;else delete o.x;nu++}return}
-    if(S.items.length>=LIM.items)return;
+    room();if(S.items.length>=LIM.items)return;
     const it={id:r.id,n:r.n,a:r.a,s:r.s,d:!!r.d,t:r.t};if(r.x)it.x=1;if(r.q)it.q=r.q;if(r.o)it.o=r.o;
     S.items.push(it);by.set(r.id,it);if(!r.x){na++;hbump(S.hist,r.n)}
   });
@@ -822,16 +893,17 @@ function listSheet(){
 async function peek(e){
   try{
     const s=load(e.k),y=loadSY(e.k),d=await derive(e.sec),l={id:d.id,key:d.key};
-    const r=await req(SB+"/rest/v1/items?select=id,data,deleted,t&id=like.i*"+since(y)+"&limit=1000",{headers:H(0,l),cache:"no-store"});
+    const r=await req(SB+"/rest/v1/items?select=id,data,deleted,t&or=(id.like.i*,id.eq.mname)"+since(y)+"&limit=1000",{headers:H(0,l),cache:"no-store"});
     if(!r.ok)return;
     const by=new Map(s.items.map(i=>[i.id,i]));
-    for(const x of await r.json()){
-      if(!isObj(x)||typeof x.id!=="string"||typeof x.data!=="string"||x.data.length>16384)continue;
-      let o;try{o=await unseal(x.id,x.data,l)}catch(z){continue}
-      const id=x.id.slice(1),a=by.get(id);if(isObj(o)&&(!a||cts(o.t)>a.t))by.set(id,{x:o.x,d:o.d});
+    for await(const {rid,k,id,o,t} of unpack(await r.json(),l)){
+      if(rid==="mname"&&t>e.nt)lxDo(x=>{const a=x.l.find(z=>z.k===e.k),n=cstr(o.n,LIM.lname);if(a&&n){a.n=n;a.nt=t}});
+      if(k==="i"){const a=by.get(id);if(!a||t>a.t)by.set(id,{x:o.x,d:o.d})}
     }
     const el=[...$("sh").querySelectorAll("[data-lc]")].find(z=>z.dataset.lc===e.k);
-    if(el)el.textContent=lsub(e,s,cntOpen({items:[...by.values()]}));
+    if(!el)return;
+    el.textContent=lsub(e,s,cntOpen({items:[...by.values()]}));
+    const [em,tx]=splitName(lname(entry(e.k)||e)),b=el.closest(".lb");b.querySelector(".le").textContent=em||"🛒";b.querySelector("b").textContent=tx||em;
   }catch(z){}
 }
 let LEM="🛒",LCP=true;
@@ -845,9 +917,9 @@ function newListSheet(){
 }
 /* Geschäfte und gelernte Gänge in eine neue Liste übernehmen, mit neuen Kennungen */
 function copyStores(){
-  const m={},stores=S.stores.map(s=>{const id=m[s.id]=uid();return{...s,id,aisles:s.aisles.map(a=>({...a})),t:now()}}),learn={};
-  Object.keys(S.learn).forEach(k=>{const p=k.indexOf("|"),id=m[k.slice(0,p)];if(id)learn[id+k.slice(p)]=S.learn[k]});
-  return fin({v:4,stores,learn,items:[],hist:{}});
+  const m={},lt={},stores=S.stores.map(s=>{const id=m[s.id]=uid();return{...s,id,aisles:s.aisles.map(a=>({...a})),t:now()}}),learn={};
+  Object.keys(S.learn).forEach(k=>{const p=k.indexOf("|"),id=m[k.slice(0,p)];if(id){learn[id+k.slice(p)]=S.learn[k];lt[id]=now()}});
+  return fin({v:4,stores,learn,lt,items:[],hist:{}});
 }
 function newListGo(){
   const n=cstr($("nln").value,LIM.lname-3);if(!n){$("nln").focus();return toast("Gib der Liste einen Namen")}
@@ -996,7 +1068,7 @@ $("list").onclick=e=>{
     if(b.id==="xg"||b.id==="xg2"){XG=true;render();return}
     if(b.id==="xm"||b.id==="xp"){const q=qStep(i.q||"",b.id==="xp"?1:-1);if(q)i.q=q;else delete i.q}
     else if(b.dataset.s){i.s=b.dataset.s;i.a=guess(i.n,i.s);XG=false}
-    else if(b.dataset.a){i.a=b.dataset.a;XG=false;const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.a}
+    else if(b.dataset.a){i.a=b.dataset.a;XG=false;learn(i,b.dataset.a)}
     else return;
     touch(i);save();render();return;
   }
@@ -1048,7 +1120,7 @@ $("sh").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.q!==undefined){
     const i=S.items.find(x=>x.id===AQ[0]),s=i&&st(sid(i));
-    if(i&&s&&has(s,b.dataset.q)){i.a=b.dataset.q;touch(i);const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.indexOf("__proto__")<0)S.learn[k]=b.dataset.q;save();render()}
+    if(i&&s&&has(s,b.dataset.q)){i.a=b.dataset.q;touch(i);learn(i,b.dataset.q);save();render()}
     AQ.shift();askNext();return;
   }
   if(b.id==="qskip"){AQ.shift();askNext();return}
@@ -1105,7 +1177,7 @@ $("sh").onclick=e=>{
     const u=undoer(S.items.filter(i=>!i.x&&sid(i)===s0.id)),bk={...s0},c=L;
     S.gone[s0.id]=newer(s0.t);dropStore(s0.id);
     save();render();setSheet();
-    toast(bk.name+" entfernt",5000,{t:"Rückgängig",f:()=>{if(L!==c||st(bk.id))return;delete S.gone[bk.id];bk.t=newer(bk.t+1);S.stores.splice(x,0,bk);u();if($("sh").querySelector(".sr"))setSheet()}});
+    toast(bk.name+" entfernt",5000,{t:"Rückgängig",f:()=>{if(L!==c||st(bk.id))return;delete S.gone[bk.id];bk.t=newer(bk.t+1);S.stores.splice(x,0,bk);if(S.lt[bk.id])S.lt[bk.id]=newer(bk.t);u();if($("sh").querySelector(".sr"))setSheet()}});
     return;
   }
   if(b.id==="ns"){NSO=true;setSheet();return}
@@ -1194,7 +1266,8 @@ $("start").onclick=e=>{
 };
 addEventListener("hashchange",()=>{const s=parseSecret(location.hash);if(!s||(L&&s===L.sec))return;const has=LX.l.some(e=>e.sec===s);closeSheet();openList(s,{join:!has})});
 addEventListener("storage",e=>{if(e.key===LXK)LX=lxRead()});
-setInterval(()=>{if(L&&!document.hidden)sync()},15000);
+/* Nachsehen: alle 15 Sekunden, bei stehender Echtzeit-Verbindung genügen zwei Minuten */
+setInterval(()=>{if(L&&!document.hidden&&!(RT.ok&&net==="ok"&&now()-OKT<12e4))sync()},15000);
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){if(qrOn)closeSheet();RT.close()}else if(L){sync();RT.open();WK.req()}});
 addEventListener("offline",()=>{if(L){net="off";stat()}});

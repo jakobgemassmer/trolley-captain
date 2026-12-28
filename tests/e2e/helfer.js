@@ -12,6 +12,7 @@ class Server {
       const me = { ws, topic: "" }; this.sockets.add(me); ws.onClose(() => this.sockets.delete(me));
       ws.onMessage(raw => {
         const m = JSON.parse(raw); if (m.event === "phx_join") me.topic = m.topic;
+        if (m.event === "phx_join" || m.event === "heartbeat") ws.send(JSON.stringify({ topic: m.topic, event: "phx_reply", ref: m.ref, payload: { status: "ok", response: {} } }));
         if (m.event === "broadcast" && !this.offline) for (const s of this.sockets) if (s !== me && s.topic === m.topic) s.ws.send(raw);
       });
     });
@@ -27,14 +28,16 @@ class Server {
     const rows = this.rows(list);
     if (req.method() === "POST") {
       const body = JSON.parse(req.postData());
+      if (this.max && body.some(x => !rows.has(x.id)) && rows.size + body.length > this.max) return route.fulfill({ status: 400, headers, json: { message: "Liste ist voll" } });
       if (body.some(x => x.list_id !== list || !/^[A-Za-z0-9_-]{1,24}$/.test(x.id) || x.data.length < 32 || x.data.length > 16384)) return route.fulfill({ status: 400, headers, json: {} });
       for (const x of body) { const o = rows.get(x.id); if (o && x.t < o.t) continue; this.clock = Math.max(this.clock + 1, Date.now()); rows.set(x.id, { ...x, updated_at: new Date(this.clock).toISOString() }) }
       return route.fulfill({ status: 201, headers, body: "" });
     }
     if (req.method() === "DELETE") { const lim = Math.min(Date.now() - 30 * 864e5, Date.parse(url.searchParams.get("updated_at").slice(3))); for (const [id, x] of rows) if (x.deleted && Date.parse(x.updated_at) < lim) rows.delete(id) }
     if (req.method() !== "GET") return route.fulfill({ status: 204, headers });
-    const since = url.searchParams.get("updated_at"), like = url.searchParams.get("id");
-    const out = [...rows.values()].filter(x => (!since || Date.parse(x.updated_at) > Date.parse(since.replace(/^gte?\./, ""))) && (like !== "like.i*" || x.id[0] === "i") && (!/^eq\./.test(like || "") || x.id === like.slice(3)));
+    const since = url.searchParams.get("updated_at"), like = url.searchParams.get("id"), or = url.searchParams.get("or");
+    if (or && or !== "(id.like.i*,id.eq.mname)") return route.fulfill({ status: 400, headers, json: {} });
+    const out = [...rows.values()].filter(x => (!since || Date.parse(x.updated_at) > Date.parse(since.replace(/^gte?\./, ""))) && (!or || x.id[0] === "i" || x.id === "mname") && (!/^eq\./.test(like || "") || x.id === like.slice(3)));
     return route.fulfill({ json: out.sort((a, b) => a.updated_at < b.updated_at ? -1 : 1), headers });
   }
 }

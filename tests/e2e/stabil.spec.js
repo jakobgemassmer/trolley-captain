@@ -41,3 +41,37 @@ test("Geht die Uhr eines anderen Handys vor, geht keine Änderung verloren", asy
   await phone.page.evaluate(() => sync()); await phone.has("Milch"); await phone.add("Milch"); await phone.has("Milch|2"); await phone.synced();
   await anna.page.evaluate(() => sync()); await anna.has("Milch|2"); await phone.has("Milch|2");
 });
+
+test("Gelernter Gang gilt für alle, auch für gerade erst Dazugekommene", async ({ phone, newPhone }) => {
+  await phone.start(); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); save(); render() }); await phone.synced();
+  const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed();
+  await phone.add("Tahini"); await expect(phone.$("#sh")).toContainText("Wo findest du „Tahini“?"); await phone.$('#sh [data-q="ko"]').click(); await phone.closed(); await phone.synced();
+  await expect.poll(() => anna.page.evaluate(() => guess("tahini", S.sel))).toBe("ko");
+  /* Beide lernen gleichzeitig etwas anderes: nichts geht verloren */
+  for (const [p, n, g] of [[phone, "Miso", "ko"], [anna, "Nori", "sn"]]) await p.page.evaluate(([n, g]) => { learn({ n, s: S.sel }, g); save() }, [n, g]);
+  for (const p of [phone, anna, phone]) { await p.page.evaluate(() => sync()); await p.synced() }
+  for (const p of [phone, anna]) await expect.poll(() => p.page.evaluate(() => ["Tahini", "Miso", "Nori"].map(n => guess(n, S.sel)))).toEqual(["ko", "ko", "sn"]);
+  const ben = await newPhone(); await ben.open("#secret=" + await phone.secret()); await ben.$("#nms").click(); await expect.poll(() => ben.page.evaluate(() => guess("Nori", S.sel))).toBe("sn");
+});
+
+test("Erledigtes räumt sich nach sieben Tagen auf und wird vorher wiederverwendet", async ({ phone, newPhone }) => {
+  await phone.start(); await phone.add("Milch 2, Brot, Tee"); const age = (n, d) => phone.page.evaluate(([n, d]) => { const i = S.items.find(x => x.n === n); i.d = true; i.t = Date.now() - d * 864e5; save(); render() }, [n, d]);
+  await age("Milch", 3); await age("Brot", 8); await phone.page.evaluate(() => sync()); await phone.has("Milch|2|x", "Tee"); await phone.synced();
+  await phone.add("Milch"); await phone.has("Milch", "Tee"); expect(await phone.page.evaluate(() => S.items.filter(i => i.n === "Milch").length)).toBe(1); await phone.synced();
+  const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.has("Milch", "Tee");
+});
+
+test("Volle Liste: klare Meldung statt „Keine Verbindung“, nichts geht verloren", async ({ phone, server }) => {
+  await phone.start(); await phone.add("Milch"); await phone.synced(); server.max = server.rows(await phone.page.evaluate(() => L.id)).size;
+  await phone.add("Brot"); await expect(phone.$("#cl svg")).toBeVisible(); await expect(phone.$("#cl")).toHaveAccessibleName(/Die Liste ist voll/); await phone.has("Milch", "Brot");
+  server.max = 0; await phone.page.evaluate(() => sync()); await phone.synced(); await expect(phone.$("#cl svg")).toBeHidden();
+  /* Obergrenze auf dem Gerät: Neues wird abgelehnt, statt beim nächsten Öffnen zu verschwinden */
+  await phone.page.evaluate(() => { LIM.items = 2 }); await phone.add("Tee"); await expect(phone.$("#ts")).toContainText("Die Liste ist voll"); await phone.has("Milch", "Brot");
+});
+
+test("Steht die Echtzeit-Verbindung, fragt die App seltener nach. Meldungen vor dem Beitritt gehen nicht verloren", async ({ phone, newPhone, server }) => {
+  await phone.start(); await phone.synced(); await expect.poll(() => phone.page.evaluate(() => RT.ok)).toBe(true);
+  const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed(); await anna.synced(); await expect.poll(() => anna.page.evaluate(() => RT.ok)).toBe(true);
+  await anna.page.evaluate(() => { RT.close(); RT.late = false; RT.ping(); S.items.push({ id: uid(), n: "Tee", a: "", s: S.sel, d: false, t: now() }); save() }); await anna.synced(); await anna.page.evaluate(() => RT.open()); await phone.has("Tee");
+  await phone.page.evaluate(() => { SY.k.iweg = 1; return sync() }); expect(await phone.page.evaluate(() => "iweg" in SY.k)).toBe(false);
+});
