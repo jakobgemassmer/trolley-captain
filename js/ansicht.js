@@ -24,12 +24,12 @@ let EX=null,XG=false,FL=null,RD=false;
 const HOLD=new Set();
 const row=i=>`<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true">Löschen</div><div class="it${i.d?" d":""}${FL===i.id?" hi":""}"><button class="ck" role="checkbox" aria-checked="${i.d?"true":"false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d&&S.view==="all"&&!HOLD.has(i.id)?`<small> · ${esc(st(sid(i)).name)}</small>`:""}${i.o?`<small class="nt">${esc(i.o)}</small>`:""}</span>${i.q?`<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>`:""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${EX===i.id}">${IC.more}</button></div>${EX===i.id?panel(i):""}</div>`;
 function panel(i){
-  const s=st(sid(i)),a=s.aisles.find(x=>x.id===i.a);
+  const s=st(sid(i)),g=gangVon(i),a=s.aisles.find(x=>x.id===g);
   return `<div class="ex"><label class="fl" for="xn">Produkt</label><input class="fi" id="xn" value="${esc(i.n)}" maxlength="${LIM.name}" autocomplete="off" enterkeyhint="done">`
     +`<div class="qr1"><label class="fl" for="xq">Menge</label><div class="stp"><button id="xm" aria-label="Weniger"${i.q?"":" disabled"}>${IC.minus}</button><input id="xq" value="${esc(i.q||"1")}" maxlength="${LIM.q}" autocomplete="off" enterkeyhint="done"><button id="xp" aria-label="Mehr">${IC.plus}</button></div></div>`
     +`<label class="fl" for="xo">Notiz</label><input class="fi" id="xo" value="${esc(i.o||"")}" maxlength="${LIM.note}" placeholder="z. B. laktosefrei" autocomplete="off" enterkeyhint="done">`
     +(S.stores.length>1?`<p class="fl">Geschäft</p><div class="chips">${S.stores.map(x=>`<button class="chip${x.id===s.id?" on":""}" data-s="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`:"")
-    +(s.s?`<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${XG?s.aisles.map(x=>`<button class="chip${x.id===i.a?" on":""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join(""):`<button class="chip on" id="xg">${aisleHtml(a||{id:"so",name:CFG.texte.rest})}</button><button class="chip" id="xg2">Ändern</button>`}</div>`:"")
+    +(s.s?`<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${XG?s.aisles.map(x=>`<button class="chip${x.id===g?" on":""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join(""):`<button class="chip on" id="xg">${aisleHtml(a||{id:"so",name:CFG.texte.rest})}</button><button class="chip" id="xg2">Ändern</button>`}</div>`:"")
     +`<div class="exb"><button class="del" id="xd">Löschen</button><button class="fin" id="xf">Fertig</button></div></div>`;
 }
 const opn=l=>l.filter(i=>!i.d).length;
@@ -41,8 +41,9 @@ function grpRow(id,name,l,e,named){
 function grp(s,l){
   let h="";
   if(s.s){
-    s.aisles.forEach(a=>{const x=l.filter(i=>i.a===a.id);if(x.length)h+=grpRow(a.id,a.name,x,a.e,true)});
-    const r=l.filter(i=>!has(s,i.a));if(r.length)h+=grpRow("so",CFG.texte.rest,r,"",true);
+    const g=new Map(l.map(i=>[i,gangVon(i)]));
+    s.aisles.forEach(a=>{const x=l.filter(i=>g.get(i)===a.id);if(x.length)h+=grpRow(a.id,a.name,x,a.e,true)});
+    const r=l.filter(i=>!g.get(i));if(r.length)h+=grpRow("so",CFG.texte.rest,r,"",true);
     return h;
   }
   /* Ohne Sortierung bleibt die Reihenfolge. Nur was ohnehin untereinander steht und zusammengehört, teilt sich ein Zeichen. */

@@ -102,3 +102,53 @@ test("Eine ältere Version der App im selben Haushalt funktioniert weiter", asyn
   await alt.page.evaluate(async () => { const i = S.items[0], t = newer(i.t); await post(L, [["i" + i.id, { n: i.n, a: i.a, s: i.s, d: 1, x: 0, t, q: "2" }, t, false]]) });
   await phone.page.evaluate(() => sync()); await phone.has("Milch|2|x"); await phone.row("Milch").locator(".ck").click(); await phone.synced(); await alt.page.evaluate(() => sync()); await alt.has("Milch|2");
 });
+
+test("Rückgängig lässt den Haken stehen, den inzwischen jemand anderes gesetzt hat", async ({ phone, newPhone }) => {
+  await phone.start(); await phone.add("Milch 2, Brot 3"); await phone.synced();
+  const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed(); await anna.has("Milch|2", "Brot|3"); await anna.synced(); await expect(phone.$("#ts")).toContainText("jetzt dabei");
+  await phone.page.evaluate(() => { toastOff = () => {} }); /* Hinweis stehen lassen */
+  await phone.add("Milch"); await phone.synced(); await anna.page.evaluate(() => sync()); await anna.has("Milch|3", "Brot|3"); await anna.row("Milch").locator(".ck").click(); await anna.synced();
+  await phone.page.evaluate(() => sync()); await phone.has("Milch|3|x", "Brot|3"); await phone.$("#ts button").click(); await phone.has("Milch|2|x", "Brot|3"); await phone.synced();
+  /* Löschen rückgängig: Die neue Menge der anderen bleibt */
+  await phone.page.evaluate(() => { const i = S.items.find(i => i.n === "Brot"); window.zurueck = undoer([i], true); kill(i); i.q = "5"; edited(i); zurueck() }); await phone.has("Milch|2|x", "Brot|5"); await phone.synced(); await anna.page.evaluate(() => sync()); await anna.has("Milch|2|x", "Brot|5");
+});
+
+test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", async ({ phone }) => {
+  await phone.start(["REWE", "dm"]); await phone.add("Milch"); await phone.synced();
+  const r = await phone.page.evaluate(() => {
+    const s0 = S.stores[0], errs = [], out = []; s0.s = 1; s0.aisles = defA(); save = () => {}; const base = JSON.stringify(S), id = s0.id; addEventListener("error", e => { errs.push(e.message); e.preventDefault() });
+    const row = k => $("gl").children[3].querySelector(k), open = { Gänge: () => aisleSheet(id), Emojis: () => { aisleSheet(id); TAP[".em"](0, row("[data-em]")) }, Griff: () => { aisleSheet(id); TAP[".h"](0, row("[data-h]")) }, neu: () => { aisleSheet(id); newAisleSheet() }, Geschäfte: setSheet };
+    const gone = { Gang: () => S.stores[0].aisles.splice(3, 1), Geschäft: () => { S.gone[id] = now(); dropStore(id) } };
+    /* Jeden Knopf und jedes Feld einmal bedienen */
+    for (const o in open) for (const g in gone) for (let k = 0, n = 1; k < Math.min(n, 60); k++) {
+      S = fin(JSON.parse(base)); EMO_OPEN = HND_OPEN = null; NSO = false; DRC = 0; open[o](); gone[g](); const l = [...$("sh").querySelectorAll("button:not(:disabled),input")], e = l[k]; n = l.length; errs.length = 0;
+      if (e.tagName === "INPUT") { e.value = "Test"; e.dispatchEvent(new Event("change", { bubbles: true })) } else e.click();
+      if (errs.length) out.push([o, g, e.id || JSON.stringify(e.dataset), ...errs].join(" "));
+      if (o === "Griff" && g === "Gang" && S.stores[0].aisles.length < 11) out.push("falscher Gang gelöscht");
+    }
+    return out;
+  });
+  expect(r).toEqual([]);
+});
+
+test("Gang oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen bleiben", async ({ phone, newPhone }) => {
+  await phone.start(["REWE", "dm"]); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); S.sel = S.stores[1].id; save(); render() }); await phone.add("Seife"); await phone.page.evaluate(() => { S.sel = S.stores[0].id; render() }); await phone.add("Milch"); await phone.synced();
+  const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed(); await anna.has("Seife", "Milch"); await anna.synced();
+  const gang = p => p.page.evaluate(() => { const i = S.items.find(i => i.n === "Milch"); return [gangVon(i), i.a, i.t] }), da = await gang(phone); expect(da[0]).toBeTruthy();
+  /* Gang weg und wieder da: überall wie vorher */
+  await phone.page.evaluate(id => { const s = S.stores[0]; s.aisles = s.aisles.filter(a => a.id !== id); touch(s); save(); render() }, da[0]); await phone.synced(); await anna.page.evaluate(() => sync()); await expect.poll(async () => (await gang(anna))[0]).not.toBe(da[0]); expect(await gang(anna)).toEqual(await gang(phone));
+  await phone.page.evaluate(() => { ce = S.stores[0].id; TAP.nd(); closeSheet() }); await phone.synced(); await anna.page.evaluate(() => sync()); await expect.poll(() => gang(anna)).toEqual(da); expect(await gang(phone)).toEqual(da);
+  /* Anna ist ohne Netz, während die Menge steigt und das Geschäft verschwindet */
+  const weg = r => r.abort(); await anna.page.context().route(/supabase\.co/, weg);
+  await phone.page.evaluate(() => { const i = S.items.find(i => i.n === "Seife"), s = S.stores[1]; i.q = "4"; edited(i); S.gone[s.id] = newer(s.t); dropStore(s.id); save(); render() }); await phone.synced();
+  await anna.page.context().unroute(/supabase\.co/, weg); await anna.page.evaluate(() => sync()); await anna.has("Seife|4", "Milch"); await anna.synced(); await phone.page.evaluate(() => sync()); await phone.has("Seife|4", "Milch");
+});
+
+test("Neuer Gang bleibt, wenn gleichzeitig jemand ohne Netz umsortiert", async ({ phone, newPhone }) => {
+  await phone.start(["REWE"]); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); save(); render() }); await phone.add("Milch"); await phone.synced();
+  const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed(); await anna.has("Milch"); await anna.synced();
+  const weg = r => r.abort(), gaenge = p => p.page.evaluate(() => S.stores[0].aisles.map(a => a.name)); await anna.page.context().route(/supabase\.co/, weg);
+  await phone.page.evaluate(() => { const s = S.stores[0], i = S.items[0]; s.aisles.push({ id: "grill", name: "Grillen" }); touch(s); i.a = "grill"; edited(i); save(); render() }); await phone.synced();
+  await anna.page.waitForTimeout(20); await anna.page.evaluate(() => { const s = S.stores[0]; s.aisles.reverse(); touch(s); save(); render() });
+  await anna.page.context().unroute(/supabase\.co/, weg); await anna.page.evaluate(() => sync()); await expect.poll(() => gaenge(anna)).toContain("Grillen"); await anna.synced(); await phone.page.evaluate(() => sync()); await expect.poll(() => gaenge(phone)).toEqual(await gaenge(anna));
+});

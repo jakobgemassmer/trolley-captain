@@ -48,7 +48,8 @@ function setSheet(){
 }
 /* Gänge eines Geschäfts. Offen ist höchstens eins: die Emojis eines Gangs (EMO_OPEN) oder seine Knöpfe hinter dem Griff (HND_OPEN) */
 function aisleSheet(id){
-  ce=id;const s=st(id),n=s.aisles.length;
+  ce=id;const s=st(id);if(!s)return setSheet(); /* inzwischen von jemand anderem gelöscht */
+  const n=s.aisles.length;
   const zeile=(a,x)=>{const tx=splitName(a.name)[1],em=EMO_OPEN===a.id,h=HND_OPEN===a.id;
     return `<div class="gw" data-a="${esc(a.id)}"><div class="ar gg"><button class="em${em?" on":""}" data-em="1" aria-label="Emojis von ${esc(tx)} ändern" aria-expanded="${em}">${signHtml(signOf(a))}</button><input value="${esc(tx)}" aria-label="Name des Gangs"><button class="hd" data-h="1" aria-label="${esc(tx)} verschieben oder löschen" aria-expanded="${h}">${IC.grip}</button></div>`
       +(h?`<div class="ar gt"><button data-m="-1"${x?"":" disabled"}>${IC.up}Nach oben</button><button data-m="1"${x<n-1?"":" disabled"}>${IC.dn}Nach unten</button><button data-m="x" aria-label="Gang löschen">${IC.x}Löschen</button></div>`:"")
@@ -79,7 +80,7 @@ function emoDraw(){
 }
 /* Neuer Gang: passende Vorschläge beim Tippen, sonst ein eigener Name */
 function newAisleSheet(){
-  const s=st(ce);if(s.aisles.length>=LIM.aisles)return toast("Höchstens "+LIM.aisles+" Gänge");
+  const s=st(ce);if(!s)return setSheet();if(s.aisles.length>=LIM.aisles)return toast("Höchstens "+LIM.aisles+" Gänge");
   EMO_OPEN=HND_OPEN=null;
   sheet(`<h2>Neuer Gang</h2><p class="hint">Für ${esc(s.name)}. Du kannst ihn danach an seinen Platz ziehen.</p><input class="fi" id="ann" placeholder="Name, z. B. Käsetheke" maxlength="${LIM.aname-12}" autocomplete="off" enterkeyhint="done" aria-label="Name des Gangs"><div id="ans">${aisleSug("")}</div><button class="skip" id="anx">Abbrechen</button>`);
   $("sh").scrollTop=0;$("ann").focus();
@@ -142,18 +143,21 @@ $("sh").addEventListener("pointerup",drEnd);$("sh").addEventListener("pointercan
 $("sh").addEventListener("keydown",e=>{const m={ArrowUp:-1,ArrowDown:1}[e.key];if(m&&e.target.dataset.h){e.preventDefault();aisleMove(m,e.target.closest(".gw").dataset.a,"[data-h]")}});
 /* Geschäft entfernen: Produkte wandern ins erste verbleibende Geschäft */
 function dropStore(id){
-  const x=S.stores.findIndex(s=>s.id===id);if(x<0||S.stores.length<2)return;
-  const f=S.stores[x===0?1:0].id;
-  S.items.forEach(i=>{if(i.s===id){i.s=f;i.a=guess(i.n,f);edited(i)}});
+  if(!cutStore(id))return;
+  const f=S.stores[0].id;S.items.forEach(i=>{if(i.s===id){i.s=f;i.a=guess(i.n,f);edited(i)}});
+}
+/* Nur das Geschäft selbst entfernen, wenn es jemand anderes gelöscht hat */
+function cutStore(id){
+  const x=S.stores.findIndex(s=>s.id===id);if(x<0||S.stores.length<2)return false;
   S.stores.splice(x,1);
   if(!st(S.sel))S.sel=S.stores[0].id;
   if(S.view!=="all"&&!st(S.view))S.view="all";
+  return true;
 }
 /* Sortierung nach Gängen ein und aus. Beim ersten Mal kommen die Standard-Gänge dazu. */
 function sortToggle(s){
   s.s=s.s?0:1;touch(s);
   const first=s.s&&!s.aisles.length;if(first)s.aisles=defA();
-  if(s.s)regroup(s,true);
   save();render();if(first)aisleSheet(s.id);else setSheet();
 }
 function storeDel(s){
@@ -164,8 +168,8 @@ function storeDel(s){
 }
 /* m = x löscht den Gang, -1 und 1 verschieben ihn. Danach steht der Fokus wieder auf demselben Knopf. */
 function aisleMove(m,id,f=`[data-m="${m}"]`){
-  const s=st(ce),l=s.aisles,x=l.findIndex(a=>a.id===id),y=x+Number(m);
-  if(m==="x")l.splice(x,1);else{if(!l[x]||!l[y])return;[l[x],l[y]]=[l[y],l[x]]}
+  const s=st(ce),l=s?s.aisles:[],x=l.findIndex(a=>a.id===id),y=x+Number(m);if(x<0)return aisleSheet(ce);
+  if(m==="x")l.splice(x,1);else{if(!l[y])return;[l[x],l[y]]=[l[y],l[x]]}
   touch(s);save();render();aisleSheet(ce);
   const g=[...$("gl").children].find(e=>e.dataset.a===id),b=g&&(g.querySelector(f+":not(:disabled)")||g.querySelector("[data-h]"));if(b){b.focus({preventScroll:true});g.scrollIntoView({block:"nearest"})}
 }
@@ -174,10 +178,10 @@ Object.assign(TAP,{
   ".ob":n=>{const x=OBSEL.indexOf(n);if(x<0)OBSEL.push(n);else OBSEL.splice(x,1);obSheet()},
   oba:obAdd,obk:obDone,obs(){S.ob=0;OBSEL=[];save();closeSheet();coachList()},
   ms:setSheet,ns(){NSO=true;setSheet()},".ns":newStore,nsa(){newStore($("nsn").value)},
-  ".e":(_,b)=>aisleSheet(storeAt(b).id),".g":(_,b)=>sortToggle(storeAt(b)),
-  ".m":(m,b)=>{const a=b.closest(".gw");if(a)aisleMove(m,a.dataset.a);else storeDel(storeAt(b))},
+  ".e":(_,b)=>aisleSheet(b.closest(".sr").dataset.s),".g":(_,b)=>{const s=storeAt(b);if(s)sortToggle(s);else setSheet()},
+  ".m":(m,b)=>{const a=b.closest(".gw");if(a)aisleMove(m,a.dataset.a);else{const s=storeAt(b);if(s)storeDel(s);else setSheet()}},
   na:newAisleSheet,anx(){aisleSheet(ce)},".an":aisleAdd,back(){EMO_OPEN=HND_OPEN=null;setSheet()},
-  nd(){const s=st(ce);defA().forEach(a=>{if(!has(s,a.id)&&s.aisles.length<LIM.aisles)s.aisles.push(a)});touch(s);regroup(s,true);save();render();aisleSheet(ce)},
+  nd(){const s=st(ce);if(!s)return setSheet();defA().forEach(a=>{if(!has(s,a.id)&&s.aisles.length<LIM.aisles)s.aisles.push(a)});touch(s);save();render();aisleSheet(ce)},
   ".em":(_,b)=>{const id=b.closest(".gw").dataset.a;EMO_OPEN=EMO_OPEN===id?null:id;HND_OPEN=null;SLOT=0;aisleSheet(ce)},
   ".h":(_,b)=>{if(now()-DRC<350)return;const id=b.closest(".gw").dataset.a;HND_OPEN=HND_OPEN===id?null:id;EMO_OPEN=null;aisleSheet(ce)},
   ".set":t=>{emoSet(t.split(" "))},".sl":x=>{SLOT=Number(x);emoDraw()},".pe":e=>emoSet(null,e),

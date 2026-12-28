@@ -1,7 +1,7 @@
 const { test, expect } = require("./helfer");
 
 /* Geschäft nach Gängen sortieren, wie mit dem Kompass-Schalter */
-const aisles = p => p.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); regroup(s); save(); render() });
+const aisles = p => p.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); save(); render() });
 
 test("Mehrere Zeilen einfügen: Vorschau, Vorhandenes abgewählt", async ({ phone }) => {
   await phone.start(); await phone.add("Butter"); await phone.$("#in").focus();

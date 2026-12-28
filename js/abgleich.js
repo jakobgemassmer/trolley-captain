@@ -28,7 +28,7 @@ function compare(ids,y){
   if(!ids.has("mlist")){y.k={};return} /* Liste fehlt dort ganz: alles wieder hochladen */
   const lost=(rid,t)=>!ids.has(rid)&&rid in y.k&&t<=y.k[rid];
   S.items=S.items.filter(i=>!lost("i"+i.id,i.t));
-  S.stores.filter(s=>lost("s"+s.id,s.t||0)).forEach(s=>dropStore(s.id));
+  S.stores.filter(s=>lost("s"+s.id,s.t||0)).forEach(s=>cutStore(s.id));
   Object.keys(y.k).forEach(k=>{if(!ids.has(k))delete y.k[k]});
 }
 async function pull(c){
@@ -89,11 +89,13 @@ function merge(p){
   const alOf=id=>{const x=ps.get(id);return x&&x.aisles||[]};
   /* erst neue Geschäfte übernehmen, dann gelöschte entfernen */
   ps.forEach(x=>{if(!x.x&&!st(x.id)&&!(S.gone[x.id]>=x.t)&&S.stores.length<LIM.stores)S.stores.push({id:x.id,name:x.name,s:x.s,aisles:x.s?alOf(x.id).map(a=>({...a})):[],t:x.t})});
-  ps.forEach(x=>{if(!x.x)return;if(!(S.gone[x.id]>=x.t))S.gone[x.id]=x.t;const s=st(x.id);if(s&&x.t>=(s.t||0))dropStore(x.id)});
+  ps.forEach(x=>{if(!x.x)return;if(!(S.gone[x.id]>=x.t))S.gone[x.id]=x.t;const s=st(x.id);if(s&&x.t>=(s.t||0))cutStore(x.id)});
   S.stores.forEach(s=>{const x=ps.get(s.id);if(x&&x.aisles&&x.t>(s.t||0)){
-    s.name=x.name;s.s=x.s;s.aisles=x.aisles.map(a=>({...a}));s.t=x.t;
-    regroup(s)}});
-  rows.forEach(r=>{if(r.x)return;const s=st(r.s);if(s&&s.s&&r.a&&!has(s,r.a)&&s.aisles.length<LIM.aisles){const f=alOf(s.id).find(a=>a.id===r.a);if(f)s.aisles.push({...f})}});
+    s.name=x.name;s.s=x.s;s.aisles=x.aisles.map(a=>({...a}));s.t=x.t}});
+  /* Hat jemand einen Gang angelegt, während hier derselbe Laden geändert wurde, bleibt er erhalten. Nur aus Zeilen, die dieses
+     Gerät noch nicht kannte: Sonst käme ein gerade gelöschter Gang gleich wieder. */
+  const frisch=id=>ps.has(id)&&ps.get(id).t>(SY.k["s"+id]||0);
+  rows.forEach(r=>{if(r.x)return;const s=st(r.s);if(s&&s.s&&r.a&&!has(s,r.a)&&frisch(s.id)&&s.aisles.length<LIM.aisles){const f=alOf(s.id).find(a=>a.id===r.a);if(f)s.aisles.push({...f})}});
   const by=new Map(S.items.map(i=>[i.id,i]));
   rows.forEach(r=>{
     const o=by.get(r.id);
@@ -102,6 +104,8 @@ function merge(p){
     const it={id:r.id,n:r.n,a:r.a,s:r.s,d:!!r.d,t:r.t,ct:r.ct,dt:r.dt};if(r.x)it.x=1;if(r.q)it.q=r.q;if(r.o)it.o=r.o;
     S.items.push(it);by.set(r.id,it);if(!r.x)hbump(S.hist,r.n)
   });
+  /* Produkte gelöschter Geschäfte umziehen. Erst jetzt, sonst würde der Umzug neuere Angaben der anderen überschreiben. */
+  S.items.forEach(i=>{if(!i.x&&S.gone[i.s]&&!st(i.s)){i.s=S.stores[0].id;i.a=guess(i.n,i.s);edited(i)}});
   /* Gleiches Produkt gleichzeitig auf zwei Geräten eingetragen: Alle Geräte behalten denselben Eintrag (kleinste Kennung) */
   const neu=new Set(rows.filter(r=>!r.x&&!r.d).map(r=>r.id)),keep=new Map();
   S.items.filter(i=>!i.x&&!i.d).sort((a,b)=>a.id<b.id?-1:1).forEach(i=>{

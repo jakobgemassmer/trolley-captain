@@ -41,15 +41,20 @@ const kill=i=>{i.x=1;touch(i)};
 /* Löschen mit Rückgängig */
 function del(l,msg){
   if(!l.length)return;
-  const u=undoer(l);l.forEach(kill);EX=null;save();render();
+  const u=undoer(l,true);l.forEach(kill);EX=null;save();render();
   toast(msg||(l.length>1?l.length+" Produkte entfernt":l[0].n+" gelöscht"),0,{t:"Rückgängig",f:u});
 }
-/* Merkt sich den Zustand von Einträgen und gibt eine Funktion zurück, die ihn wiederherstellt */
-function undoer(items){
+/* Merkt sich Einträge und gibt eine Funktion zurück, die sie wiederherstellt. Der Haken bleibt, wie er dann ist: Den kann
+   inzwischen jemand anderes gesetzt haben. Nach dem Löschen (nurX) gilt das auch für Menge und Notiz. */
+function undoer(items,nurX){
   const c=L,b=items.map(i=>({...i}));
   return()=>{
     if(L!==c)return;
-    b.forEach(o=>{const x=S.items.find(y=>y.id===o.id);if(!x)return;const t=newer(x.t),k=y=>[y.n,y.a,y.s,y.q,y.o].join("\n"),ct=k(x)===k(o)?x.ct:t,dt=x.d===o.d?x.dt:t;Object.keys(x).forEach(k=>delete x[k]);Object.assign(x,o,{t,ct,dt})});
+    b.forEach(o=>{
+      const x=S.items.find(y=>y.id===o.id);if(!x)return;
+      if(o.x)x.x=1;else delete x.x;touch(x);if(nurX)return;
+      ["n","a","s","q","o"].forEach(k=>{if(o[k]===undefined)delete x[k];else x[k]=o[k]});x.ct=x.t;
+    });
     save();render();
   };
 }
@@ -60,9 +65,9 @@ let ht;
    l = die letzten Einkäufe, no = abgelehnter Vorschlag */
 const wayOf=s=>S.way[s.id]||(S.way[s.id]={c:[],ct:0,l:[],no:""});
 function wayTick(i){
-  const s=st(sid(i));if(!s.s||!has(s,i.a))return;
+  const s=st(sid(i)),g=gangVon(i);if(!g)return;
   const w=wayOf(s);if(w.c.length&&now()-w.ct>CFG.frist.einkauf)wayEnd(s);
-  if(!w.c.includes(i.a))w.c.push(i.a);w.ct=now();
+  if(!w.c.includes(g))w.c.push(g);w.ct=now();
 }
 /* Einkauf zu Ende: Er zählt ab drei verschiedenen Gängen */
 function wayEnd(s){const w=S.way[s.id];if(!w)return;if(w.c.length>2)w.l=[...w.l,w.c].slice(-5);w.c=[]}

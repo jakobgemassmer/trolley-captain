@@ -105,8 +105,9 @@ function guess(n,sd){
   if(l&&has(s,l[0]))return l[0];
   return mapAisle(s,catAisle(n));
 }
-/* Produkte ohne passenden Gang neu zuordnen. own = eigene Änderung, die auch andere bekommen sollen */
-function regroup(s,own){S.items.forEach(i=>{if(!i.x&&sid(i)===s.id&&!has(s,i.a)){i.a=guess(i.n,s.id);if(own)edited(i)}})}
+/* Gang, in dem ein Produkt steht. Gibt es seinen Gang nicht (mehr), zählt die Vermutung. Sie wird nie gespeichert:
+   Alle Handys rechnen sie aus denselben Daten aus und zeigen deshalb dasselbe. */
+const gangVon=i=>{const s=st(sid(i));return s&&s.s?has(s,i.a)?i.a:guess(i.n,s.id):""};
 /* Gang eines Produkts merken. Gilt je Geschäft und für alle, die die Liste nutzen. */
 function learn(i,aisle){
   const k=sid(i)+"|"+clean(i.n).toLowerCase();if(k.includes("__proto__"))return;
