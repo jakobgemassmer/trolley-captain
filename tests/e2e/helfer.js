@@ -4,7 +4,7 @@ const { expect } = base;
 /* Ersatz für Supabase mit denselben Regeln wie die echte Datenbank: Kennung im Kopf, nur neuere Stände
    überschreiben, updated_at als Zeiger, Echtzeit-Nachrichten. Kein Test spricht mit der echten Datenbank. */
 class Server {
-  constructor() { this.lists = new Map(); this.offline = false; this.delay = 0; this.clock = Date.now() - 1000; this.sockets = new Set() }
+  constructor() { this.lists = new Map(); this.offline = false; this.hang = false; this.delay = 0; this.clock = Date.now() - 1000; this.sockets = new Set() }
   rows(id) { if (!this.lists.has(id)) this.lists.set(id, new Map()); return this.lists.get(id) }
   async attach(context) {
     await context.route(/supabase\.co/, r => this.http(r));
@@ -12,6 +12,7 @@ class Server {
       const me = { ws, topic: "" }; this.sockets.add(me); ws.onClose(() => this.sockets.delete(me));
       ws.onMessage(raw => {
         const m = JSON.parse(raw); if (m.event === "phx_join") me.topic = m.topic;
+        if (m.event === "phx_join" || m.event === "heartbeat") ws.send(JSON.stringify({ topic: m.topic, event: "phx_reply", ref: m.ref, payload: { status: "ok", response: {} } }));
         if (m.event === "broadcast" && !this.offline) for (const s of this.sockets) if (s !== me && s.topic === m.topic) s.ws.send(raw);
       });
     });
@@ -20,33 +21,26 @@ class Server {
     const req = route.request(), url = new URL(req.url()), list = req.headers()["x-list-id"], headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     if (this.offline) return route.abort();
+    if (this.hang) return; /* keine Antwort, wie bei einem Balken Empfang */
     if (this.delay) await new Promise(f => setTimeout(f, this.delay));
     const table = url.pathname.split("/").pop();
-    if (CATALOG[table]) return route.fulfill({ json: CATALOG[table], headers });
     if (table !== "items" || !list) return route.fulfill({ status: 404, headers, json: {} });
     const rows = this.rows(list);
     if (req.method() === "POST") {
       const body = JSON.parse(req.postData());
+      if (this.max && body.some(x => !rows.has(x.id)) && rows.size + body.length > this.max) return route.fulfill({ status: 400, headers, json: { message: "Liste ist voll" } });
       if (body.some(x => x.list_id !== list || !/^[A-Za-z0-9_-]{1,24}$/.test(x.id) || x.data.length < 32 || x.data.length > 16384)) return route.fulfill({ status: 400, headers, json: {} });
       for (const x of body) { const o = rows.get(x.id); if (o && x.t < o.t) continue; this.clock = Math.max(this.clock + 1, Date.now()); rows.set(x.id, { ...x, updated_at: new Date(this.clock).toISOString() }) }
       return route.fulfill({ status: 201, headers, body: "" });
     }
     if (req.method() === "DELETE") { const lim = Math.min(Date.now() - 30 * 864e5, Date.parse(url.searchParams.get("updated_at").slice(3))); for (const [id, x] of rows) if (x.deleted && Date.parse(x.updated_at) < lim) rows.delete(id) }
     if (req.method() !== "GET") return route.fulfill({ status: 204, headers });
-    const since = url.searchParams.get("updated_at"), like = url.searchParams.get("id");
-    const out = [...rows.values()].filter(x => (!since || Date.parse(x.updated_at) > Date.parse(since.replace(/^gte?\./, ""))) && (like !== "like.i*" || x.id[0] === "i") && (!/^eq\./.test(like || "") || x.id === like.slice(3)));
+    const since = url.searchParams.get("updated_at"), like = url.searchParams.get("id"), or = url.searchParams.get("or");
+    if (or && or !== "(id.like.i*,id.eq.mname)") return route.fulfill({ status: 400, headers, json: {} });
+    const out = [...rows.values()].filter(x => (!since || Date.parse(x.updated_at) > Date.parse(since.replace(/^gte?\./, ""))) && (!or || x.id[0] === "i" || x.id === "mname") && (!/^eq\./.test(like || "") || x.id === like.slice(3)));
     return route.fulfill({ json: out.sort((a, b) => a.updated_at < b.updated_at ? -1 : 1), headers });
   }
 }
-const AISLES = [["ob", "🍎", "Obst", "obst"], ["br", "🥖", "Brot & Backwaren", "brot back"], ["gm", "🥦", "Gemüse", "gemüse"], ["fl", "🥩", "Fleisch & Fisch", "fleisch"], ["mi", "🧀", "Milch & Käse", "milch käse"], ["ko", "🥫", "Konserven & Nudeln", "konserv nudel"], ["ge", "🥤", "Getränke", "getränk"], ["ha", "🧻", "Haushalt & Drogerie", "haushalt drogerie"]];
-const PRODUCTS = [["Käse", "mi"], ["Milch", "mi"], ["Butter", "mi"], ["Eier", "mi"], ["Brot", "br"], ["Joghurt", "mi"], ["Kartoffeln", "gm"], ["Äpfel", "ob"], ["Nudeln", "ko"], ["Kaffee", "ge"], ["Apfelsaft", "ge"], ["Hackfleisch", "fl"]];
-const CATALOG = {
-  product_catalog: PRODUCTS.map(([term, aisle], rank) => ({ term, aisle, suggest: true, rank })),
-  store_catalog: [["EDEKA", "Supermärkte und Biomärkte"], ["REWE", "Supermärkte und Biomärkte"], ["dm", "Drogerien"]].map(([name, category], rank) => ({ name, aliases: [], rank, category })),
-  default_aisles: AISLES.map(([id, emoji, name, keywords]) => ({ id, emoji, name, keywords })),
-  emoji_choices: [{ emoji: "🍎", keywords: "obst" }],
-};
-
 /* Ein Handy mit eigenem Speicher. Fehler in der App lassen den Test scheitern. */
 class Phone {
   constructor(page) { this.page = page; this.errors = []; page.on("pageerror", e => this.errors.push(e.message)); page.on("console", m => { if (/Content Security Policy|Uncaught/.test(m.text())) this.errors.push(m.text()) }) }

@@ -1,18 +1,15 @@
-const C="trolley-captain";
-const F=["./","index.html","kern.js","app.js","style.css","manifest.webmanifest","icons/favicon.svg","icons/favicon.png","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-192.png","icons/icon-maskable-512.png"];
-self.addEventListener("install",e=>{
-  e.waitUntil(caches.open(C)
-    .then(c=>Promise.all(F.map(u=>fetch(new Request(u,{cache:"reload"})).then(r=>{if(r.ok)return c.put(u,r)}))))
-    .then(()=>self.skipWaiting()));
-});
-self.addEventListener("activate",e=>{
-  e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));
-});
-// Netz zuerst: immer die neueste Version laden, der Cache dient nur offline
+/* Offline-Speicher. Die App startet immer aus dem Speicher und damit auch bei schlechtem Empfang sofort.
+   Eine neue Version lädt im Hintergrund und gilt ab dem nächsten Start. Beim Veröffentlichen ersetzt die
+   GitHub-Action „dev“ durch die Kennung des Commits. Bei „dev“ kommt alles frisch vom Rechner. */
+const V="dev",C="trolley-captain-"+V;
+const F=["./","index.html","kern.js","app.js","style.css","manifest.webmanifest","daten/katalog.json","vendor/jsQR.js","icons/favicon.svg","icons/favicon.png","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-192.png","icons/icon-maskable-512.png"];
+/* Ganz oder gar nicht: Fehlt eine Datei, bleibt die alte Version vollständig in Betrieb */
+self.addEventListener("install",e=>e.waitUntil(caches.open(C).then(c=>Promise.all(F.map(async u=>{
+  const r=await fetch(new Request(u+"?v="+V,{cache:"reload"}));if(!r.ok)throw new Error(u);
+  await c.put(u,r);
+}))).then(()=>self.skipWaiting())));
+self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener("fetch",e=>{
-  if(e.request.method!=="GET"||new URL(e.request.url).origin!==location.origin)return;
-  e.respondWith(fetch(e.request,{cache:"no-cache"}).then(r=>{
-    if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}
-    return r;
-  }).catch(()=>caches.match(e.request,{ignoreSearch:true}).then(r=>r||Response.error())));
+  if(V==="dev"||e.request.method!=="GET"||new URL(e.request.url).origin!==location.origin)return;
+  e.respondWith(caches.open(C).then(c=>c.match(e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request)));
 });

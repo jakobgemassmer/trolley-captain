@@ -60,6 +60,9 @@ jobs:
           mkdir _site
           # Alle Dateien außer Tests, Werkzeug und README
           git ls-files -z | grep -zvE '^(\.|tests/|package(-lock)?\.json$|playwright\.config\.js$|README\.md$)' | xargs -0 cp --parents -t _site
+          # Version für den Offline-Speicher
+          sed -i "s/^const V=\"dev\"/const V=\"${GITHUB_SHA::12}\"/" _site/sw.js
+          grep -q "^const V=\"${GITHUB_SHA::12}\"" _site/sw.js || { echo "::error::Version in sw.js fehlt"; exit 1; }
           # Alles, was die App offline braucht (Liste in sw.js), muss dabei sein
           for f in $(grep '^const F=' sw.js | grep -o '"[^"]*"' | tr -d '"'); do test -e "_site/$f" || { echo "::error::$f fehlt"; exit 1; }; done
           find _site -type f | sort
