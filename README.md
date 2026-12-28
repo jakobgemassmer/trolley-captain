@@ -15,6 +15,7 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, au
 - Nach links wischen löscht, mit „Rückgängig“
 - Ist alles abgehakt, räumt „Einkauf abschließen“ auf. Vergessenes im Wagen verschwindet nach sieben Tagen.
 - Mehrere Geschäfte, pro Geschäft auf Wunsch nach Gängen sortiert. Geschäfte, Gänge (samt Emoji) und die Zuordnung der Produkte lassen sich anpassen. Gelernte Zuordnungen gelten für alle.
+- Drei kleine Emojis zeigen links, was zusammengehört, etwa 🍎🍌🍇 für Obst. Ein Tipp darauf nennt den Gang.
 - Nach drei Einkäufen schlägt die App eine Reihenfolge der Gänge vor, die zu deinem Laufweg passt
 - Der Bildschirm bleibt beim Einkaufen an, wenn das Gerät es unterstützt
 - Funktioniert auch ohne Netz und gleicht später ab. Oben steht, wie viele Änderungen noch warten.

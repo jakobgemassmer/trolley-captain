@@ -1,6 +1,6 @@
 /* Katalog: Produkte, Gänge, Geschäfte und Emojis aus daten/katalog.json. Dazu gelernte Gänge und Vorschläge */
 /* ---- Katalog: Produkte, Gänge, Geschäfte und Emojis aus daten/katalog.json ---- */
-let CAT={s:[],a:[]},CX={ex:new Map(),kw:[],sug:[],st:new Map(),dkw:{},emo:[]};
+let CAT={s:[],a:[]},CX={ex:new Map(),kw:[],sug:[],st:new Map(),dkw:{},emo:[],mix:{}};
 const nst=s=>String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]/g,"");
 const stem=t=>t.length>4?t.replace(/(en|er|n|e|s)$/,""):t;
 function catSet(c){
@@ -10,7 +10,7 @@ function catSet(c){
   Object.keys(c.stichwoerter).forEach(a=>c.stichwoerter[a].split(" ").forEach(t=>word(t,a)));
   c.geschaefte.forEach(e=>[e[0],...e.slice(2)].forEach(n=>{const k=nst(n);if(!st.has(k))st.set(k,e)}));
   c.gaenge.forEach(x=>{dkw[x[0]]=x[3].split(" ").filter(Boolean)});
-  KNOWN=ex;CAT={s:c.geschaefte,a:c.gaenge};CX={ex,kw,st,dkw,emo:c.emojis,sug:c.produkte.map(x=>x[0])};
+  KNOWN=ex;CAT={s:c.geschaefte,a:c.gaenge};CX={ex,kw,st,dkw,emo:c.emojis,mix:c.mischung||{},sug:c.produkte.map(x=>x[0])};
 }
 /* Kommt aus dem Offline-Speicher, beim allerersten Besuch aus dem Netz */
 async function catLoad(){
@@ -41,6 +41,11 @@ function mapAisle(s,a){
   return f?f.id:"";
 }
 const defA=()=>CAT.a.map(([id,e,n])=>({id,name:(e?e+" ":"")+n}));
+/* Zeichen eines Gangs: für die Standard-Gänge drei Emojis, sonst das eigene. Wer das Emoji eines Gangs ändert, sieht seines. */
+function aisleSign(id,name){
+  const [e,t]=splitName(name),d=CAT.a.find(x=>x[0]===id||x[2]===t);
+  return (d&&(!e||e===d[1])&&CX.mix[d[0]]||e||"🛒").split(" ");
+}
 /* Ersatz, solange noch keine Geschäfte gewählt sind (z. B. ohne Internet beim ersten Start) */
 const mkSt=()=>[{id:"sm",name:"Supermarkt",s:0,aisles:[],t:0}];
 const storeCat=n=>CX.st.get(nst(n))||null;

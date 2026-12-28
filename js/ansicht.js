@@ -33,13 +33,23 @@ function panel(i){
     +`<div class="exb"><button class="del" id="xd">Löschen</button><button class="fin" id="xf">Fertig</button></div></div>`;
 }
 const opn=l=>l.filter(i=>!i.d).length;
+/* Gruppe mit dem Zeichen des Gangs links. Sagt das Zeichen nichts aus (🛒), steht der Name darüber. Ein Tipp auf das Zeichen nennt ihn. */
+function grpRow(id,name,l){
+  const e=aisleSign(id,name),t=splitName(name)[1]||name,n=esc(t);
+  return `<div class="gp"><h3><button class="gs" data-gn="${n}" aria-label="${n}"><span class="em${e.length}" aria-hidden="true">${e.map(x=>`<i>${esc(x)}</i>`).join("")}</span></button></h3><div>${e[0]==="🛒"&&id!=="so"?`<p class="gn" aria-hidden="true">${n}</p>`:""}${l.map(row).join("")}</div></div>`;
+}
 function grp(s,l){
-  if(!s.s)return l.map(row).join("");
-  const hd=(n,x)=>`<h3>${n}${opn(x)?`<span>${opn(x)}</span>`:""}</h3>`+x.map(row).join("");
   let h="";
-  s.aisles.forEach(a=>{const x=l.filter(i=>i.a===a.id);if(x.length)h+=hd(esc(a.name),x)});
-  const r=l.filter(i=>!has(s,i.a));
-  if(r.length)h+=hd(CFG.texte.rest,r);
+  if(s.s){
+    s.aisles.forEach(a=>{const x=l.filter(i=>i.a===a.id);if(x.length)h+=grpRow(a.id,a.name,x)});
+    const r=l.filter(i=>!has(s,i.a));if(r.length)h+=grpRow("so",CFG.texte.rest,r);
+    return h;
+  }
+  /* Ohne Sortierung bleibt die Reihenfolge. Nur was ohnehin untereinander steht und zusammengehört, teilt sich ein Zeichen. */
+  for(let x=0;x<l.length;){
+    const g=i=>catAisle(clean(i.n))||"so",id=g(l[x]),d=CAT.a.find(y=>y[0]===id);let y=x+1;while(y<l.length&&g(l[y])===id)y++;
+    h+=grpRow(id,d?d[1]+" "+d[2]:CFG.texte.rest,l.slice(x,y));x=y;
+  }
   return h;
 }
 /* Karten über der Liste, sobald nichts mehr offen ist */
@@ -121,6 +131,7 @@ const setX=id=>{
 $("list").onclick=e=>{
   if(now()-SWC<350)return;
   if(e.target.id==="clr"||e.target.id==="fi"){del(vis().filter(i=>i.d&&!HOLD.has(i.id)),e.target.id==="fi"?"Einkauf abgeschlossen":"");return}
+  const gs=e.target.closest(".gs");if(gs){toast(gs.dataset.gn);return}
   if(e.target.id==="wy"||e.target.id==="wn"){wayGo(e.target.id==="wy");return}
   const i=byRow(e.target);if(!i)return;
   if(e.target.closest(".ex")){

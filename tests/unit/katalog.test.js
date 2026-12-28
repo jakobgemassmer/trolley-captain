@@ -8,6 +8,7 @@ test("Katalog: Gänge, Produkte und Geschäfte sind vollständig und eindeutig",
   assert.deepEqual(K.produkte.filter(([n, g]) => !n || n.length > 60 || !ids.includes(g)), []);
   assert.deepEqual(Object.keys(K.stichwoerter).filter(g => !ids.includes(g)), []);
   assert.deepEqual(twice([...K.produkte.map(p => p[0]), ...Object.values(K.stichwoerter).join(" ").split(" ")]), []);
+  assert.deepEqual(Object.keys(K.mischung), ids.filter(i => i !== "so")); assert.ok(Object.values(K.mischung).every(m => m.split(" ").length === 3));
   assert.deepEqual(twice(K.geschaefte.map(g => g[0])), []); assert.ok(K.geschaefte.every(g => g[1]));
   assert.ok(K.emojis.every(([e, w]) => e && !/[<>&"'\s]/.test(e) && w)); assert.deepEqual(twice(K.emojis.map(e => e[0])), []);
 });
