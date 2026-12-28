@@ -41,8 +41,8 @@ h1{margin:0;font-size:1.6rem;line-height:1.1;font-weight:750;letter-spacing:-.02
 #ln{display:flex;align-items:center;gap:6px;max-width:100%;min-height:44px;margin:-10px 0 -8px;padding:0;border:0;background:none;font:inherit;letter-spacing:inherit;text-align:left}
 #lnt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25}
 #ln .ic{width:1.3rem;height:1.3rem;stroke-width:3;color:var(--acc)}
-#sub{color:var(--mut);font-size:.88rem;margin-top:4px;display:flex;align-items:center;gap:0 5px;white-space:nowrap}
-#sb1{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#sub{color:var(--mut);font-size:.88rem;margin-top:4px;display:flex;align-items:center;gap:0 5px;white-space:nowrap}#sub>:empty{display:none}
+#sb1{flex:none}#sb2{white-space:normal;color:var(--dan);font-weight:650}
 #cl{position:relative;border:0;background:none;font:inherit;font-size:1rem;line-height:1;padding:14px 10px;margin:-14px -6px}
 #cl svg{display:none;position:absolute;right:1px;bottom:7px;width:16px;height:16px;overflow:visible;fill:none;stroke:var(--dan);stroke-width:2.4;stroke-linecap:round}#cl .hf{stroke:var(--bg);stroke-width:5}
 #cl.bad svg{display:block}
@@ -104,6 +104,12 @@ h4{display:flex;align-items:center;gap:8px;margin:16px 8px 4px;font-size:1.25rem
 .mo{flex:none;width:44px;height:44px;border:0;background:none;color:var(--mut);display:flex;align-items:center;justify-content:center;border-radius:50%}
 .empty{text-align:center;color:var(--mut);padding:70px 30px;line-height:1.5}
 .empty b{display:block;font-size:3rem;margin-bottom:10px}
+
+/* Karte über der Liste: Einkauf abschließen, Laufweg */
+#list .cd{background:var(--acc2);border-radius:18px;padding:14px 16px;margin:4px 0 12px}
+.cd h3{margin:0 0 2px;padding:0;font-size:1.08rem;color:var(--ink);text-transform:none;letter-spacing:0}.cd p{margin:0 0 12px;color:var(--mut);line-height:1.4}
+.cd div{display:flex;gap:8px}.cd button{flex:1;min-height:48px;border:0;border-radius:16px;background:var(--acc);color:var(--on);font:inherit;font-weight:650}.cd button.no{background:var(--card);color:var(--ink)}
+.pq{flex:none;color:var(--acc);font-weight:700;font-size:.92rem;padding:0 6px}
 
 /* Untere Leiste: schwebende Funktionsebene, nur hier Unschärfe */
 .bar{z-index:1;position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:7px;

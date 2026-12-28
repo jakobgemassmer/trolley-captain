@@ -75,7 +75,7 @@ function migrate(j){
   return j;
 }
 function fin(j){
-  const R={v:4,items:[],stores:[],learn:{},lt:{},hist:{},gone:{},ppl:{},ob:j.ob?1:0},seenS=new Set();
+  const R={v:4,items:[],stores:[],learn:{},lt:{},hist:{},gone:{},ppl:{},way:{},ob:j.ob?1:0},seenS=new Set();
   if(isObj(j.ppl))Object.keys(j.ppl).slice(0,LIM.ppl).forEach(k=>{const p=j.ppl[k];if(k!=="__proto__"&&cid(k)&&isObj(p))R.ppl[k]={n:cstr(p.n,LIM.pname),t:cts(p.t),...(p.x?{x:1}:{})}});
   if(isObj(j.gone))Object.keys(j.gone).slice(0,200).forEach(k=>{const id=cid(k),t=cts(j.gone[k]);if(id&&id!=="__proto__")R.gone[id]=t});
   (Array.isArray(j.stores)?j.stores:[]).slice(0,LIM.stores).forEach(s=>{
@@ -102,6 +102,8 @@ function fin(j){
     const e=j.hist[k];if(k==="__proto__"||!Array.isArray(e))return;
     const n=cstr(e[0],LIM.name),c=Math.min(Math.max(Math.floor(Number(e[1]))||1,1),1e6);if(n)hbump(R.hist,n,c)});
   else R.items.forEach(i=>hbump(R.hist,i.n));
+  if(isObj(j.way))R.stores.forEach(s=>{const w=j.way[s.id],ids=x=>(Array.isArray(x)?x:[]).map(cid).filter(Boolean).slice(0,LIM.aisles);
+    if(isObj(w))R.way[s.id]={c:ids(w.c),ct:cts(w.ct),l:(Array.isArray(w.l)?w.l:[]).slice(-5).map(ids),no:cstr(w.no,1200)}});
   const sd=R.stores.some(s=>s.id===j.sel);R.sel=sd?j.sel:(R.stores[0]?R.stores[0].id:"");
   R.view=(j.view==="all"||R.stores.some(s=>s.id===j.view))?j.view:"all";
   return R;
@@ -125,6 +127,7 @@ function loadSY(k){
 /* ---- Verzeichnis der Listen auf diesem Gerät ----
    Eintrag: k = Speicherschlüssel, sec = Geheimnis, n/nt = Name und Zeitstempel, me = eigene Kennung in dieser Liste
    (je Liste verschieden, damit der Server Listen nicht miteinander verknüpfen kann).
+   rm = Zugang wurde erneuert, diese alte Fassung muss noch gelöscht werden.
    Vor jeder Änderung wird neu gelesen, damit ein zweiter Tab keine Liste überschreibt. */
 const LXK="tc-lists";
 function lxRead(){
@@ -133,7 +136,7 @@ function lxRead(){
   if(isObj(j)&&Array.isArray(j.l)){
     j.l.slice(0,LIM.lists).forEach(e=>{
       if(!isObj(e)||typeof e.sec!=="string"||!SEC.test(e.sec)||typeof e.k!=="string"||!/^[a-z0-9]{0,20}$/.test(e.k)||R.l.some(x=>x.k===e.k||x.sec===e.sec))return;
-      R.l.push({k:e.k,sec:e.sec,n:cstr(e.n,LIM.lname),nt:cts(e.nt),me:cid(e.me)||uid()+uid()})});
+      R.l.push({k:e.k,sec:e.sec,n:cstr(e.n,LIM.lname),nt:cts(e.nt),me:cid(e.me)||uid()+uid(),...(e.rm?{rm:1}:{})})});
     R.cur=typeof j.cur==="string"?j.cur:"";
   }
   return R;
@@ -144,10 +147,11 @@ if(!LX.l.length){
   let s0="";try{s0=localStorage.getItem("tc-secret")||""}catch(e){}
   if(SEC.test(s0)){lxDo(x=>{x.l.push({k:"",sec:s0,n:"",nt:0,me:uid()+uid()});x.cur=""});NEWVER=true}
 }
+const lists=()=>LX.l.filter(e=>!e.rm);
 const entry=k=>LX.l.find(e=>e.k===k)||null;
 const lname=e=>e&&e.n||"Einkaufsliste";
 let ME=null;try{ME=localStorage.getItem("tc-me");if(ME!==null)ME=cstr(ME,LIM.pname)}catch(e){}
-{const e=entry(LX.cur)||LX.l[0];if(e){CK=e.k;S=load(CK);SY=loadSY(CK)}}
+{const e=lists().find(e=>e.k===LX.cur)||lists()[0];if(e){CK=e.k;S=load(CK);SY=loadSY(CK)}}
 const saveSY=c=>{if(entry(c.L.k))try{localStorage.setItem(YS(c.L.k),JSON.stringify(c.SY))}catch(e){}};
 function save(clean){
   if(CK===null)return;
@@ -159,9 +163,13 @@ function save(clean){
 }
 /* Stand des Abgleichs: Wolke = alles angekommen, Wolke mit rotem X = nicht. Tippen erklärt es. */
 const NET={full:"Die Liste ist voll. Leere erledigte Produkte, dann geht es weiter.",ok:"Alles gespeichert und für alle aktuell",off:"Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",deny:"Der Zugriff auf diese Liste wurde abgelehnt",bad:"Der Abgleich hat nicht geklappt. Deine Änderungen bleiben auf diesem Gerät gespeichert."};
+const WHY={off:"Kein Netz",full:"Liste ist voll",deny:"Kein Zugriff",bad:"Fehler beim Abgleich"};
 function stat(){
   const v=vis(),d=v.filter(i=>i.d).length;
-  $("sb1").textContent=v.length?d+" von "+v.length+" im Wagen":"Bereit zum Planen";
+  /* Wartet etwas auf den Abgleich, steht das im Klartext da */
+  const w=L&&net&&net!=="ok"?outbox({L,S,SY}).filter(x=>/^(i|s|mname)/.test(x[0])).length:0;
+  $("sb1").textContent=w?"":v.length?d+" von "+v.length+" im Wagen":"Bereit zum Planen";
+  $("sb2").textContent=w?WHY[net]+", "+w+(w===1?" Änderung wartet":" Änderungen warten"):"";
   $("wk").hidden=!WK.s;const c=$("cl");c.hidden=!net;c.classList.toggle("bad",!!net&&net!=="ok");c.setAttribute("aria-label",NET[net]||"");
 }
 const u8=s=>new TextEncoder().encode(s);
@@ -327,6 +335,7 @@ async function sync(){
 async function flushOthers(){
   for(const e of LX.l.slice()){
     if(e.k===CK)continue;
+    if(e.rm){await retire(e);continue}
     try{
       const s=load(e.k),y=loadSY(e.k),m=s.ppl[e.me];
       if(m&&!m.x&&m.n!==(ME||"")){beat(s,e);localStorage.setItem(KS(e.k),JSON.stringify(s))}
@@ -380,7 +389,7 @@ const RT={ws:null,hb:0,tm:0,rc:0,seq:0,ok:false,wait:false,late:false,
   }
 };
 /* Adresse zeigt immer auf die offene Liste, damit Neuladen und Lesezeichen funktionieren */
-const setHash=x=>{try{history.replaceState(history.state,"",location.pathname+location.search+(L?"#secret="+L.sec+(x||""):""))}catch(e){}};
+const setHash=()=>{try{history.replaceState(history.state,"",location.pathname+location.search+(L?"#secret="+L.sec:""))}catch(e){}};
 let JN=false;
 /* Liste öffnen. Unbekannte Geheimnisse kommen als weitere Liste dazu, vorhandene Listen bleiben unberührt.
    o.S = Startinhalt einer neuen Liste, o.name = Name, o.join = von jemandem geteilt */
@@ -412,14 +421,14 @@ async function leaveList(){
   RT.bye({L,S,SY});
   await dropList(e.k);
 }
-/* Liste nur von diesem Gerät entfernen */
-async function dropList(k){
+/* Liste nur von diesem Gerät entfernen, danach next oder die erste andere Liste zeigen */
+async function dropList(k,next){
   lxDo(x=>{x.l=x.l.filter(z=>z.k!==k)});
   [KS(k),YS(k),...(k?[]:["tc-secret"])].forEach(x=>{try{localStorage.removeItem(x)}catch(z){}});
   if(CK!==k)return;
   L=null;CK=null;S=fin({});SY=newSY();net="";busy=false;EX=null;HOLD.clear();WK.end();JN=ASK=false;
   closeSheet();
-  if(LX.l.length){await openList(LX.l[0].sec);return}
+  if(lists().length){await openList(next||lists()[0].sec);return}
   setHash();render();document.body.classList.add("st");ibShow();
 }
 /* ---- Liste für alle löschen ----
@@ -452,26 +461,56 @@ async function wipe(l){
   throw{status:0};
 }
 /* Vermerk ist gesetzt: Inhalte auf dem Server leeren, dann die Liste hier entfernen */
-async function finishDelete(l,g,own){
+async function finishDelete(l,g,own,next){
   const open=()=>L===l,n=lname(entry(l.k));
   if(open()){busy=true;clearTimeout(kt)}
-  try{if(g<2)await wipe(l)}catch(e){if(open()){busy=false;net="off";stat()}if(own)toast("„"+n+"“ ist gelöscht. Der Rest wird erledigt, sobald du wieder Netz hast.",5000);return}
+  try{if(g<2)await wipe(l)}catch(e){if(open()){busy=false;net="off";stat()}if(own===true)toast("„"+n+"“ ist gelöscht. Der Rest wird erledigt, sobald du wieder Netz hast.",5000);return}
   try{const d=sweepList();if(!d.some(x=>x.id===l.id))d.push({id:l.id,t:now()});localStorage.setItem("tc-del",JSON.stringify(d.slice(-60)))}catch(e){}
   if(open()){if(own)RT.ping();RT.close()}
-  await dropList(l.k);
-  toast(own?"„"+n+"“ ist für alle gelöscht":"„"+n+"“ wurde für alle gelöscht",5000);
+  await dropList(l.k,next);
+  if(own!=="still")toast(own?"„"+n+"“ ist für alle gelöscht":"„"+n+"“ wurde für alle gelöscht",5000);
 }
+/* Warten, bis ein laufender Abgleich fertig ist */
+const idle=async()=>{for(let n=0;busy&&n<150;n++)await new Promise(f=>setTimeout(f,100))};
 async function deleteList(){
   const l=L,b=$("dlk");if(!l||!entry(CK))return;
   if(b){b.disabled=true;b.textContent="Wird gelöscht …"}
   clearTimeout(kt);
-  for(let n=0;busy&&L===l&&n<100;n++)await new Promise(f=>setTimeout(f,100));
-  if(L!==l)return;
+  await idle();if(L!==l)return;
   const no=()=>{closeSheet();toast("Keine Verbindung. Die Liste wurde nicht gelöscht.",5000)};
   if(busy)return no();
   busy=true;
   try{await mark(l,1)}catch(e){busy=false;if(L===l)no();return}
   await finishDelete(l,1,true);
+}
+/* ---- Zugang erneuern ----
+   Wer den Schlüssel hat, behält ihn. Aussperren geht deshalb nur so: gleicher Inhalt in einer neuen Liste mit neuem Schlüssel,
+   dann die alte für alle löschen. Erst wenn die neue auf dem Server liegt, wird die alte gelöscht. */
+async function renew(){
+  const l=L,e=entry(CK),b=$("rnz");if(!l||!e)return;
+  if(b){b.disabled=true;b.textContent="Wird erneuert …"}
+  const no=t=>{if(L===l){closeSheet();toast(t,5000)}};
+  if(LX.l.length>=LIM.lists)return no("Höchstens "+LIM.lists+" Listen. Verlasse erst eine andere.");
+  /* Alles von den anderen holen, bevor kopiert wird */
+  await idle();await sync();if(L!==l)return;
+  if(net!=="ok"||outbox({L,S,SY}).length)return no("Keine Verbindung. Der Zugang ist noch der alte.");
+  const sec=newSec(),d=await derive(sec),k=uid()+uid(),c={L:{sec,k,id:d.id,key:d.key},S:copyStores(S.items),SY:newSY()};
+  lxDo(x=>x.l.splice(x.l.findIndex(z=>z.k===e.k)+1,0,{k,sec,n:e.n,nt:now(),me:uid()+uid()}));
+  try{localStorage.setItem(KS(k),JSON.stringify(c.S));await push(c)}
+  catch(x){await dropList(k);return no("Keine Verbindung. Der Zugang ist noch der alte.")}
+  lxDo(x=>{const o=x.l.find(z=>z.k===e.k);if(o)o.rm=1});
+  closeSheet();clearTimeout(kt);const ok=await retire(e,sec);
+  if(CK!==k)await openList(sec);
+  toast(ok?"Zugang erneuert. Lade die anderen jetzt neu ein.":"Der neue Zugang steht. Der alte wird gesperrt, sobald du wieder Netz hast.",5000);
+}
+/* Alte Fassung nach dem Erneuern für alle löschen. Klappt es nicht, versucht flushOthers() es später erneut. */
+async function retire(e,next){
+  try{
+    let l=L;if(e.k!==CK){const d=await derive(e.sec);l={sec:e.sec,k:e.k,id:d.id,key:d.key}}
+    const g=await deleted(l);
+    if(!g)await mark(l,1);
+    await finishDelete(l,g||1,"still",next);return !entry(e.k);
+  }catch(x){return false}
 }
 /* Leere Zeilen gelöschter Listen nach 30 Tagen vom Server entfernen */
 function sweepList(){try{const d=JSON.parse(localStorage.getItem("tc-del"));return Array.isArray(d)?d.filter(x=>isObj(x)&&/^[0-9a-f]{64}$/.test(x.id)&&Number.isFinite(x.t)):[]}catch(e){return[]}}
@@ -596,8 +635,9 @@ function render(){
   RD=false;
   let h="";
   S.stores.forEach(s=>{const l=open.filter(i=>sid(i)===s.id);if(l.length)h+=`<section>${S.view==="all"?`<h4>${esc(s.name)}${opn(l)?`<span>${opn(l)}</span>`:""}</h4>`:""}${grp(s,l)}</section>`});
-  if(done.length)h+=`<section><h3>✓ Im Wagen<span>${done.length}</span><button id="clr">Leeren</button></h3>${done.map(row).join("")}</section>`;
-  if(!v.length)h=`<div class="empty"><b>🛒</b>Noch nichts auf der Liste.<br>Wähle unten das Geschäft und tippe ein Produkt ein, gern mit Menge. Mehrere trennst du mit Komma.</div>`;
+  if(!open.length)h=cards(done.length);
+  if(done.length)h+=`<section><h3>✓ Im Wagen<span>${done.length}</span>${open.length?`<button id="clr">Leeren</button>`:""}</h3>${done.map(row).join("")}</section>`;
+  if(!v.length)h+=`<div class="empty"><b>🛒</b>Noch nichts auf der Liste.<br>Wähle unten das Geschäft und tippe ein Produkt ein, gern mit Menge. Mehrere trennst du mit Komma.</div>`;
   const fk=inL?f.id||(f.classList.contains("ck")?"ck":f.classList.contains("mo")?"mo":""):"",fr=inL&&f.closest(".sw");
   $("list").innerHTML=h;SW=null; /* begonnenes Wischen gehört zu einer Zeile, die es nicht mehr gibt */
   if(fk){const r=fr&&rowEl(fr.dataset.id),n=r&&(fk==="ck"||fk==="mo"?r.querySelector("."+fk):$(fk));if(n&&n.focus)n.focus({preventScroll:true})}
@@ -624,10 +664,11 @@ function headr(){
 function room(){if(S.items.length>=LIM.items){const x=S.items.findIndex(i=>i.x&&SY.k["i"+i.id]>=i.t);if(x>=0)S.items.splice(x,1)}}
 let AQ=[];
 const same=(a,b)=>(clean(a)||a).toLowerCase()===(clean(b)||b).toLowerCase();
-function add(txt){
+const add=txt=>addAll(segs(txt).map(parse));
+function addAll(list){
   const unk=[],dup=[],s=st(S.sel);let full=false;
-  segs(txt).forEach(t=>{
-    let {n,q,o}=parse(t);n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);o=cstr(o,LIM.note);if(!n)return;
+  list.forEach(({n,q,o})=>{
+    n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);o=cstr(o,LIM.note);if(!n)return;
     const old=S.items.find(i=>!i.x&&!i.d&&sid(i)===S.sel&&same(i.n,n));
     if(!old&&S.items.filter(i=>!i.x).length>=LIM.items){full=true;return}
     hbump(S.hist,n);
@@ -665,25 +706,63 @@ function askNext(){
   const i=S.items.find(x=>x.id===AQ[0]),s=st(sid(i));
   sheet(`<h2>Wo findest du „${esc(i.n)}“?</h2><p class="hint">${esc(s.name)}: In welchem Gang liegt das Produkt? Die App merkt sich deine Wahl.</p><div class="chips">${s.aisles.map(a=>`<button class="chip" data-q="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div><button class="skip" id="qskip">Überspringen${AQ.length>1?` (noch ${AQ.length-1})`:""}</button>`);
 }
+/* Eingefügter Text mit mehreren Zeilen: erst zeigen, was erkannt wurde */
+let PST=[];
+function pasteSheet(l){
+  PST=l.map(p=>({...p,n:p.n[0].toUpperCase()+p.n.slice(1),old:S.items.some(i=>!i.x&&!i.d&&sid(i)===S.sel&&same(i.n,p.n))}));PST.forEach(p=>{p.on=!p.old});
+  sheet(`<h2>${PST.length} Produkte gefunden</h2><p class="hint">Tippe weg, was du schon hast. Der Rest kommt zu ${esc(st(S.sel).name)}.</p>`
+    +PST.map((p,x)=>`<button class="lr sel${p.on?" on":""}" data-pi="${x}" role="checkbox" aria-checked="${p.on}"><span class="ck"></span><span class="lt"><b>${esc(p.n)}</b>${p.old||p.o?`<small>${esc([p.o,p.old?"steht schon auf der Liste":""].filter(Boolean).join(" · "))}</small>`:""}</span>${p.q?`<span class="pq">${esc(p.q)}</span>`:""}</button>`).join("")
+    +`<button class="fin" id="pgo"></button>`);
+  pasteCount();
+}
+function pasteCount(){const n=PST.filter(p=>p.on).length;$("pgo").textContent=n?n+(n===1?" Produkt":" Produkte")+" übernehmen":"Nichts übernehmen"}
+function pasteGo(){const l=PST.filter(p=>p.on);PST=[];closeSheet();if(l.length)addAll(l)}
 const kill=i=>{i.x=1;touch(i)};
 /* Löschen mit Rückgängig */
-function del(l){
+function del(l,msg){
   if(!l.length)return;
   const u=undoer(l);l.forEach(kill);EX=null;save();render();
-  toast(l.length>1?l.length+" Produkte entfernt":l[0].n+" gelöscht",5000,{t:"Rückgängig",f:u});
+  toast(msg||(l.length>1?l.length+" Produkte entfernt":l[0].n+" gelöscht"),5000,{t:"Rückgängig",f:u});
 }
 /* Abhaken: bleibt drei Sekunden an seinem Platz, dann rutscht alles gemeinsam nach unten */
 let ht;
+/* ---- Laufweg lernen ----
+   S.way je Geschäft, nur auf diesem Gerät: c = Gänge des laufenden Einkaufs in der Reihenfolge des Abhakens, ct = letzter Haken,
+   l = die letzten Einkäufe, no = abgelehnter Vorschlag */
+const wayOf=s=>S.way[s.id]||(S.way[s.id]={c:[],ct:0,l:[],no:""});
+function wayTick(i){
+  const s=st(sid(i));if(!s.s||!has(s,i.a))return;
+  const w=wayOf(s);if(w.c.length&&now()-w.ct>3*36e5)wayEnd(s);
+  if(!w.c.includes(i.a))w.c.push(i.a);w.ct=now();
+}
+/* Einkauf zu Ende: Er zählt ab drei verschiedenen Gängen */
+function wayEnd(s){const w=S.way[s.id];if(!w)return;if(w.c.length>2)w.l=[...w.l,w.c].slice(-5);w.c=[]}
+function wayTip(s){const w=s.s&&S.way[s.id],r=w&&w.l.length>2&&laufweg(s.aisles.map(a=>a.id),w.l);return r&&r.neu.join()!==w.no?r:null}
+function wayGo(yes){
+  const s=S.stores.find(x=>(S.view==="all"||S.view===x.id)&&wayTip(x));if(!s)return;
+  const w=wayOf(s),r=wayTip(s),old=s.aisles.slice(),c=L;w.l=[];
+  if(!yes){w.no=r.neu.join();save(true);render();return}
+  s.aisles=r.neu.map(id=>old.find(a=>a.id===id));touch(s);save();render();
+  toast(s.name+" ist neu sortiert",5000,{t:"Rückgängig",f:()=>{if(L!==c||st(s.id)!==s)return;s.aisles=old;w.no=r.neu.join();touch(s);save();render()}});
+}
+/* Karten über der Liste, sobald nichts mehr offen ist */
+function cards(done){
+  const s=S.stores.find(x=>(S.view==="all"||S.view===x.id)&&wayTip(x)),nm=id=>{const [e,n]=splitName(s.aisles.find(a=>a.id===id).name);return esc(n||e)};
+  let h="";
+  if(s){const r=wayTip(s);h+=`<section class="cd"><h3>Laufweg bei ${esc(s.name)} anpassen?</h3><p>Du holst „${nm(r.erst)}“ meist vor „${nm(r.dann)}“. Soll die Liste so sortiert werden?</p><div><button class="no" id="wn">Nein</button><button id="wy">Anpassen</button></div></section>`}
+  if(done)h+=`<section class="cd"><h3>Alles eingekauft 🎉</h3><p>${done} ${done===1?"Produkt":"Produkte"} im Wagen</p><div><button id="fi">Einkauf abschließen</button></div></section>`;
+  return h;
+}
 function tick(i){
   i.d=!i.d;touch(i);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
-  if(i.d){HOLD.add(i.id);WK.go()}else HOLD.delete(i.id);
+  if(i.d){HOLD.add(i.id);WK.go();wayTick(i)}else HOLD.delete(i.id);
   save();render();clearTimeout(ht);ht=setTimeout(settle,3000);
 }
 function settle(){
   if(!HOLD.size)return;
   if(SW&&SW.on){ht=setTimeout(settle,600);return}
   HOLD.forEach(id=>{const r=rowEl(id);if(r&&EX!==id)r.classList.add("lv")});
-  setTimeout(()=>{HOLD.clear();render();if(!vis().some(i=>!i.d))WK.end()},260);
+  setTimeout(()=>{HOLD.clear();S.stores.forEach(s=>{if(!S.items.some(i=>!i.x&&!i.d&&sid(i)===s.id))wayEnd(s)});save(true);render();if(!vis().some(i=>!i.d))WK.end()},260);
 }
 /* Bildschirm beim Einkaufen anlassen: ab dem ersten Haken, bis alles abgehakt ist oder 20 Minuten nichts passiert */
 const WK={s:null,on:false,tm:0,
@@ -775,12 +854,12 @@ function setSheet(){
 /* ---- Einstellungen, Über & Datenschutz ---- */
 const svg=d=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IM={shop:svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),me:svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/>'),dl:svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
-  lock:svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),eye:svg('<path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.3M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.4 0 2.7-.3 3.8-.8"/>'),
+  mv:svg('<rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M12 8v7M9 12l3 3 3-3"/>'),lock:svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),eye:svg('<path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.3M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.4 0 2.7-.3 3.8-.8"/>'),
   srv:svg('<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>')};
 const MAIL="gemassmer.apps@gmail.com",REPO="https://github.com/jakobgemassmer/trolley-captain";
 function menuSheet(){
   const r=(id,ic,t,s)=>`<button class="lr" id="${id}"><span class="le">${ic}</span><span class="lt"><b>${t}</b><small>${esc(s)}</small></span></button>`;
-  sheet(`<h2>Einstellungen</h2>${r("ms",IM.shop,"Geschäfte und Gänge",S.stores.map(s=>s.name).join(", "))}${r("mn",IM.me,"Dein Name",ME||"Noch kein Name")}${STANDALONE?"":r("inst",IM.dl,"Als App installieren","Auch ohne Netz nutzen")}${r("ab",IM.lock,"Über & Datenschutz","Was gespeichert wird")}`);
+  sheet(`<h2>Einstellungen</h2>${r("ms",IM.shop,"Geschäfte und Gänge",S.stores.map(s=>s.name).join(", "))}${r("mn",IM.me,"Dein Name",ME||"Noch kein Name")}${L?r("mv",IM.mv,"Auf neues Gerät mitnehmen",lists().length>1?"Alle "+lists().length+" Listen auf einmal":"Mit QR-Code oder Link"):""}${STANDALONE?"":r("inst",IM.dl,"Als App installieren","Auch ohne Netz nutzen")}${r("ab",IM.lock,"Über & Datenschutz","Was gespeichert wird")}`);
 }
 function aboutSheet(){
   const p=(ic,t,s)=>`<div class="pt"><span class="pi">${ic}</span><p><b>${t}</b>${s}</p></div>`;
@@ -879,15 +958,15 @@ const secUrl=()=>location.origin+location.pathname+"#secret="+L.sec;
 function lsub(e,s,n){
   const o=others(s,e),nm=o.filter(p=>p.n).map(p=>p.n),un=o.length-nm.length;
   const w=nm.slice(0,3).concat(nm.length+un>Math.min(nm.length,3)?[(nm.length-Math.min(nm.length,3)+un)+" weitere"]:[]);
-  return (n?n+" offen":"nichts offen")+(w.length?" · mit "+(w.length>1?w.slice(0,-1).join(", ")+" und "+w[w.length-1]:w[0]):"");
+  return (n?n+" offen":"nichts offen")+(w.length?" · mit "+und(w):"");
 }
 const cntOpen=s=>s.items.filter(i=>!i.x&&!i.d).length;
 function listSheet(){
   coachDone("l");
-  sheet(`<h2>Meine Listen</h2>${LX.l.map(e=>{const s=e.k===CK?S:load(e.k),[em,tx]=splitName(lname(e));
+  sheet(`<h2>Meine Listen</h2>${lists().map(e=>{const s=e.k===CK?S:load(e.k),[em,tx]=splitName(lname(e));
     return `<div class="lr${e.k===CK?" on":""}"><button class="lb" data-lo="${esc(e.k)}"${e.k===CK?' aria-current="true"':""}><span class="le">${esc(em||"🛒")}</span><span class="lt"><b>${esc(tx||em)}</b><small data-lc="${esc(e.k)}">${esc(lsub(e,s,cntOpen(s)))}</small></span></button><button class="lp" data-lr="${esc(e.k)}" aria-label="${esc(lname(e))} umbenennen">${IC.pen}</button></div>`}).join("")}`
     +`<button class="add2" id="nl">+ Neue Liste</button><button class="skip wi" id="sc">${IC.scan}Geteilte Liste öffnen</button>`);
-  LX.l.forEach(e=>{if(e.k!==CK)peek(e)});
+  lists().forEach(e=>{if(e.k!==CK)peek(e)});
 }
 /* Zahl der offenen Produkte einer nicht geöffneten Liste nachladen, ohne sie zu öffnen */
 async function peek(e){
@@ -915,11 +994,14 @@ function newListSheet(){
     +`<button class="fin" id="nlk">Erstellen</button>`);
   $("nln").focus();
 }
-/* Geschäfte und gelernte Gänge in eine neue Liste übernehmen, mit neuen Kennungen */
-function copyStores(){
+/* Geschäfte und gelernte Gänge in eine neue Liste übernehmen, auf Wunsch samt Produkten. Alles mit neuen Kennungen,
+   damit der Server die Listen nicht miteinander verknüpfen kann. */
+function copyStores(items){
   const m={},lt={},stores=S.stores.map(s=>{const id=m[s.id]=uid();return{...s,id,aisles:s.aisles.map(a=>({...a})),t:now()}}),learn={};
   Object.keys(S.learn).forEach(k=>{const p=k.indexOf("|"),id=m[k.slice(0,p)];if(id){learn[id+k.slice(p)]=S.learn[k];lt[id]=now()}});
-  return fin({v:4,stores,learn,lt,items:[],hist:{}});
+  const way={};Object.keys(S.way).forEach(id=>{if(m[id])way[m[id]]=S.way[id]});
+  return fin({v:4,stores,learn,lt,way,sel:m[S.sel],view:m[S.view]||"all",hist:items?S.hist:{},
+    items:(items||[]).filter(i=>!i.x).map(i=>({...i,id:uid()+uid(),s:m[sid(i)]}))});
 }
 function newListGo(){
   const n=cstr($("nln").value,LIM.lname-3);if(!n){$("nln").focus();return toast("Gib der Liste einen Namen")}
@@ -945,7 +1027,7 @@ function pplSheet(){
   sheet(`<h2>${esc(lname(e))}</h2><p class="hint">Diese Personen sehen und ändern die Liste. Alle Einträge und Namen sind verschlüsselt.</p>`
     +`<div class="lr">${av(ME,us)}<span class="lt"><b>${esc(ME||"Du")}</b><small>${ME?"Du":"Noch kein Name"}</small></span><button class="gb2" id="nmb">${ME?"Ändern":"Eintragen"}</button></div>`
     +o.map(p=>`<div class="lr">${av(p.n,us)}<span class="lt"><b>${esc(p.n||"Ohne Namen")}</b><small>${ago(p.t)}</small></span></div>`).join("")
-    +`<button class="add2" id="gqr">+ Person einladen</button><button class="skip" id="gx">Liste auf diesem Gerät verlassen</button><button class="del" id="dl">Liste für alle löschen</button>`);
+    +`<button class="add2" id="gqr">+ Person einladen</button><button class="skip" id="rnw">Zugang erneuern</button><button class="skip" id="gx">Liste auf diesem Gerät verlassen</button><button class="del" id="dl">Liste für alle löschen</button>`);
 }
 let NMT=null;
 /* Einmalige Frage nach dem Namen, beim ersten Teilen oder Beitreten. next = womit es danach weitergeht */
@@ -975,10 +1057,38 @@ function qrSheet(){
     +`<button class="add2 wi" id="lks">${IC.link}Link senden</button><p class="hint sm">Code und Link sind der Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern. Der Code wird nach 60 Sekunden ausgeblendet.</p><button class="fin" id="qok">Fertig</button>`);
   if(svg){qrOn=true;qt=setTimeout(closeSheet,60000)}
 }
-async function shareLink(){
-  const url=secUrl(),title="Einkaufsliste „"+lname(entry(CK))+"“";
+async function shareLink(url=secUrl(),title="Einkaufsliste „"+lname(entry(CK))+"“"){
   if(navigator.share){try{await navigator.share({title,text:title,url});return}catch(e){if(e&&e.name==="AbortError")return}}
-  try{await navigator.clipboard.writeText(url);toast("Link kopiert. Schick ihn direkt an die Person.",3500)}catch(e){toast("Der Link konnte nicht kopiert werden")}
+  try{await navigator.clipboard.writeText(url);toast("Link kopiert",3500)}catch(e){toast("Der Link konnte nicht kopiert werden")}
+}
+const und=l=>l.length>1?l.slice(0,-1).join(", ")+" und "+l[l.length-1]:l[0]||"";
+function renewSheet(){
+  const e=entry(CK),nm=others(S,e).map(p=>p.n||"Ohne Namen");
+  sheet(`<h2>Zugang zu „${esc(lname(e))}“ erneuern?</h2><p class="hint">Der alte Link und QR-Code gelten danach nicht mehr. Produkte, Geschäfte und Gänge bleiben. ${nm.length?`${esc(und(nm))} ${nm.length>1?"brauchen":"braucht"} eine neue Einladung.`:"Alle anderen brauchen eine neue Einladung."}</p>`
+    +`<button class="fin m0" id="rnz">Zugang erneuern</button><button class="skip" id="qok">Abbrechen</button>`);
+}
+/* ---- Alle Listen auf ein neues Handy mitnehmen ---- */
+const moveUrl=()=>{const s=[L.sec,...lists().map(e=>e.sec).filter(x=>x!==L.sec)];return location.origin+location.pathname+"#secret="+s[0]+(s.length>1?"&also="+s.slice(1).join("."):"")};
+function moveSheet(){
+  if(!L)return;
+  const n=lists().length;let svg="";try{svg=qrSvg(moveUrl())}catch(e){}
+  sheet(`<h2>Auf neues Gerät mitnehmen</h2><p class="hint">${svg?`Scanne den Code mit dem neuen Handy. Es bekommt ${n>1?"alle "+n+" Listen":"deine Liste"}, auf diesem bleibt alles, wie es ist.`:`Für ${n} Listen reicht ein QR-Code nicht. Schick dir den Link selbst und öffne ihn auf dem neuen Handy.`}</p>`
+    +(svg?`<div class="qrbox">${svg}</div>`:"")+`<button class="add2 wi" id="mvl">${IC.link}Link senden</button><p class="hint sm">Wer Code oder Link hat, kann ${n>1?"alle deine Listen":"deine Liste"} lesen und ändern.${svg?" Der Code wird nach 60 Sekunden ausgeblendet.":""}</p><button class="fin" id="qok">Fertig</button>`);
+  if(svg){qrOn=true;qt=setTimeout(closeSheet,60000)}
+}
+/* Listen aus einem Link ergänzen, ohne sie zu öffnen. Namen und Zahlen werden nachgeladen. */
+function addLists(secs){
+  const neu=secs.filter(x=>!LX.l.some(e=>e.sec===x)).slice(0,Math.max(0,LIM.lists-LX.l.length));
+  if(neu.length)lxDo(x=>neu.forEach(sec=>x.l.push({k:uid()+uid(),sec,n:"",nt:0,me:uid()+uid()})));
+  neu.forEach(sec=>peek(LX.l.find(e=>e.sec===sec)));return neu.length;
+}
+/* Link oder Code öffnen: die erste Liste zeigen, weitere nur ergänzen */
+async function openLink(t){
+  const [s,...also]=parseSecrets(t);if(!s)return false;
+  const known=LX.l.some(e=>e.sec===s),n=addLists(also);
+  const ok=await openList(s,{join:!known&&!n});
+  if(ok&&n)toast((known?n:n+1)+(known&&n===1?" Liste":" Listen")+" übernommen",3500);
+  return ok;
 }
 function leaveSheet(){
   sheet(`<h2>„${esc(lname(entry(CK)))}“ verlassen?</h2><p class="hint warn">Die Liste verschwindet von diesem Gerät. Ohne QR-Code oder Link von jemandem, der sie noch hat, kommst du nicht mehr hinein.</p>`
@@ -986,7 +1096,7 @@ function leaveSheet(){
 }
 function deleteSheet(){
   const e=entry(CK),o=others(S,e),nm=o.filter(p=>p.n).map(p=>p.n);
-  const w=o.length?"auch bei "+(nm.length===o.length&&nm.length<4?nm.length>1?nm.slice(0,-1).join(", ")+" und "+nm[nm.length-1]:nm[0]:"allen anderen Personen"):"auch auf allen anderen Geräten";
+  const w=o.length?"auch bei "+(nm.length===o.length&&nm.length<4?und(nm):"allen anderen Personen"):"auch auf allen anderen Geräten";
   sheet(`<h2>„${esc(lname(e))}“ für alle löschen?</h2><p class="hint warn">Bist du sicher? Die Liste wird mit allen Produkten und Geschäften komplett gelöscht, ${esc(w)}. Das lässt sich nicht rückgängig machen.</p>`
     +`<button class="fin m0" id="qok">Abbrechen</button><button class="del" id="dlk">Ja, für alle löschen</button>`);
 }
@@ -1012,7 +1122,7 @@ const SC={st:null,tm:0,n:0,
     }
     const loop=async()=>{
       if(n!==SC.n)return;
-      try{if(v.videoWidth){const t=await dec();if(n!==SC.n)return;if(t){const s=/secret=/.test(t)?parseSecret(t):"";if(s){joinGo(s);return}msg("Das ist kein Code einer Einkaufsliste.")}}}catch(e){}
+      try{if(v.videoWidth){const t=await dec();if(n!==SC.n)return;if(t){if(/secret=/.test(t)&&parseSecret(t)){joinGo(t);return}msg("Das ist kein Code einer Einkaufsliste.")}}}catch(e){}
       SC.tm=setTimeout(loop,180);
     };
     loop();
@@ -1022,9 +1132,9 @@ function scanSheet(){
   sheet(`<h2>Geteilte Liste öffnen</h2><p class="hint" id="scm" role="status">Halte die Kamera auf den QR-Code der anderen Person.</p><video id="scv" playsinline muted></video><div class="ar"><input id="lk" placeholder="Oder Link einfügen" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Link der Liste"><button class="gb" id="jn">Öffnen</button></div>`);
   SC.run();
 }
-function joinGo(s){
-  const has=LX.l.some(e=>e.sec===s);closeSheet();
-  openList(s,{join:true}).then(ok=>{if(ok&&has)toast("„"+lname(entry(CK))+"“ hast du schon")});
+function joinGo(t){
+  const l=parseSecrets(t),has=l.length===1&&LX.l.some(e=>e.sec===l[0]);closeSheet();
+  openLink(t).then(ok=>{if(ok&&has)toast("„"+lname(entry(CK))+"“ hast du schon")});
 }
 /* ---- Erklärungen beim ersten Mal ---- */
 const hKey=k=>"tc-h-"+k,hSeen=k=>{try{return localStorage.getItem(hKey(k))==="1"}catch(e){return true}};
@@ -1046,7 +1156,7 @@ function installGo(){
     IGO=true;
     /* Die installierte App hat auf dem iPhone einen eigenen Speicher. Die Adresse nimmt deshalb alle Listen mit. */
     sheet(`<h2>So kommt die App auf dein ${IPHN?"iPhone":"iPad"}</h2>${S1([`Tippe ${SAFARI&&IPHN?"unten":"oben"} auf Teilen ${IC.ios}. Siehst du es nicht, tippe erst auf „···“.`,"Wähle „Zum Home-Bildschirm“.","Tippe auf „Hinzufügen“."])}<p class="hint">Apple erlaubt Web-Apps keinen direkten Installieren-Knopf. Deine Listen kommen mit, solange dieses Fenster offen ist.</p><button class="fin m0" id="ok">Fertig</button>`);
-    if(L)setHash("&also="+LX.l.filter(e=>e.sec!==L.sec).map(e=>e.sec).join("."));
+    if(L)try{history.replaceState(history.state,"",moveUrl())}catch(e){}
   }else sheet(`<h2>Als App installieren</h2>${S1(["Öffne oben rechts das Menü deines Browsers (drei Punkte).","Wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.","Bestätige mit „Installieren“."])}<p class="hint">Schon installiert? Dann findest du Trolley Captain bei deinen Apps.</p><button class="fin m0" id="ok">Fertig</button>`);
 }
 const byRow=t=>{const r=t.closest(".sw");return r?S.items.find(x=>x.id===r.dataset.id&&!x.x):null};
@@ -1059,7 +1169,8 @@ const setX=id=>{
 };
 $("list").onclick=e=>{
   if(now()-SWC<350)return;
-  if(e.target.id==="clr"){del(vis().filter(i=>i.d&&!HOLD.has(i.id)));return}
+  if(e.target.id==="clr"||e.target.id==="fi"){del(vis().filter(i=>i.d&&!HOLD.has(i.id)),e.target.id==="fi"?"Einkauf abgeschlossen":"");return}
+  if(e.target.id==="wy"||e.target.id==="wn"){wayGo(e.target.id==="wy");return}
   const i=byRow(e.target);if(!i)return;
   if(e.target.closest(".ex")){
     const b=e.target.closest("button");if(!b)return;
@@ -1123,6 +1234,8 @@ $("sh").onclick=e=>{
     if(i&&s&&has(s,b.dataset.q)){i.a=b.dataset.q;touch(i);learn(i,b.dataset.q);save();render()}
     AQ.shift();askNext();return;
   }
+  if(b.dataset.pi){const p=PST[b.dataset.pi];p.on=!p.on;b.classList.toggle("on",p.on);b.setAttribute("aria-checked",p.on);pasteCount();return}
+  if(b.id==="pgo"){pasteGo();return}
   if(b.id==="qskip"){AQ.shift();askNext();return}
   if(b.dataset.ob){const n=b.dataset.ob,x=OBSEL.indexOf(n);if(x<0)OBSEL.push(n);else OBSEL.splice(x,1);obSheet();return}
   if(b.id==="oba"){const v=cstr($("obn").value,LIM.sname);if(v){const e=storeCat(v),n=e?e[0]:v;if(!OBSEL.includes(n))OBSEL.push(n)}obSheet();return}
@@ -1145,7 +1258,7 @@ $("sh").onclick=e=>{
   if(b.id==="nlk"){newListGo();return}
   if(b.id==="rnk"){renGo();return}
   if(b.id==="sc"){scanSheet();return}
-  if(b.id==="jn"){const s=parseSecret($("lk").value);if(!s)return toast("Das ist kein gültiger Listen-Link");joinGo(s);return}
+  if(b.id==="jn"){const v=$("lk").value;if(!parseSecret(v))return toast("Das ist kein gültiger Listen-Link");joinGo(v);return}
   if(b.id==="nmb"){nameSheet(pplSheet);return}
   if(b.id==="nmk"){nameGo();return}
   if(b.id==="nms"){nameGo(true);return}
@@ -1159,6 +1272,10 @@ $("sh").onclick=e=>{
   if(b.id==="qok"){closeSheet();return}
   if(b.id==="lvk"){leaveList();return}
   if(b.id==="gx"){leaveSheet();return}
+  if(b.id==="rnw"){renewSheet();return}
+  if(b.id==="rnz"){renew();return}
+  if(b.id==="mv"){moveSheet();return}
+  if(b.id==="mvl"){shareLink(moveUrl(),"Meine Einkaufslisten");return}
   if(b.id==="dl"){deleteSheet();return}
   if(b.id==="dlk"){deleteList();return}
   if(b.id==="back"){EMO_OPEN=null;setSheet();return}
@@ -1222,6 +1339,11 @@ $("sh").onkeydown=e=>{
 $("tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;S.view=b.dataset.v;if(S.view!=="all")S.sel=S.view;save(true);render()};
 $("tg").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.sel=b.dataset.t;if(S.view!=="all")S.view=S.sel;save(true);render()};
 $("in").oninput=showSg;
+/* Das Eingabefeld würde Zeilenumbrüche verschlucken und alles zu einem Produkt machen */
+$("in").addEventListener("paste",e=>{
+  const l=L&&e.clipboardData?zeilen(e.clipboardData.getData("text/plain")):[];
+  if(l.length>1&&/\n/.test(e.clipboardData.getData("text/plain").trim())){e.preventDefault();pasteSheet(l)}
+});
 $("in").onfocus=()=>{showSg();coachQty()};
 $("in").onblur=()=>setTimeout(()=>{if(document.activeElement!==$("in"))showSg()},120);
 /* Tipp auf einen Vorschlag darf die Tastatur nicht schließen */
@@ -1264,7 +1386,7 @@ $("start").onclick=e=>{
   if(b.id==="opn"){scanSheet();return}
   if(b.id==="abs"){aboutSheet();return}
 };
-addEventListener("hashchange",()=>{const s=parseSecret(location.hash);if(!s||(L&&s===L.sec))return;const has=LX.l.some(e=>e.sec===s);closeSheet();openList(s,{join:!has})});
+addEventListener("hashchange",()=>{const s=parseSecret(location.hash);if(!s||(L&&s===L.sec))return;closeSheet();openLink(location.hash)});
 addEventListener("storage",e=>{if(e.key===LXK)LX=lxRead()});
 /* Nachsehen: alle 15 Sekunden, bei stehender Echtzeit-Verbindung genügen zwei Minuten */
 setInterval(()=>{if(L&&!document.hidden&&!(RT.ok&&net==="ok"&&now()-OKT<12e4))sync()},15000);
@@ -1282,13 +1404,12 @@ render();catLoad();
     let took="";try{took=localStorage.getItem("tc-took")||""}catch(e){}
     if(took===h0)hs="";
     else{
-      const m=/also=([A-Za-z0-9_.-]+)/.exec(h0);
-      lxDo(x=>[hs,...(m?m[1].split("."):[])].forEach(sec=>{if(SEC.test(sec)&&!x.l.some(e=>e.sec===sec)&&x.l.length<LIM.lists)x.l.push({k:uid()+uid(),sec,n:"",nt:0,me:uid()+uid()})}));
+      addLists(parseSecrets(h0));
       try{localStorage.setItem("tc-took",h0)}catch(e){}
     }
   }
-  const known=hs&&LX.l.some(e=>e.sec===hs),e0=entry(CK);
-  if(hs)await openList(hs,{join:!known});
+  const e0=entry(CK);
+  if(hs)await openLink(h0);
   else if(e0)await openList(e0.sec);
   else document.body.classList.add("st");
   ibShow();setTimeout(()=>{flushOthers();sweep()},4000);

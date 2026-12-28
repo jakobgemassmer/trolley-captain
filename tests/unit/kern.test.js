@@ -2,7 +2,7 @@ const test = require("node:test"), assert = require("node:assert/strict"), fs = 
 /* kern.js ist ein normales Browser-Skript. Hier läuft es in einer eigenen Umgebung ohne Browser. */
 const ctx = vm.createContext({ TextEncoder });
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../../kern.js"), "utf8"), ctx);
-const K = vm.runInContext("({splitQ,parse,clean,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,splitName,cid,cstr,cts,isObj,qrMatrix,qrSvg})", ctx);
+const K = vm.runInContext("({splitQ,parse,clean,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,parseSecrets,zeilen,laufweg,splitName,cid,cstr,cts,isObj,qrMatrix,qrSvg})", ctx);
 const known = names => { ctx.__n = names; vm.runInContext("KNOWN=new Map(__n.map(n=>[n,'x']))", ctx) };
 /* Objekte aus der anderen Umgebung haben einen anderen Prototyp */
 const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
@@ -91,4 +91,24 @@ test("QR-Code lässt sich wieder lesen", () => {
   }
   assert.throws(() => K.qrMatrix("x".repeat(300)), /zu lang/);
   assert.match(K.qrSvg("Test"), /^<svg class="qr"/);
+});
+
+test("Mehrere Zeilen: Zutaten und Nachrichten lesen", () => {
+  const show = t => K.zeilen(t).map(p => [p.n, p.q, p.o].join("|"));
+  same(show("Zutaten:\n500 g Tomaten, gehackt\n- 2 EL Olivenöl\n• 1 Zwiebel\n2 Zehen Knoblauch\n\nhttps://rezept.example/1"), ["Tomaten|500 g|gehackt", "Olivenöl|2 EL|", "Zwiebel|1|", "Knoblauch|2 Zehen|"]);
+  same(show("milch, brot\r\n[ ] Eier 6\n1. Butter\n2 Gurken\n---"), ["milch||", "brot||", "Eier|6|", "Butter||", "Gurken|2|"]);
+  assert.equal(K.zeilen("Milch\n".repeat(500)).length, 60); same(K.zeilen(""), []);
+});
+test("Laufweg: Vorschlag erst nach drei eindeutigen Einkäufen", () => {
+  const order = ["ob", "br", "ge", "mi"], tour = ["ob", "ge", "br"];
+  assert.equal(K.laufweg(order, [tour, tour]), null);
+  same(K.laufweg(order, [tour, tour, tour]), { neu: ["ob", "ge", "br", "mi"], erst: "ge", dann: "br" });
+  assert.equal(K.laufweg(order, [tour, tour, tour, order, order]), null, "zu uneindeutig");
+  assert.equal(K.laufweg(order, [order, order, order]), null);
+  /* Ein Kreis aus Vorlieben darf weder hängen noch Gänge verlieren */
+  const r = K.laufweg(["a", "b", "c"], [["b", "a"], ["b", "a"], ["b", "a"], ["c", "b"], ["c", "b"], ["c", "b"], ["a", "c"], ["a", "c"], ["a", "c"]]); if (r) same([...r.neu].sort(), ["a", "b", "c"]);
+});
+test("Link mit mehreren Listen lesen", () => {
+  const [a, b, c] = ["A", "B", "C"].map(x => x.repeat(43));
+  same(K.parseSecrets(`https://x.example/#secret=${a}&also=${b}.${c}.kurz.${b}`), [a, b, c]); same(K.parseSecrets(a), [a]); same(K.parseSecrets("#also=" + b), []);
 });

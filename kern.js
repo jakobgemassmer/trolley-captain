@@ -11,15 +11,20 @@ function parseSecret(t){
   t=String(t||"").trim();const m=/secret=([A-Za-z0-9_-]+)/.exec(t);
   const s=m?m[1]:(/^[A-Za-z0-9_-]+$/.test(t)?t:"");return SEC.test(s)?s:"";
 }
-/* Emoji für Gänge */
+/* Alle Schlüssel aus einem Link, der mehrere Listen mitnimmt: #secret=A&also=B.C */
+function parseSecrets(t){
+  const s=parseSecret(t),m=/also=([A-Za-z0-9_.-]+)/.exec(String(t||""));
+  return s?[...new Set([s,...(m?m[1].split(".").filter(x=>SEC.test(x)):[])])]:[];
+}
+/* Emoji am Anfang eines Namens (Gänge und Listen) */
 const EMRE=/^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*)\s*/u;
 function splitName(n){const m=EMRE.exec(n||"");return m?[m[1],n.slice(m[0].length)]:["",n||""]}
 
 /* Produktnamen aus dem Katalog, die trotz Zahl keine Menge enthalten (setzt app.js) */
 let KNOWN=new Map();
 /* ---- Mengen: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Milch“ ---- */
-const UW=[["Stück","Stück","stk","st"],["Pck.","Pck.","pck","pkg","packung","packungen","pack","päckchen"],["Dose","Dosen"],["Flasche","Flaschen","fl"],["Glas","Gläser"],["Bund","Bund"],["Kasten","Kästen"],["Kiste","Kisten"],["Beutel","Beutel"],["Becher","Becher"],["Tüte","Tüten"],["Netz","Netze"],["Rolle","Rollen"],["Tafel","Tafeln"],["Scheibe","Scheiben"],["Tube","Tuben"],["Kopf","Köpfe"],["Sack","Säcke"]];
-const UN=new Map([["g","g"],["gr","g"],["gramm","g"],["kg","kg"],["kilo","kg"],["ml","ml"],["cl","cl"],["l","l"],["liter","l"],["x",""],["×",""]]);
+const UW=[["Stück","Stück","stk","st"],["Pck.","Pck.","pck","pkg","packung","packungen","pack","päckchen"],["Dose","Dosen"],["Flasche","Flaschen","fl"],["Glas","Gläser"],["Bund","Bund"],["Kasten","Kästen"],["Kiste","Kisten"],["Beutel","Beutel"],["Becher","Becher"],["Tüte","Tüten"],["Netz","Netze"],["Rolle","Rollen"],["Tafel","Tafeln"],["Scheibe","Scheiben"],["Tube","Tuben"],["Kopf","Köpfe"],["Sack","Säcke"],["Zehe","Zehen"],["Zweig","Zweige"]];
+const UN=new Map([["g","g"],["gr","g"],["gramm","g"],["kg","kg"],["kilo","kg"],["ml","ml"],["cl","cl"],["l","l"],["liter","l"],["el","EL"],["tl","TL"],["x",""],["×",""]]);
 UW.forEach(u=>u.forEach(w=>UN.set(w.toLowerCase().replace(/\.$/,""),u[0])));
 const NUM="(\\d+(?:[.,]\\d+)?|[½¼¾])",UNI="([a-zäöüß×]+\\.?)";
 const RQ=new RegExp("^"+NUM+"\\s*(?:"+UNI+")?$","i"),RA=new RegExp("^"+NUM+"\\s*"+UNI+"\\s+(.+)$","i"),RN=new RegExp("^"+NUM+"\\s+([a-zäöüß„\"(].*)$","i"),RT2=new RegExp("^(.+?)\\s+"+NUM+"\\s*(?:"+UNI+")?$","i");
@@ -90,6 +95,35 @@ function qStep(q,d){
 const prot=v=>v.replace(/(\d),(?=\d)/g,"$1\u0001");
 const segs=v=>prot(v).split(/[,;\n]/).map(s=>s.replace(/\u0001/g,",").trim()).filter(Boolean);
 const tailAt=v=>{const p=prot(v);return Math.max(p.lastIndexOf(","),p.lastIndexOf(";"),p.lastIndexOf("\n"))+1};
+/* Eingefügter Text mit mehreren Zeilen, etwa Zutaten oder eine Nachricht: je Zeile ein oder mehrere Produkte */
+function zeilen(text){
+  const out=[];
+  for(let z of String(text||"").split(/\r?\n/).slice(0,200)){
+    z=z.replace(/^\s*(?:[-–—•*·▢☐☑✓✔]+|\[[ xX]?\]|\d{1,2}[.)](?=\s+\D))\s*/u,"").replace(/^\[[ xX]?\]\s*/,"").trim();
+    if(!/\p{L}/u.test(z)||/:$/.test(z)||/https?:\/\//.test(z))continue;
+    let last=null;
+    segs(z).forEach(s=>{
+      /* „500 g Tomaten, gehackt“: klein geschriebener Zusatz nach einer Menge ist eine Notiz */
+      if(last&&last.q&&/^\p{Ll}/u.test(s)&&!/\d/.test(s)){last.o=last.o?last.o+", "+s:s;return}
+      const p=parse(s);if(p.n){last=p;out.push(p)}
+    });
+  }
+  return out.slice(0,60);
+}
+/* ---- Laufweg ----
+   touren = Gänge in der Reihenfolge, in der bei den letzten Einkäufen abgehakt wurde. Vorschlag, sobald ein Gang
+   dreimal vor einem anderen kam, der in der Liste vor ihm steht (und höchstens in einem Viertel der Fälle andersherum). */
+function laufweg(order,touren){
+  const n=(a,b)=>touren.filter(t=>t.includes(a)&&t.includes(b)&&t.indexOf(a)<t.indexOf(b)).length;
+  const vor=(a,b)=>{const x=n(a,b);return x>=3&&x>=3*n(b,a)};
+  let hit=null;
+  order.forEach((b,x)=>order.slice(x+1).forEach(a=>{if(!hit&&vor(a,b))hit=[a,b]}));
+  if(!hit)return null;
+  /* Nur Gänge mit klarer Reihenfolge tauschen untereinander die Plätze, alle anderen bleiben stehen */
+  const klar=order.filter(a=>order.some(b=>vor(a,b)||vor(b,a))),rest=klar.slice(),neu=order.slice();
+  klar.map(a=>order.indexOf(a)).forEach(p=>{const x=Math.max(0,rest.findIndex(b=>!rest.some(a=>a!==b&&vor(a,b))));neu[p]=rest.splice(x,1)[0]});
+  return neu.join()===order.join()?null:{neu,erst:hit[0],dann:hit[1]};
+}
 
 /* QR-Code-Erzeugung (Byte-Modus, Fehlerkorrektur M, Version 1-10), ohne fremde Bibliothek */
 function qrMatrix(text){
