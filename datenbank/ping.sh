@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Spricht die Datenbank an, damit Supabase sie nicht schlafen legt, und räumt verwaiste Listen weg.
-# Adresse und öffentlicher Schlüssel stehen in config.js.
+# Adresse und öffentlicher Schlüssel stehen in js/config.js.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-url=${URL:-$(grep -oP 'url:"\K[^"]+' config.js)} key=$(grep -oP 'key:"\K[^"]+' config.js)
+url=${URL:-$(grep -oP 'url:"\K[^"]+' js/config.js)} key=$(grep -oP 'key:"\K[^"]+' js/config.js)
 ruf(){ curl -sS --max-time 20 --retry 5 --retry-delay "${PAUSE:-15}" --retry-all-errors -H "apikey: $key" -H "Authorization: Bearer $key" "$@"; }
 # Eine Liste, die es nicht gibt: Die Abfrage läuft bis in die Datenbank und liefert nichts
 for n in 1 2 3; do

@@ -1,0 +1,124 @@
+/* Gemeinsame Helfer und alles, was auf dem Gerät gespeichert wird: die offene Liste S und das Verzeichnis aller Listen LX */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const UA=navigator.userAgent||"";
+const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const ANDROID=/Android/.test(UA);
+const STANDALONE=!!((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone);
+const now=()=>Date.now();
+/* Neuer Zeitstempel für eine Änderung: immer neuer als der alte, auch wenn die Uhr eines anderen Handys vorgeht */
+const newer=t=>Math.max(now(),(t||0)+1),touch=o=>{o.t=newer(o.t)};
+/* Speicher des Browsers. Ist er voll oder gesperrt, läuft die App trotzdem weiter. */
+const LS={
+  get(k){try{return localStorage.getItem(k)}catch(e){return null}},
+  json(k){try{return JSON.parse(LS.get(k))}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,typeof v==="string"?v:JSON.stringify(v));return true}catch(e){return false}},
+  del(...l){l.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})},
+};
+const SK=CFG.speicher;
+function hbump(h,n,c=1){n=clean(n);const k=n.toLowerCase();if(!k||k==="__proto__")return;h[k]=[n,(h[k]?h[k][1]:0)+c];const ks=Object.keys(h).filter(x=>x!==k);if(ks.length>400){ks.sort((a,b)=>h[a][1]-h[b][1]);ks.slice(0,50).forEach(x=>delete h[x])}}
+let S=fin({}),ce=null,qrOn=false,qt=null;
+/* Jede Liste hat eigene Speicherschlüssel. Die erste (vor der Mehrlisten-Version angelegte) behält die alten. */
+const KS=k=>SK.liste+(k?"."+k:""),YS=k=>SK.abgleich+(k?"."+k:"");
+function load(k){
+  let j=LS.json(KS(k));
+  if(!isObj(j))j={};
+  try{return fin(migrate(j))}catch(e){return fin({})}
+}
+function migrate(j){
+  if(!Array.isArray(j.items))j.items=[];
+  if(!Array.isArray(j.stores))j.stores=mkSt();
+  if(!j.v||j.v<4){
+    const ga=Array.isArray(j.aisles)?j.aisles:defA();
+    j.stores.forEach(s=>{s.aisles=s.s?ga.map(a=>({...a})):[]});
+    const L=isObj(j.learn)?j.learn:{};j.learn={};
+    Object.keys(L).forEach(k=>j.stores.forEach(s=>{if(s.s)j.learn[s.id+"|"+k]=L[k]}));
+    delete j.aisles;j.v=4;
+  }
+  return j;
+}
+function fin(j){
+  const R={v:4,items:[],stores:[],learn:{},lt:{},hist:{},gone:{},ppl:{},way:{},ob:j.ob?1:0},seenS=new Set();
+  if(isObj(j.ppl))Object.keys(j.ppl).slice(0,LIM.ppl).forEach(k=>{const p=j.ppl[k];if(k!=="__proto__"&&cid(k)&&isObj(p))R.ppl[k]={n:cstr(p.n,LIM.pname),t:cts(p.t),...(p.x?{x:1}:{})}});
+  if(isObj(j.gone))Object.keys(j.gone).slice(0,200).forEach(k=>{const id=cid(k),t=cts(j.gone[k]);if(id&&id!=="__proto__")R.gone[id]=t});
+  (Array.isArray(j.stores)?j.stores:[]).slice(0,LIM.stores).forEach(s=>{
+    if(!isObj(s))return;const id=cid(s.id),name=cstr(s.name,LIM.sname);
+    if(!id||!name||seenS.has(id))return;seenS.add(id);
+    const seenA=new Set(),aisles=[];
+    (Array.isArray(s.aisles)?s.aisles:[]).slice(0,LIM.aisles).forEach(a=>{
+      if(!isObj(a))return;const aid=cid(a.id),an=cstr(a.name,LIM.aname);
+      if(aid&&an&&!seenA.has(aid)){seenA.add(aid);aisles.push({id:aid,name:an})}});
+    R.stores.push({id,name,s:s.s?1:0,aisles,t:cts(s.t)});
+  });
+  if(!R.stores.length)R.stores=mkSt();
+  /* Löschvermerke zuletzt: Passt nicht alles hinein, fallen zuerst sie weg */
+  const all=(Array.isArray(j.items)?j.items:[]).filter(isObj);
+  all.filter(i=>!i.x).concat(all.filter(i=>i.x)).slice(0,LIM.items).forEach(i=>{
+    const id=cid(i.id),n=cstr(i.n,LIM.name);if(!id||!n)return;
+    const it={id,n,a:i.a?cid(i.a):"",s:i.s?cid(i.s):"",d:i.d?true:false,t:cts(i.t)};
+    if(i.x)it.x=1;const q=cstr(i.q,LIM.q),o=cstr(i.o,LIM.note);if(q)it.q=q;if(o)it.o=o;R.items.push(it);
+  });
+  if(isObj(j.learn))Object.keys(j.learn).slice(0,LIM.learn).forEach(k=>{
+    if(k==="__proto__"||k.length>200||k.indexOf("|")<1)return;const e=j.learn[k],v=cid(Array.isArray(e)?e[0]:e);if(v)R.learn[k]=[v,Array.isArray(e)?cts(e[1]):0]});
+  if(isObj(j.lt))R.stores.forEach(s=>{const t=cts(j.lt[s.id]);if(t)R.lt[s.id]=t});
+  if(isObj(j.hist))Object.keys(j.hist).slice(0,LIM.hist).forEach(k=>{
+    const e=j.hist[k];if(k==="__proto__"||!Array.isArray(e))return;
+    const n=cstr(e[0],LIM.name),c=Math.min(Math.max(Math.floor(Number(e[1]))||1,1),1e6);if(n)hbump(R.hist,n,c)});
+  else R.items.forEach(i=>hbump(R.hist,i.n));
+  if(isObj(j.way))R.stores.forEach(s=>{const w=j.way[s.id],ids=x=>(Array.isArray(x)?x:[]).map(cid).filter(Boolean).slice(0,LIM.aisles);
+    if(isObj(w))R.way[s.id]={c:ids(w.c),ct:cts(w.ct),l:(Array.isArray(w.l)?w.l:[]).slice(-5).map(ids),no:cstr(w.no,1200)}});
+  const sd=R.stores.some(s=>s.id===j.sel);R.sel=sd?j.sel:(R.stores[0]?R.stores[0].id:"");
+  R.view=(j.view==="all"||R.stores.some(s=>s.id===j.view))?j.view:"all";
+  return R;
+}
+/* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
+/* SY = Gedächtnis des Abgleichs: cur = bis wann geladen, k = zuletzt abgeglichener Stand je Zeile, v = Fassung */
+const newSY=()=>({v:2,cur:"",k:{}});
+let L=null,SY=newSY(),CK=null,net="",busy=false,again=false,kt,purged=false,OT=0,OKT=0;
+function loadSY(k){
+  const R=newSY();
+  const y=LS.json(YS(k));
+  if(isObj(y)&&typeof y.cur==="string"&&y.cur.length<=40&&isObj(y.k)){R.cur=y.cur;R.v=y.v===2?2:1;Object.keys(y.k).slice(0,CFG.server.zeilen).forEach(x=>{if(x!=="__proto__"&&/^[ismpl][A-Za-z0-9_-]{1,23}$/.test(x)&&Number.isFinite(y.k[x]))R.k[x]=y.k[x]})}
+  return R;
+}
+/* ---- Verzeichnis der Listen auf diesem Gerät ----
+   Eintrag: k = Speicherschlüssel, sec = Geheimnis, n/nt = Name und Zeitstempel, me = eigene Kennung in dieser Liste
+   (je Liste verschieden, damit der Server Listen nicht miteinander verknüpfen kann).
+   rm = Zugang wurde erneuert, diese alte Fassung muss noch gelöscht werden.
+   Vor jeder Änderung wird neu gelesen, damit ein zweiter Tab keine Liste überschreibt. */
+function lxRead(){
+  const j=LS.json(SK.listen);
+  const R={cur:"",l:[]};
+  if(isObj(j)&&Array.isArray(j.l)){
+    j.l.slice(0,LIM.lists).forEach(e=>{
+      if(!isObj(e)||typeof e.sec!=="string"||!SEC.test(e.sec)||typeof e.k!=="string"||!/^[a-z0-9]{0,20}$/.test(e.k)||R.l.some(x=>x.k===e.k||x.sec===e.sec))return;
+      R.l.push({k:e.k,sec:e.sec,n:cstr(e.n,LIM.lname),nt:cts(e.nt),me:cid(e.me)||uid()+uid(),...(e.rm?{rm:1}:{})})});
+    R.cur=typeof j.cur==="string"?j.cur:"";
+  }
+  return R;
+}
+function lxDo(fn){LX=lxRead();fn(LX);const ok=LS.set(SK.listen,LX);if(!ok)toast("Speichern nicht möglich");return ok}
+let LX=lxRead(),NEWVER=false,CNEW=false;
+if(!LX.l.length){
+  const s0=LS.get(SK.alt)||"";
+  if(SEC.test(s0)){lxDo(x=>{x.l.push({k:"",sec:s0,n:"",nt:0,me:uid()+uid()});x.cur=""});NEWVER=true}
+}
+const lists=()=>LX.l.filter(e=>!e.rm);
+const entry=k=>LX.l.find(e=>e.k===k)||null;
+const lname=e=>e&&e.n||CFG.texte.liste;
+/* Eigener Name. null = noch nie gefragt, "" = ohne Namen */
+let ME=LS.get(SK.name);if(ME!==null)ME=cstr(ME,LIM.pname);
+{const e=lists().find(e=>e.k===LX.cur)||lists()[0];if(e){CK=e.k;S=load(CK);SY=loadSY(CK)}}
+const saveSY=c=>{if(entry(c.L.k))LS.set(YS(c.L.k),c.SY)};
+function save(clean){
+  if(CK===null)return;
+  /* Löschvermerke nach 30 Tagen vergessen, aber erst wenn der Server sie hat */
+  const lim=now()-CFG.frist.geloescht;
+  S.items=S.items.filter(i=>!i.x||i.t>lim||!(SY.k["i"+i.id]>=i.t));
+  if(!LS.set(KS(CK),S))toast("Speichern nicht möglich");
+  if(!clean){again=true;if(L){clearTimeout(kt);kt=setTimeout(sync,CFG.takt.sammeln)}}
+}
+const st=id=>S.stores.find(s=>s.id===id);
+const sid=i=>st(i.s)?i.s:(S.stores[0]?S.stores[0].id:"");
+const vis=()=>S.items.filter(i=>!i.x&&(S.view==="all"||sid(i)===S.view));
