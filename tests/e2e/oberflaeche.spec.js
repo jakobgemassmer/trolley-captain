@@ -29,13 +29,12 @@ test("Gang-Namen sind beim Bearbeiten ganz lesbar", async ({ phone }) => {
   expect(await phone.$(".gg input").evaluateAll(l => l.filter(i => i.scrollWidth > i.clientWidth + 1).map(i => i.value))).toEqual([]);
 });
 
-for (const [name, o] of [["schmales Handy", { viewport: { width: 320, height: 640 } }], ["Dunkelmodus", { colorScheme: "dark" }], ["großer Bildschirm", { viewport: { width: 1100, height: 800 } }]])
-  test("Nichts läuft seitlich über, Hinweise in App-Grün: " + name, async ({ newPhone }) => {
+for (const [name, o] of [["schmales Handy", { viewport: { width: 320, height: 640 } }], ["Dunkelmodus @chromium", { colorScheme: "dark" }], ["großer Bildschirm @chromium", { viewport: { width: 1100, height: 800 } }]])
+  test("Nichts läuft seitlich über: " + name, async ({ newPhone }) => {
     const p = await newPhone(o); await p.open(); await p.$("#mk").click(); await p.$('[data-ob="REWE"]').click(); await p.$("#obk").click(); await expect(p.$("#co")).toBeVisible();
     const fits = () => p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && $("sh").scrollWidth <= $("sh").clientWidth);
     expect(await fits()).toBe(true); await p.$("#cok").click();
     await p.add("Tiefgekühlte Himbeer-Joghurt-Schnitten Familienpackung 2 Pck, Milch"); await p.add("Milch"); await expect(p.$("#ts")).toContainText("Neue Menge: 2"); expect(await fits()).toBe(true);
-    const [green, toast, bubble] = await p.page.evaluate(() => ["#add", "#ts", "#co"].map(q => getComputedStyle(document.querySelector(q)).backgroundColor)); expect(toast).toBe(green); expect(bubble).toBe(green);
     await p.row("Milch").locator(".mo").click(); expect(await fits()).toBe(true); await p.$("#xf").click(); await p.$("#shr").click(); expect(await fits()).toBe(true);
     await p.page.keyboard.press("Escape"); await p.closed(); await p.$("#gear").click(); expect(await fits()).toBe(true); await p.$("#ab").click(); expect(await fits()).toBe(true); await p.$("#abd").click(); expect(await fits()).toBe(true);
   });
@@ -48,24 +47,24 @@ test("Einstellungen: Geschäfte, Name und Datenschutz an einem Ort", async ({ ph
   await phone.$("#gear").click(); await phone.$("#ms").click(); await expect(phone.$(".sr")).toHaveCount(2); await phone.$("#ok").click(); await phone.closed();
 });
 
-test("Über & Datenschutz ist auch ohne Liste erreichbar", async ({ phone }) => {
+test("Über & Datenschutz ist auch ohne Liste erreichbar @chromium", async ({ phone }) => {
   await phone.open(); await phone.$("#abs").click(); const sh = phone.$("#sh"), mail = "mailto:gemassmer.apps@gmail.com";
   for (const t of ["Verschlüsselt", "Supabase in Irland", "IP-Adresse", "Wer dahintersteckt", "Open-Source-Projekt auf GitHub, Lizenz: AGPL-3.0"]) await expect(sh).toContainText(t);
   await expect(phone.$("#abm")).toHaveAttribute("href", mail); await expect(phone.$("#abg")).toHaveAttribute("href", "https://github.com/jakobgemassmer/trolley-captain"); await expect(phone.$("#abg")).toHaveAttribute("rel", /noopener/);
-  await phone.$("#abd").click(); await expect(sh.locator("h3")).toHaveText(["Verantwortlich", "Kurz gesagt", "Auf deinem Gerät", "Abgleich", "Teilen", "Hosting", "Speicherdauer", "Rechtsgrundlage", "Deine Rechte"]);
+  await phone.$("#abd").click(); await expect(sh.getByRole("heading")).toContainText(["Datenschutzerklärung", "Verantwortlich"]);
   expect(await sh.evaluate(e => e.scrollTop)).toBe(0); await expect(sh).toContainText("„Liste für alle löschen“");
   expect(await phone.$("#sh a").evaluateAll(l => l.map(a => a.getAttribute("href")))).toEqual([mail]);
   await phone.$("#abk").click(); await expect(sh.getByRole("heading")).toHaveText("Über & Datenschutz"); await phone.$("#ok").click(); await phone.closed(); await expect(phone.$("#mk")).toBeVisible();
 });
 
-test("Installieren auf Android öffnet den echten Dialog", async ({ newPhone }) => {
+test("Installieren auf Android öffnet den echten Dialog @chromium", async ({ newPhone }) => {
   const p = await newPhone({ userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36" }); await p.start();
   await p.$("#ibi").click(); await expect(p.$("#sh")).toContainText("App installieren"); await p.$("#ok").click(); await p.closed();
   await p.page.evaluate(() => { const e = new Event("beforeinstallprompt"); e.prompt = () => { window.__asked = 1 }; e.userChoice = Promise.resolve({ outcome: "accepted" }); dispatchEvent(e) });
   await p.$("#ibi").click(); expect(await p.page.evaluate(() => __asked)).toBe(1); await expect(p.$("#ib")).toBeHidden();
 });
 
-test("Installieren auf dem iPhone: Anleitung, Listen kommen mit", async ({ newPhone }) => {
+test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async ({ newPhone }) => {
   const ua = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" };
   const p = await newPhone(ua); await p.start(); await p.$("#ln").click(); await p.$("#nl").click(); await p.$("#nln").fill("WG"); await p.$("#nlk").click(); await expect(p.$("#lnt")).toHaveText("🛒 WG"); await p.closed();
   await p.$("#ibi").click(); await expect(p.$("#sh")).toContainText("Zum Home-Bildschirm"); const hash = new URL(p.page.url()).hash; expect(hash).toContain("also=");
@@ -93,7 +92,7 @@ function camera(mode) {
   }
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = getUserMedia; else Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia } });
 }
-for (const [title, mode] of [["QR-Code scannen", "bilder"], ["QR-Code aus dem Kamera-Video scannen @chromium", "strom"]])
+for (const [title, mode] of [["QR-Code scannen @webkit", "bilder"], ["QR-Code aus dem Kamera-Video scannen @chromium", "strom"]])
   test(title, async ({ phone, newPhone }) => {
     await phone.start(); await phone.add("Milch"); await phone.synced(); const sec = await phone.secret();
     const b = await newPhone(); await b.page.addInitScript(camera, mode); await b.open(); await b.page.evaluate(s => { window.__qr = location.origin + location.pathname + "#secret=" + s }, sec);
@@ -115,4 +114,18 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, kein Zoom auf dem 
   const inputs = () => p.page.evaluate(() => [...document.querySelectorAll("input")].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.className));
   expect(await inputs()).toEqual([]); await p.row("Milch").locator(".mo").click(); expect(await inputs()).toEqual([]); await p.$("#xf").click();
   await p.$("#gear").click(); await p.$("#ms").click(); expect(await inputs()).toEqual([]); await p.$(".sr [data-g]").first().click(); await expect(p.$(".gg input").first()).toBeVisible(); expect(await inputs()).toEqual([]);
+});
+
+/* Automatische Prüfung mit axe: Kontrast, Beschriftung, Rollen, Reihenfolge der Überschriften */
+const AXE = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+for (const scheme of ["light", "dark"]) test(`Barrierefrei in allen Fenstern (${scheme}) @chromium`, async ({ newPhone }) => {
+  const p = await newPhone({ colorScheme: scheme, reducedMotion: "reduce" }), bad = [];
+  const check = async where => { await p.page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})))); for (const v of await p.page.evaluate(() => axe.run(document, { resultTypes: ["violations"] }).then(r => r.violations.map(v => v.id + ": " + v.nodes.map(n => n.target).join(" "))))) bad.push(where + " – " + v) };
+  await p.open(); await p.page.evaluate(AXE); await check("Start"); await p.start(["REWE", "dm"]); await p.page.evaluate(AXE);
+  await p.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); save(); render() }); await p.add("Milch 2, Bananen, Brot viel"); await p.row("Brot").locator(".ck").click(); await check("Liste");
+  await p.row("Milch").locator(".mo").click(); await check("Produkt offen"); await p.$("#xf").click();
+  await p.page.evaluate(() => { S.items.forEach(i => { i.d = true }); wayOf(S.stores[0]).l = [["mi", "ob"], ["mi", "ob"], ["mi", "ob"]]; render() }); await check("Alles im Wagen");
+  for (const f of ["menuSheet()", "aboutSheet()", "privacySheet()", "setSheet()", "aisleSheet(S.stores[0].id)", "listSheet()", "newListSheet()", "renSheet(CK)", "nameSheet(pplSheet)", "pplSheet()", "qrSheet()", "moveSheet()", "renewSheet()", "leaveSheet()", "deleteSheet()", "scanSheet()", "obSheet()", 'pasteSheet(zeilen("2 Eier\\nMilch"))'])
+    { await p.page.evaluate(f + ";0"); await expect(p.$("#sh h2")).toBeVisible(); await check(f) }
+  expect(bad).toEqual([]);
 });

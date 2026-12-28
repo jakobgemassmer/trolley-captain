@@ -65,3 +65,28 @@ test("Bricht das Erneuern ab, wird der alte Zugang später gesperrt", async ({ p
   await expect(phone.$("#ts")).toContainText("sobald du wieder Netz hast", { timeout: 10_000 }); await phone.has("Milch"); await phone.$("#ln").click(); await expect(phone.$("#sh .lb")).toHaveCount(1); await phone.page.keyboard.press("Escape"); await phone.closed();
   server.offline = false; await phone.page.evaluate(() => dispatchEvent(new Event("online"))); await expect.poll(() => phone.page.evaluate(() => LX.l.length)).toBe(1); expect([...rows.values()].filter(r => r.id !== "mlist" && !r.deleted)).toEqual([]);
 });
+
+test("Gänge: sortieren, nachfragen, umbenennen, Emoji, verschieben, neuer Gang", async ({ phone }) => {
+  await phone.start(); await phone.add("Milch, Bananen"); await phone.$("#gear").click(); await phone.$("#ms").click(); await phone.$(".sr [data-g]").click();
+  const names = () => phone.page.evaluate(() => S.stores[0].aisles.map(a => a.name)), first = phone.$(".gg").first(); await expect(first).toBeVisible(); const [a, b] = await names();
+  await first.getByRole("button", { name: "Nach unten" }).click(); expect((await names()).slice(0, 2)).toEqual([b, a]); await first.getByRole("button", { name: "Nach unten" }).click(); expect((await names()).slice(0, 2)).toEqual([a, b]);
+  await first.locator("input").fill("Früchte"); await first.locator("input").press("Tab"); await first.locator("[data-em]").click(); await phone.$('[data-pe="🍓"]').first().click(); expect((await names())[0]).toBe("🍓 Früchte");
+  await phone.$("#na").click(); const last = phone.$(".gg").last().locator("input"); await last.fill("Zeitschriften"); await last.press("Tab"); expect((await names()).at(-1)).toMatch(/Zeitschriften$/);
+  await phone.$("#back").click(); await phone.$("#ok").click(); await phone.closed(); await expect(phone.$("#list h3").first()).toContainText("Früchte");
+  /* Unbekanntes Produkt: einmal fragen, danach merken */
+  await phone.add("Kicker"); await expect(phone.$("#sh h2")).toHaveText("Wo findest du „Kicker“?"); await phone.$("#sh .chip").filter({ hasText: "Zeitschriften" }).click(); await phone.closed();
+  await phone.page.evaluate(() => del(S.items.filter(i => i.n === "Kicker")));
+  await phone.add("Kicker"); await expect(phone.$("#list section").filter({ hasText: "Zeitschriften" })).toContainText("Kicker"); expect(await phone.sheetOpen()).toBe(false);
+});
+
+test("Neues Geschäft anlegen und umbenennen", async ({ phone }) => {
+  await phone.start(); await phone.$("#gear").click(); await phone.$("#ms").click(); await phone.$("#ns").click(); await phone.$("#nsn").fill("Hofladen"); await phone.$("#nsa").click(); await expect(phone.$(".sr")).toHaveCount(2);
+  const i = phone.$(".sr input").last(); await expect(i).toHaveValue("Hofladen"); await i.fill("Hofladen Müller"); await i.press("Tab"); await phone.$("#ok").click(); await phone.closed(); await expect(phone.$("#tabs")).toContainText("Hofladen Müller");
+});
+
+test("Link senden: Teilen-Menü des Handys, sonst Zwischenablage", async ({ phone }) => {
+  await phone.page.addInitScript(() => { window.sent = []; navigator.share = async x => { sent.push(x) }; Object.defineProperty(navigator, "clipboard", { value: { writeText: async x => { sent.push(x) } } }) });
+  await phone.start(); await phone.$("#shr").click(); await phone.$("#nms").click(); await phone.$("#gqr").click(); await phone.$("#lks").click();
+  const sent = () => phone.page.evaluate(() => window.sent), url = phone.page.url(); await expect.poll(async () => (await sent()).length).toBe(1); expect((await sent())[0].url).toBe(url);
+  await phone.page.evaluate(() => { navigator.share = undefined }); await phone.$("#lks").click(); await expect(phone.$("#ts")).toContainText("Link kopiert"); expect((await sent())[1]).toBe(url);
+});

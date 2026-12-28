@@ -640,7 +640,7 @@ function render(){
   if((inL&&f.tagName==="INPUT")||(SW&&SW.on)){RD=true;return}
   RD=false;
   let h="";
-  S.stores.forEach(s=>{const l=open.filter(i=>sid(i)===s.id);if(l.length)h+=`<section>${S.view==="all"?`<h4>${esc(s.name)}${opn(l)?`<span>${opn(l)}</span>`:""}</h4>`:""}${grp(s,l)}</section>`});
+  S.stores.forEach(s=>{const l=open.filter(i=>sid(i)===s.id);if(l.length)h+=`<section>${S.view==="all"?`<h2>${esc(s.name)}${opn(l)?`<span>${opn(l)}</span>`:""}</h2>`:""}${grp(s,l)}</section>`});
   if(!open.length)h=cards(done.length);
   if(done.length)h+=`<section><h3>✓ Im Wagen<span>${done.length}</span>${open.length?`<button id="clr">Leeren</button>`:""}</h3>${done.map(row).join("")}</section>`;
   if(!v.length)h+=`<div class="empty"><b>🛒</b>Noch nichts auf der Liste.<br>Wähle unten das Geschäft und tippe ein Produkt ein, gern mit Menge. Mehrere trennst du mit Komma.</div>`;
@@ -886,10 +886,10 @@ function privacySheet(){
     +t("Verantwortlich",`${AUTOR}, <a href="mailto:${MAIL}">${MAIL}</a>`)
     +t("Kurz gesagt","Kein Konto, keine Werbung, keine Tracker, keine Cookies.")
     +t("Auf deinem Gerät","Listen, Schlüssel, dein Name und Einstellungen liegen im Browser, bis du sie löschst. Das ist technisch erforderlich (§ 25 Abs. 2 TDDDG). Beim Scannen eines QR-Codes wird das Kamerabild nur auf deinem Gerät ausgewertet und nicht gespeichert.")
-    +t("Abgleich","Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Geschäfte und Gänge werden verschlüsselt gespeichert.")
-    +t("Teilen","Wer Link oder QR-Code hat, kann die Liste lesen und ändern.")
+    +t("Abgleich","Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Geschäfte, Gänge und die gelernte Zuordnung der Produkte werden verschlüsselt gespeichert. Dein Laufweg bleibt auf deinem Gerät.")
+    +t("Teilen","Wer Link oder QR-Code hat, kann die Liste lesen und ändern. Mit „Zugang erneuern“ (über das Teilen-Symbol) werden sie ungültig. Was jemand schon auf dem Gerät hat, lässt sich nicht zurückholen.")
     +t("Hosting","GitHub Pages (GitHub Inc., USA) verarbeitet beim Aufruf deine IP-Adresse. GitHub ist nach dem EU-US Data Privacy Framework zertifiziert.")
-    +t("Speicherdauer","Gelöschte Einträge werden frühestens nach 30 Tagen entfernt, sobald jemand die Liste wieder öffnet. „Liste verlassen“ löscht nur die Daten auf deinem Gerät. „Liste für alle löschen“ (über das Teilen-Symbol) überschreibt alle Inhalte auf dem Server sofort. Von den anderen Geräten verschwindet die Liste, sobald sie dort mit Netz geöffnet wird. Leere technische Einträge werden frühestens nach 30 Tagen entfernt. Dauerhaft bleibt nur der Vermerk, dass die Liste gelöscht ist. Wie lange Supabase und GitHub IP-Adressen aufbewahren, legen sie selbst fest.")
+    +t("Speicherdauer","Erledigte Produkte werden nach sieben Tagen gelöscht, Listen nach 24 Monaten, in denen sie niemand benutzt. Gelöschte Einträge werden frühestens nach 30 Tagen entfernt, sobald jemand die Liste wieder öffnet. „Liste verlassen“ löscht nur die Daten auf deinem Gerät. „Liste für alle löschen“ (über das Teilen-Symbol) überschreibt alle Inhalte auf dem Server sofort. Von den anderen Geräten verschwindet die Liste, sobald sie dort mit Netz geöffnet wird. Leere technische Einträge werden frühestens nach 30 Tagen entfernt. Dauerhaft bleibt nur der Vermerk, dass die Liste gelöscht ist. Wie lange Supabase und GitHub IP-Adressen aufbewahren, legen sie selbst fest.")
     +t("Rechtsgrundlage","Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse am Betrieb der App).")
     +t("Deine Rechte","Auskunft, Berichtigung, Löschung, Einschränkung und Beschwerde bei einer Aufsichtsbehörde. Der Verarbeitung kannst du aus Gründen deiner besonderen Situation jederzeit widersprechen.")
     +`<p class="dt">Stand: Dezember 2026</p></div><button class="fin" id="abk">Zurück</button>`);
