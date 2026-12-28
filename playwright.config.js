@@ -16,8 +16,9 @@ module.exports = defineConfig({
     launchOptions: {},
   },
   projects: [
-    { name: "android", use: { ...devices["Pixel 7"] } },
-    /* Safari-Technik mit iPhone-Kennung. @chromium braucht Funktionen, die nur Chromium im Test steuern kann. */
+    /* @chromium und @webkit laufen nur in einem Browser: weil nur der es im Test kann, oder weil das Ergebnis nicht vom Browser abhängt */
+    { name: "android", use: { ...devices["Pixel 7"] }, grepInvert: /@webkit/ },
+    /* Safari-Technik mit iPhone-Kennung */
     { name: "iphone", use: { ...devices["iPhone 14"] }, grepInvert: /@chromium/ },
   ],
   webServer: { command: "node tests/server.js", url: `http://localhost:${PORT}/`, env: { PORT: String(PORT) }, reuseExistingServer: !process.env.CI },

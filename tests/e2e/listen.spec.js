@@ -1,6 +1,6 @@
 const { test, expect } = require("./helfer");
 
-test("Liste aus der alten Version bleibt vollständig erhalten", async ({ phone }) => {
+test("Liste aus der alten Version bleibt vollständig erhalten @chromium", async ({ phone }) => {
   const sec = "Z".repeat(43), t = Date.now() - 864e5;
   await phone.page.addInitScript(([k, s]) => { if (localStorage["tc-secret"]) return; localStorage["tc-secret"] = k; localStorage["tc-v1"] = s }, [sec, JSON.stringify({
     v: 4, stores: [{ id: "abc1", name: "REWE", s: 0, aisles: [], t: 1 }, { id: "abc2", name: "dm", s: 0, aisles: [], t: 1 }], learn: {}, hist: { milch: ["Milch", 3] }, gone: {}, sel: "abc1", view: "all",
@@ -12,7 +12,7 @@ test("Liste aus der alten Version bleibt vollständig erhalten", async ({ phone 
   await expect(phone.$("#lnt")).toHaveText("Einkaufsliste");
   await expect(phone.$("#coh")).toHaveText("Neu: mehrere Listen");
   await phone.$("#cok").click(); await phone.page.reload();
-  await expect(phone.$("#lnt")).toHaveText("Einkaufsliste"); await phone.page.waitForTimeout(600);
+  await phone.synced();
   await expect(phone.$("#co")).toBeHidden();
   await phone.has("Milch", "Brot|x", "Seife");
 });
@@ -69,7 +69,7 @@ test("Offline eintragen, Liste wechseln, später nachreichen", async ({ phone, n
 test("Gleichzeitig dasselbe eingetragen ergibt einen Eintrag", async ({ phone, newPhone, server }) => {
   await phone.start(); await phone.add("Milch"); await phone.synced();
   const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed(); await anna.has("Milch"); await anna.synced(); await phone.synced();
-  server.offline = true; await phone.add("Butter 2"); await anna.add("Butter"); await phone.page.waitForTimeout(900); server.offline = false;
+  server.offline = true; await phone.add("Butter 2"); await anna.add("Butter"); await phone.cut(); await anna.cut(); server.offline = false;
   for (const p of [phone, anna, phone, anna]) { await p.page.evaluate(() => sync()); await p.synced() }
   await phone.has("Milch", "Butter|2"); await anna.has("Milch", "Butter|2");
 });
@@ -80,7 +80,7 @@ test("Menge übersteht das Abhaken in einer alten App-Version", async ({ phone, 
   /* Die alte Version kennt keine Mengen und schreibt den Eintrag ohne das Feld zurück */
   await phone.page.evaluate(async () => {
     const i = S.items[0], t = now() + 1, rid = "i" + i.id;
-    await fetch(SB + "/rest/v1/items?on_conflict=list_id,id", { method: "POST", headers: H(true, L), body: JSON.stringify([{ list_id: L.id, id: rid, data: await seal(rid, { n: i.n, a: i.a, s: i.s, d: 1, x: 0, t }, L), deleted: false, t }]) });
+    await fetch(CFG.server.url + "/rest/v1/items?on_conflict=list_id,id", { method: "POST", headers: H(true, L), body: JSON.stringify([{ list_id: L.id, id: rid, data: await seal(rid, { n: i.n, a: i.a, s: i.s, d: 1, x: 0, t }, L), deleted: false, t }]) });
     await sync();
   });
   await phone.has("Hack|500 g|x"); await anna.page.evaluate(() => sync()); await anna.has("Hack|500 g|x");

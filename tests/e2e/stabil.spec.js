@@ -25,7 +25,7 @@ test("Nach mehr als 30 Tagen Pause taucht Gelöschtes nicht wieder auf, Eigenes 
   await phone.start(["REWE", "dm"]); await phone.add("Milch, Brot"); await phone.synced(); const sec = await phone.secret();
   const anna = await newPhone(); await anna.open("#secret=" + sec); await anna.$("#nms").click(); await anna.closed(); await anna.has("Milch", "Brot"); await anna.synced();
   /* Anna trägt offline noch etwas ein und öffnet die App dann lange nicht */
-  server.offline = true; await anna.add("Tee"); await anna.page.waitForTimeout(900);
+  server.offline = true; await anna.add("Tee"); await anna.cut();
   await anna.page.evaluate(() => { SY.cur = new Date(Date.now() - 40 * 864e5).toISOString(); saveSY({ L, SY }) }); await anna.page.goto("about:blank"); server.offline = false;
   await phone.page.evaluate(() => { kill(S.items.find(i => i.n === "Milch")); const s = S.stores[1]; S.gone[s.id] = newer(s.t); dropStore(s.id); save(); render() }); await phone.synced();
   const rows = server.rows(await phone.page.evaluate(() => L.id)); for (const [id, x] of rows) if (x.deleted) rows.delete(id);

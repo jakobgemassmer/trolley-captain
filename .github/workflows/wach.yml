@@ -1,0 +1,23 @@
+name: Datenbank wach halten
+# Supabase legt kostenlose Projekte nach sieben Tagen mit wenig Betrieb schlafen. Einmal täglich lässt Reserve, falls ein Lauf ausfällt.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  ping:
+    name: Ping
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Datenbank ansprechen
+        run: bash datenbank/ping.sh
+      # GitHub schaltet Zeitpläne nach 60 Tagen ohne Änderung am Repo ab. Erneutes Einschalten setzt die Frist zurück.
+      - name: Zeitplan eingeschaltet lassen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/wach.yml/enable"

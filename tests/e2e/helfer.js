@@ -57,6 +57,8 @@ class Phone {
   /* Offene und erledigte Produkte als Text, zum Beispiel „Eier|6“ oder „Milch|x“ */
   items() { return this.page.evaluate(() => S.items.filter(i => !i.x).map(i => i.n + (i.q ? "|" + i.q : "") + (i.d ? "|x" : "")).sort()) }
   async has(...list) { await expect.poll(() => this.items(), { timeout: 10_000 }).toEqual([...list].sort()) }
+  /* Warten, bis die App gemerkt hat, dass das Netz weg ist */
+  async cut() { await expect.poll(() => this.page.evaluate(() => net), { timeout: 10_000 }).toBe("off") }
   secret() { return this.page.evaluate(() => L.sec) }
   sheetOpen() { return this.page.evaluate(() => document.body.classList.contains("so")) }
   async closed() { await expect.poll(() => this.sheetOpen()).toBe(false); await this.page.waitForTimeout(150) }
