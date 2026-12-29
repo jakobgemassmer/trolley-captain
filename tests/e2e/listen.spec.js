@@ -183,7 +183,7 @@ test("Menge übersteht das Abhaken in einer alten App-Version", async ({ phone, 
     const i = inhalt.items[0],
       t = now() + 1,
       rid = "i" + i.id;
-    await fetch(CFG.server.url + "/rest/v1/items?on_conflict=list_id,id", {
+    await fetch(SERVER.url + "/rest/v1/items?on_conflict=list_id,id", {
       method: "POST",
       headers: kopfzeilen(true, liste),
       body: JSON.stringify([

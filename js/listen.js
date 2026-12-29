@@ -1,30 +1,16 @@
 /* Listen öffnen, verlassen, für alle löschen, Zugang erneuern und aus Links übernehmen */
 /* Adresse zeigt immer auf die offene Liste, damit Neuladen und Lesezeichen funktionieren */
-const setHash = () => {
+const adresseSetzen = url => {
   try {
-    history.replaceState(
-      history.state,
-      "",
-      location.pathname + location.search + (liste ? "#secret=" + liste.sec : ""),
-    );
+    history.replaceState(history.state, "", url);
   } catch (e) {}
 };
-const secUrl = () => location.origin + location.pathname + "#secret=" + liste.sec;
-/* ---- Alle Listen auf ein neues Handy mitnehmen ---- */
-const moveUrl = () => {
-  const s = [
-    liste.sec,
-    ...lists()
-      .map(e => e.sec)
-      .filter(x => x !== liste.sec),
-  ];
-  return (
-    location.origin + location.pathname + "#secret=" + s[0] + (s.length > 1 ? "&also=" + s.slice(1).join(".") : "")
-  );
-};
+const setHash = () => adresseSetzen(location.pathname + location.search + (liste ? "#secret=" + liste.sec : ""));
+const APP_ADRESSE = location.origin + location.pathname;
+const secUrl = () => APP_ADRESSE + "#secret=" + liste.sec;
 let beigetreten = false;
 /* Liste öffnen. Unbekannte Geheimnisse kommen als weitere Liste dazu, vorhandene Listen bleiben unberührt.
-   o.S = Startinhalt einer neuen Liste, o.name = Name, o.join = von jemandem geteilt */
+   o.inhalt = Startinhalt einer neuen Liste, o.name = Name, o.join = von jemandem geteilt */
 async function openList(sec, o = {}) {
   const t = ++oeffnungNr;
   let d;
@@ -39,38 +25,46 @@ async function openList(sec, o = {}) {
     setHash();
     return true;
   }
-  let e = verzeichnis.l.find(x => x.sec === sec);
-  const add = !e;
-  if (add && verzeichnis.l.length >= GRENZEN.lists) {
+  const da = verzeichnis.l.find(x => x.sec === sec);
+  if (!da && verzeichnis.l.length >= GRENZEN.lists) {
     toast("Höchstens " + GRENZEN.lists + " Listen");
     return false;
   }
   echtzeit.bye({ liste, inhalt, gedaechtnis });
   clearTimeout(syncTimer);
   toastOff();
-  const k = add ? uid() + uid() : e.k;
-  if (add) restZeigen = true;
+  const k = da ? da.k : uid() + uid();
   verzeichnisAendern(x => {
-    if (add) x.l.push({ k, sec, n: o.name || "", nt: o.name ? now() : 0, me: uid() + uid() });
+    if (!da) x.l.push({ k, sec, n: o.name || "", nt: o.name ? now() : 0, me: uid() + uid() });
     x.cur = k;
   });
   if (!entry(k)) return false;
-  liste = { sec, id: d.id, key: d.key, k };
-  if (aktuell !== k) {
-    inhalt = add && o.inhalt ? o.inhalt : load(k);
-    gedaechtnis = loadSY(k);
-    aktuell = k;
-    gespeichert = add && o.inhalt ? "" : speicher.get(speicherListe(k)) || "";
-  }
-  laeuft = false;
-  nochmal = false;
-  netz = "";
-  offenesGeschaeft = null;
-  aufgeklappt = null;
-  geradeAbgehakt.clear();
-  zeichnenFaellig = false;
-  beigetreten = !!(add && o.join);
+  listeLaden({ sec, id: d.id, key: d.key, k }, !da && o.inhalt);
+  beigetreten = !da && !!o.join;
   namensfrage = beigetreten && meinName === null;
+  listeZeigen();
+  if (namensfrage) nameSheet(closeSheet, true);
+  if (!da) {
+    restZeigen = true;
+    setTimeout(restSheet, TAKT.rest);
+  }
+  return true;
+}
+/* Alles auf die Liste l umstellen. start = Inhalt einer neuen Liste, sonst kommt er aus dem Speicher */
+function listeLaden(l, start) {
+  liste = l;
+  if (aktuell !== l.k) {
+    inhalt = start || load(l.k);
+    gedaechtnis = loadSY(l.k);
+    aktuell = l.k;
+    gespeichert = start ? "" : speicher.get(speicherListe(l.k)) || "";
+  }
+  laeuft = nochmal = zeichnenFaellig = false;
+  netz = "";
+  offenesGeschaeft = aufgeklappt = null;
+  geradeAbgehakt.clear();
+}
+function listeZeigen() {
   save(true);
   setHash();
   document.body.classList.remove("st");
@@ -81,38 +75,65 @@ async function openList(sec, o = {}) {
   bannerZeigen();
   ersteFrage();
   coachList();
-  if (namensfrage) nameSheet(closeSheet, true);
-  if (add) setTimeout(restSheet, CFG.takt.rest);
-  return true;
 }
-/* Link oder Code öffnen: die erste Liste zeigen, weitere nur ergänzen */
-async function openLink(t) {
-  const [s, ...also] = parseSecrets(t);
-  if (!s) return false;
-  const known = verzeichnis.l.some(e => e.sec === s),
-    n = addLists(also);
-  const ok = await openList(s, { join: !known && !n });
-  if (ok && n) toast((known ? n : n + 1) + (known && n === 1 ? " Liste" : " Listen") + " übernommen", MITTEL);
-  return ok;
+/* Link oder Code öffnen: die erste Liste zeigen, weitere nur ergänzen. eigene = Es sind sicher die eigenen Listen.
+   Gibt false zurück, wenn nichts zu öffnen war, und "später", wenn die Listen da sind, das Paket vom Umzug aber wegen fehlenden Netzes nicht. */
+async function openLink(t, eigene) {
+  const umzug = parseUmzug(t);
+  let l = parseSecrets(t),
+    paket = null,
+    ohneNetz = false;
+  const kannte = new Set(verzeichnis.l.map(e => e.sec));
+  if (umzug) {
+    toast("Wird übernommen …", SERVER.zeitlimit);
+    try {
+      paket = await umzugHolen(umzug);
+    } catch (e) {
+      fehlerMerken("Umzug holen", e);
+      ohneNetz = true;
+    }
+    toastOff();
+    if (paket) l = paket;
+  }
+  if (!l.length) {
+    setHash();
+    if (umzug)
+      toast(
+        ohneNetz
+          ? "Keine Verbindung. Öffne den Link gleich noch einmal."
+          : "Dieser Code ist schon benutzt. Zeige auf dem alten Gerät einen neuen an.",
+        LANG,
+      );
+    return false;
+  }
+  const [s, ...also] = l,
+    neu = l.filter(x => !kannte.has(x)).length;
+  listenAufnehmen(also);
+  const ok = await openList(s, { join: !eigene && !umzug && neu === 1 && !kannte.has(s) && !also.length });
+  if (!ok) return false;
+  also.forEach(
+    x =>
+      !kannte.has(x) &&
+      nebenbeiAbgleichen(
+        verzeichnis.l.find(e => e.sec === x),
+        true,
+      ),
+  );
+  if (umzug && !paket && neu) toast("Oft Gekauftes und Laufweg kamen nicht mit", LANG);
+  else if (neu && (umzug || also.length)) toast(neu + (neu === 1 ? " Liste" : " Listen") + " übernommen", MITTEL);
+  return ohneNetz ? "später" : true;
 }
-/* Listen aus einem Link ergänzen, ohne sie zu öffnen. Namen und Zahlen werden nachgeladen. */
-function addLists(secs) {
+/* Neue Listen ins Verzeichnis aufnehmen, ohne sie zu öffnen */
+function listenAufnehmen(secs) {
   const neu = secs
     .filter(x => !verzeichnis.l.some(e => e.sec === x))
     .slice(0, Math.max(0, GRENZEN.lists - verzeichnis.l.length));
   if (neu.length)
     verzeichnisAendern(x => neu.forEach(sec => x.l.push({ k: uid() + uid(), sec, n: "", nt: 0, me: uid() + uid() })));
-  neu.forEach(sec =>
-    nebenbeiAbgleichen(
-      verzeichnis.l.find(e => e.sec === sec),
-      true,
-    ),
-  );
-  return neu.length;
 }
 function joinGo(t) {
   const l = parseSecrets(t),
-    has = l.length === 1 && verzeichnis.l.some(e => e.sec === l[0]);
+    has = !parseUmzug(t) && l.length === 1 && verzeichnis.l.some(e => e.sec === l[0]);
   closeSheet();
   openLink(t).then(ok => {
     if (ok && has) toast("„" + lname(entry(aktuell)) + "“ hast du schon");
@@ -237,7 +258,7 @@ async function leeren(l, zugang) {
         return [r.id, { ...LEERE_ZEILE[r.id[0]], t }, t, true];
       });
     if (!w.length) return vermerken(l, 2, zugang);
-    for (let x = 0; x < w.length; x += CFG.server.paket) await hochladen(l, w.slice(x, x + CFG.server.paket));
+    for (let x = 0; x < w.length; x += SERVER.paket) await hochladen(l, w.slice(x, x + SERVER.paket));
     w.forEach(([id, , t]) => {
       done[id] = t;
     });

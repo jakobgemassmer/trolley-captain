@@ -6,8 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f3f5f1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1411" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f5f1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Trolley Captain">
@@ -17,6 +16,13 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 <title>Trolley Captain</title>
+<script src="js/config/grund.js"></script>
+<script src="js/config/server.js"></script>
+<script src="js/config/zeiten.js"></script>
+<script src="js/config/grenzen.js"></script>
+<script src="js/config/bedienung.js"></script>
+<script src="js/config/namen.js"></script>
+<script src="js/farben.js"></script>
 </head>
 <body>
 <header><div class="hl"><h1><button id="ln" aria-haspopup="dialog"><span id="lnt">Einkaufsliste</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></h1><div id="sub"><span id="sb1"></span><b id="sb2"></b><button id="wk" hidden aria-label="Der Bildschirm bleibt an"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button><button id="cl" hidden><span aria-hidden="true">☁️</span><svg viewBox="0 0 12 12" aria-hidden="true"><path class="hf" d="M2.5 2.5l7 7M9.5 2.5l-7 7"/><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></div></div><div class="hb"><button class="gear" id="shr" aria-label="Personen und Teilen"></button><button class="gear" id="gear" aria-label="Einstellungen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div>
@@ -31,7 +37,6 @@
 <div id="ov"></div>
 <div id="sh" role="dialog" aria-modal="true" aria-label="Fenster" tabindex="-1"></div>
 <div id="ts" role="status" aria-live="polite"></div>
-<script src="js/config.js"></script>
 <script src="js/protokoll.js"></script>
 <script src="js/kern.js"></script>
 <script src="js/qr.js"></script>
@@ -40,6 +45,7 @@
 <script src="js/krypto.js"></script>
 <script src="js/abgleich.js"></script>
 <script src="js/listen.js"></script>
+<script src="js/umzug.js"></script>
 <script src="js/produkte.js"></script>
 <script src="js/ansicht.js"></script>
 <script src="js/fenster.js"></script>

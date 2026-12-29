@@ -18,12 +18,14 @@ $("start").onclick = e => {
 };
 addEventListener("hashchange", () => {
   const s = parseSecret(location.hash);
-  if (!s || (liste && s === liste.sec)) return;
+  if (!parseUmzug(location.hash) && (!s || (liste && s === liste.sec))) return;
   closeSheet();
   openLink(location.hash);
 });
 /* Ein anderer Tab hat etwas gespeichert */
 addEventListener("storage", e => {
+  if (e.key === SPEICHERNAMEN.farben) farbenZeigen();
+  if (e.key === SPEICHERNAMEN.uhr) uhrUmstellen(Number(e.newValue) || 0, false);
   if (e.key === SPEICHERNAMEN.listen) {
     verzeichnis = verzeichnisLesen();
     if (aktuell !== null && !entry(aktuell)) dropList(aktuell);
@@ -38,9 +40,9 @@ addEventListener("storage", e => {
 });
 /* Regelmäßig nachsehen. Steht die Echtzeit-Verbindung, genügt das viel seltener. */
 setInterval(() => {
-  if (liste && !document.hidden && !(echtzeit.ok && netz === "ok" && dauer() - letzterAbgleich < CFG.takt.mitEchtzeit))
+  if (liste && !document.hidden && !(echtzeit.ok && netz === "ok" && dauer() - letzterAbgleich < TAKT.mitEchtzeit))
     sync();
-}, CFG.takt.nachsehen);
+}, TAKT.nachsehen);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     if (qrOn) closeSheet();
@@ -70,23 +72,22 @@ katalogLaden();
 (async () => {
   speicher.del("einkauf-gh", "tc-cat", "tc-del"); /* Reste früherer Versionen */
   const h0 = location.hash;
-  let hs = parseSecret(h0);
+  let hs = parseSecret(h0) || parseUmzug(h0);
   if (!hs && /secret=/.test(h0)) toast("Der Link ist ungültig oder der Schlüssel zu kurz", LANG);
   /* Installierte App auf dem iPhone: Die Startadresse bleibt immer gleich, ihre Listen nur einmal übernehmen */
-  if (IOS && STANDALONE && hs) {
-    if (speicher.get(SPEICHERNAMEN.uebernommen) === h0) hs = "";
-    else {
-      addLists(parseSecrets(h0));
-      speicher.set(SPEICHERNAMEN.uebernommen, h0);
-    }
-  }
+  const eigene = IOS && STANDALONE;
+  if (eigene && speicher.get(SPEICHERNAMEN.uebernommen) === h0) hs = "";
   const e0 = entry(aktuell);
-  if (hs) await openLink(h0);
-  else if (e0) await openList(e0.sec);
-  else document.body.classList.add("st");
+  if (!e0 && (!hs || parseUmzug(h0))) document.body.classList.add("st");
+  const offen = hs ? await openLink(h0, eigene) : false;
+  if (offen === true && eigene) speicher.set(SPEICHERNAMEN.uebernommen, h0);
+  if (!offen && !liste) {
+    if (e0) await openList(e0.sec);
+    else document.body.classList.add("st");
+  }
   bannerZeigen();
-  setTimeout(flushOthers, 4000);
-  setTimeout(restSheet, CFG.takt.rest);
+  setTimeout(flushOthers, TAKT.andere);
+  setTimeout(restSheet, TAKT.rest);
 })();
 try {
   navigator.storage && navigator.storage.persist && navigator.storage.persist();
@@ -122,12 +123,12 @@ if ("serviceWorker" in navigator) {
       weg = Date.now();
       return;
     }
-    if (neueVersion && Date.now() - weg > CFG.takt.pause && nichtsOffen()) {
+    if (neueVersion && Date.now() - weg > TAKT.pause && nichtsOffen()) {
       location.reload();
       return;
     }
     pruefen();
-    if (Date.now() - gesucht < CFG.takt.version) return;
+    if (Date.now() - gesucht < TAKT.version) return;
     gesucht = Date.now();
     const r = await sw.getRegistration().catch(() => null);
     if (r) r.update().catch(() => {});

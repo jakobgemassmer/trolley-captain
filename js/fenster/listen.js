@@ -1,5 +1,4 @@
 /* Fenster: Listen wechseln, anlegen, umbenennen */
-/* ---- Listen ---- */
 const LISTEN_EMOJIS = ["🛒", "🏠", "🛋️", "🎁", "🎉", "🏖️", "👶", "🐾"];
 function listenZusatz(e, s, n) {
   const o = others(s, e),
@@ -75,7 +74,7 @@ function neueListeAnlegen() {
 let restZeigen = true,
   restZiel = "";
 const restInhalt = r => aufbereiten(isObj(r.inhalt) ? r.inhalt : {}),
-  restName = r => alsText(r.n, GRENZEN.lname) || CFG.texte.liste;
+  restName = r => alsText(r.n, GRENZEN.lname) || TEXTE.liste;
 function restSheet() {
   const r = restLesen()[0];
   if (!r || !restZeigen || beigetreten || document.body.classList.contains("so")) return;

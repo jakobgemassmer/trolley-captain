@@ -1,5 +1,5 @@
-/* Fenster von unten: öffnen, schließen, Knöpfe verteilen. Die Fenster selbst liegen in js/fenster/ */
-/* ---- Fenster von unten. Die Zurück-Geste schließt das Fenster statt der App. ---- */
+/* Fenster von unten: öffnen, schließen, Knöpfe verteilen. Die Zurück-Geste schließt das Fenster statt der App.
+   Die Fenster selbst liegen in js/fenster/ */
 let verlaufEintrag = false,
   eigenesZurueck = false,
   eintragNachholen = false,
@@ -34,6 +34,8 @@ function sheet(h) {
   }
   if (!s.contains(document.activeElement)) s.focus({ preventScroll: true });
 }
+/* Steht dieses Element noch in einem offenen Fenster? Nach dem Warten auf das Netz fragen, bevor sich etwas ändert */
+const nochOffen = e => document.body.classList.contains("so") && $("sh").contains(e);
 function closeSheet() {
   if (!document.body.classList.contains("so")) return;
   document.body.classList.remove("so");
@@ -54,21 +56,21 @@ function closeSheet() {
     clearTimeout(qrTimer);
     setTimeout(() => {
       if (!qrOn && !document.body.classList.contains("so")) $("sh").innerHTML = "";
-    }, 400);
+    }, FENSTER.leeren);
   }
   if (vorherFokus && vorherFokus.focus && document.contains(vorherFokus) && vorherFokus !== document.body)
     vorherFokus.focus({ preventScroll: true });
   vorherFokus = null;
   setHash();
-  setTimeout(coachList, 350);
-  setTimeout(restSheet, 400);
+  setTimeout(coachList, FENSTER.hinweis);
+  setTimeout(restSheet, FENSTER.leeren);
   setTimeout(() => {
     if (verlaufEintrag && !document.body.classList.contains("so")) {
       verlaufEintrag = false;
       eigenesZurueck = true;
       history.back();
     }
-  }, 60);
+  }, FENSTER.zurueck);
 }
 addEventListener("popstate", () => {
   const own = eigenesZurueck,
@@ -117,7 +119,7 @@ const griffLos = () => {
   griff = null;
   $("sh").classList.remove("drag");
   $("sh").style.transform = "";
-  if (d > 90) {
+  if (d > FENSTER.ziehen) {
     gangFragen = [];
     closeSheet();
   }

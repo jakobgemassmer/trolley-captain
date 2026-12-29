@@ -7,8 +7,8 @@ const UA = navigator.userAgent || "";
 const IOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const ANDROID = /Android/.test(UA);
 const STANDALONE = !!((window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone);
-/* Uhrzeit. uhrFehler = so viel geht die Uhr dieses Geräts falsch, gemessen an der Zeit des Servers (siehe uhrStellen).
-   Für kurze Abstände auf diesem Gerät ist dauer() da: Sie springt nie. */
+/* Uhrzeit. uhrFehler = so viel geht die Uhr dieses Geräts falsch, gemessen an der Zeit des Servers (siehe uhrStellen). Bleibt gespeichert,
+   damit auch ein Start ohne Netz richtig rechnet. Für kurze Abstände auf diesem Gerät ist dauer() da: Sie springt nie. */
 let uhrFehler = 0;
 const now = () => Date.now() + uhrFehler,
   dauer = () => performance.now();
@@ -68,7 +68,7 @@ const speicher = {
     });
   },
 };
-const SPEICHERNAMEN = CFG.speicher;
+uhrFehler = Math.round(Number(speicher.get(SPEICHERNAMEN.uhr))) || 0;
 function merken(h, n, c = 1) {
   n = clean(n);
   const k = n.toLowerCase();
@@ -83,7 +83,7 @@ function merken(h, n, c = 1) {
 /* inhalt = Daten der offenen Liste. Kurze Feldnamen, weil sie so gespeichert und verschickt werden:
      items = Produkte, siehe produkt() in kern.js   stores = Geschäfte, siehe geschaeft() in kern.js   gone = gelöschte Geschäfte mit Zeit
      learn = gelernte Gänge {Geschäft|Produkt: [Gang, Zeit]}   lt = letzte Zeit gelernter Gänge je Geschäft
-     hist = früher eingetragen, für Vorschläge   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder dran“, siehe kaufMerken()   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
+     hist = früher eingetragen, für Vorschläge   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder dran“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
    liste = Schlüssel und Kennung der offenen Liste, gedaechtnis = was der Server schon hat, aktuell = ihre Kennung im Verzeichnis */
 let inhalt = aufbereiten({}),
   offenesGeschaeft = null,
@@ -140,6 +140,7 @@ function aufbereiten(j) {
       way: {},
       kauf: {},
       kaufZu: alsZeit(j.kaufZu),
+      voll: alsZeit(j.voll),
       ob: j.ob ? 1 : 0,
     },
     seenS = new Set();
@@ -211,7 +212,7 @@ function aufbereiten(j) {
         R.way[s.id] = {
           c: ids(w.c),
           ct: alsZeit(w.ct),
-          l: (Array.isArray(w.l) ? w.l : []).slice(-5).map(ids),
+          l: (Array.isArray(w.l) ? w.l : []).slice(-LAUFWEG.einkaeufe).map(ids),
           no: alsText(w.no, 1200),
         };
     });
@@ -221,7 +222,7 @@ function aufbereiten(j) {
       .forEach(k => {
         const e = j.kauf[k],
           n = !(k in {}) && Array.isArray(e) && alsText(e[0], GRENZEN.name),
-          z = n ? e.slice(2).map(alsZeit).filter(Boolean).slice(-KAEUFE) : [];
+          z = n ? e.slice(2).map(alsZeit).filter(Boolean).slice(-RHYTHMUS.merken) : [];
         if (z.length) R.kauf[k] = [n, alsKennung(e[1]), ...z];
       });
   const sd = R.stores.some(s => s.id === j.sel);
@@ -248,7 +249,7 @@ function loadSY(k) {
     R.cur = y.cur;
     R.v = y.v === 2 ? 2 : 1;
     Object.keys(y.k)
-      .slice(0, CFG.server.zeilen)
+      .slice(0, SERVER.zeilen)
       .forEach(x => {
         if (x !== "__proto__" && /^[ismpl][A-Za-z0-9_-]{1,23}$/.test(x) && Number.isFinite(y.k[x])) R.k[x] = y.k[x];
       });
@@ -310,7 +311,7 @@ if (!verzeichnis.l.length) {
 }
 const lists = () => verzeichnis.l.filter(e => !e.rm);
 const entry = k => verzeichnis.l.find(e => e.k === k) || null;
-const lname = e => (e && e.n) || CFG.texte.liste;
+const lname = e => (e && e.n) || TEXTE.liste;
 /* Eigener Name. null = noch nie gefragt, "" = ohne Namen */
 let meinName = speicher.get(SPEICHERNAMEN.name);
 if (meinName !== null) meinName = alsText(meinName, GRENZEN.pname);
@@ -333,10 +334,10 @@ const saveSY = c => {
    inzwischen gespeichert, kommt sein Stand erst dazu. Gibt den neuen Text zurück oder "", wenn der Speicher voll oder gesperrt ist. */
 function ablegen(k, j, y, bekannt) {
   const da = speicher.get(speicherListe(k));
-  if (da && da !== bekannt) vereinen(j, ausText(da));
+  if (da && da !== bekannt) vereinen(j, ausText(da), y);
   kaeufeMerken(j);
   /* Löschvermerke nach 30 Tagen vergessen, aber erst wenn der Server sie hat */
-  const lim = now() - CFG.frist.geloescht;
+  const lim = now() - FRIST.geloescht;
   j.items = j.items.filter(i => !i.x || i.t > lim || !(y.k["i" + i.id] >= i.t));
   const text = JSON.stringify(j);
   const ok = speicher.set(speicherListe(k), text);
@@ -354,7 +355,7 @@ function save(clean) {
     nochmal = true;
     if (liste) {
       clearTimeout(syncTimer);
-      syncTimer = setTimeout(sync, CFG.takt.sammeln);
+      syncTimer = setTimeout(sync, TAKT.sammeln);
     }
   }
 }
@@ -365,10 +366,23 @@ function tabHolen() {
   const text = speicher.get(speicherListe(aktuell));
   if (!text || text === gespeichert) return null;
   gespeichert = text;
-  return vereinen(inhalt, ausText(text));
+  return vereinen(inhalt, ausText(text), gedaechtnis);
 }
-/* Nimmt den Stand o in inhalt auf */
-function vereinen(inhalt, o) {
+/* Hat der andere Tab nach langer Pause alles mit dem Server verglichen, fehlt in seinem Stand, was inzwischen gelöscht ist. Dieser Tab
+   hat es noch im Kopf und darf es nicht zurückbringen. Das gilt nur für Altes, das der Server schon kannte (y). */
+function geloeschtesUebernehmen(inhalt, o, y) {
+  const weg = (art, meine, seine) => {
+    const da = new Set(seine.map(x => x.id));
+    return meine.filter(x => !da.has(x.id) && y.k[art + x.id] >= x.t && x.t < o.voll - FRIST.vergleich).map(x => x.id);
+  };
+  const items = new Set(weg("i", inhalt.items, o.items));
+  inhalt.items = inhalt.items.filter(i => !items.has(i.id));
+  weg("s", inhalt.stores, o.stores).forEach(id => cutStore(id, inhalt));
+}
+/* Nimmt den Stand o in inhalt auf. y = was der Server von inhalt schon hat, wenn o von einem anderen Tab kommt */
+function vereinen(inhalt, o, y) {
+  if (y && o.voll > inhalt.voll) geloeschtesUebernehmen(inhalt, o, y);
+  inhalt.voll = Math.max(inhalt.voll, o.voll);
   const mehr = (meine, seine) => {
     const t = new Map(seine.map(x => [x.id, x.t]));
     return meine.some(x => !(t.get(x.id) >= x.t));

@@ -1,7 +1,6 @@
 /* Reine Funktionen ohne Oberfläche, Speicher und Netz. Geprüft in tests/unit. */
 /* Prüfung aller Daten, die von außen kommen (Speicher, Datenbank) */
-const KENNUNG = /^[A-Za-z0-9_-]{1,23}$/,
-  GRENZEN = { ...CFG.limits };
+const KENNUNG = /^[A-Za-z0-9_-]{1,23}$/;
 const alsKennung = x => {
   x = String(x);
   return KENNUNG.test(x) ? x : "";
@@ -15,7 +14,7 @@ const alsText = (x, n) =>
     : "";
 const alsZeit = x => {
   x = Number(x);
-  return Number.isFinite(x) && x >= 0 ? Math.min(Math.floor(x), Date.now() + CFG.frist.zukunft) : 0;
+  return Number.isFinite(x) && x >= 0 ? Math.min(Math.floor(x), Date.now() + FRIST.zukunft) : 0;
 };
 const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
 const SCHLUESSEL = /^[A-Za-z0-9_-]{43,128}$/;
@@ -31,6 +30,11 @@ function parseSecrets(t) {
   const s = parseSecret(t),
     m = /also=([A-Za-z0-9_.-]+)/.exec(String(t || ""));
   return s ? [...new Set([s, ...(m ? m[1].split(".").filter(x => SCHLUESSEL.test(x)) : [])])] : [];
+}
+/* Schlüssel des Pakets vom Umzug auf ein neues Gerät, sonst "" */
+function parseUmzug(t) {
+  const m = /[#&]umzug=([A-Za-z0-9_-]+)/.exec(String(t || ""));
+  return m && SCHLUESSEL.test(m[1]) ? m[1] : "";
 }
 /* Emoji am Anfang eines Namens (Gänge und Listen) */
 const EMOJI_VORN =
@@ -461,7 +465,7 @@ function zeilen(text) {
   const out = [];
   for (let z of String(text || "")
     .split(/\r?\n/)
-    .slice(0, 200)) {
+    .slice(0, GRENZEN.zeilenLesen)) {
     z = z
       .replace(/^\s*(?:[-–—•*·▢☐☑✓✔]+|\[[ xX]?\]|\d{1,2}[.)](?=\s+\D))\s*/u, "")
       .replace(/^\[[ xX]?\]\s*/, "")
@@ -481,19 +485,18 @@ function zeilen(text) {
       }
     });
   }
-  return out.slice(0, 60);
+  return out.slice(0, GRENZEN.zeilenNehmen);
 }
 /* ---- Wieder dran ----
    kauf = {Produkt klein geschrieben: [Name, Geschäft, Zeit, Zeit, …]}, die letzten Einkäufe je Produkt. Bleibt auf diesem Gerät. */
-const KAEUFE = 6;
 /* Was innerhalb von zwölf Stunden noch einmal abgehakt wird, zählt als derselbe Einkauf */
 function kaufMerken(kauf, name, s, t) {
   const n = clean(name),
     k = n.toLowerCase();
   if (!k || k in {}) return; /* „constructor“ hat jedes Objekt schon */
   const [, , ...z] = kauf[k] || [];
-  if (z.length && t < z.at(-1) + CFG.frist.wiederholt) return;
-  kauf[k] = [n, s, ...[...z, t].slice(-KAEUFE)];
+  if (z.length && t < z.at(-1) + FRIST.wiederholt) return;
+  kauf[k] = [n, s, ...[...z, t].slice(-RHYTHMUS.merken)];
   const alle = Object.keys(kauf);
   if (alle.length > GRENZEN.kauf) delete kauf[alle.reduce((a, b) => (kauf[a].at(-1) <= kauf[b].at(-1) ? a : b))];
 }
@@ -503,9 +506,11 @@ function rhythmus(zeiten, jetzt) {
   const weit = zeiten.slice(1).map((t, x) => (t - zeiten[x]) / TAG),
     mitte = weit.slice().sort((a, b) => a - b)[weit.length >> 1],
     seit = (jetzt - zeiten.at(-1)) / TAG;
-  if (weit.length < 2 || mitte < 2 || mitte > 45) return 0;
+  if (weit.length < RHYTHMUS.abstaende || mitte < RHYTHMUS.min || mitte > RHYTHMUS.max) return 0;
   const passt = weit.filter(w => w >= mitte / 2 && w <= mitte * 2).length;
-  return passt * 3 >= weit.length * 2 && seit >= mitte * 0.8 && seit <= mitte * 3 ? Math.round(mitte) : 0;
+  return passt * 3 >= weit.length * 2 && seit >= mitte * RHYTHMUS.frueh && seit <= mitte * RHYTHMUS.spaet
+    ? Math.round(mitte)
+    : 0;
 }
 const rhythmusText = tage =>
   tage < 5
@@ -522,7 +527,7 @@ function laufweg(order, touren) {
   const n = (a, b) => touren.filter(t => t.includes(a) && t.includes(b) && t.indexOf(a) < t.indexOf(b)).length;
   const vor = (a, b) => {
     const x = n(a, b);
-    return x >= 3 && x >= 3 * n(b, a);
+    return x >= LAUFWEG.gleich && x >= LAUFWEG.oefter * n(b, a);
   };
   let hit = null;
   order.forEach((b, x) =>

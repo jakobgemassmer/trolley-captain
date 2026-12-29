@@ -252,7 +252,7 @@ function gelerntZeile(inhalt, id) {
     .filter(k => k.startsWith(p))
     .sort((a, b) => inhalt.learn[b][1] - inhalt.learn[a][1] || (a < b ? -1 : 1))) {
     n += bytes(k).length - p.length + 45;
-    if (n > CFG.server.gelernt) break;
+    if (n > SERVER.gelernt) break;
     o[k.slice(p.length)] = inhalt.learn[k];
   }
   return n ? o : null;
@@ -306,7 +306,7 @@ function vorschlaege(f) {
   });
   return out
     .sort((a, b) => b[0] - a[0] || a[1].localeCompare(b[1], "de"))
-    .slice(0, 6)
+    .slice(0, GRENZEN.vorschlaege)
     .map(x => x[1]);
 }
 /* Oft Gekauftes, das gerade nicht auf der Liste steht. Neue Listen starten mit gängigen Produkten. */
@@ -323,5 +323,5 @@ function oftGekauft() {
       seen.add(k);
       return true;
     })
-    .slice(0, 12);
+    .slice(0, GRENZEN.oft);
 }

@@ -101,9 +101,40 @@ test("Ohne Netz steht im Klartext, wie viele Änderungen warten", async ({ phone
   await expect(phone.$("#sub")).not.toContainText("warten");
 });
 
-test("Alle Listen auf ein neues Handy mitnehmen", async ({ phone, newPhone }) => {
+/* Dinge, die nur auf dem Gerät liegen: so, als wäre schon oft eingekauft worden */
+const gelernt = p =>
+  p.page.evaluate(() => {
+    const s = inhalt.stores[0].id,
+      t = Date.now() - 20 * 864e5;
+    inhalt.way[s] = { c: [], ct: t, l: [["mi", "ob", "br"]], no: "" };
+    inhalt.kauf.honig = ["Honig", s, t, t + 7 * 864e5];
+    merken(inhalt.hist, "Lieblingskekse", 9);
+    save();
+  });
+const mitgenommen = p =>
+  p.page.evaluate(() => [
+    oftGekauft()[0],
+    Object.values(inhalt.way).map(w => w.l.length),
+    Object.keys(inhalt.kauf),
+    meinName,
+    farbenLesen(),
+  ]);
+const MITGENOMMEN = ["Lieblingskekse", [1], ["honig"], "Jona", "dunkel"];
+
+test("Umzug auf ein neues Handy: alle Listen, oft Gekauftes, Laufweg und Name kommen mit", async ({
+  phone,
+  newPhone,
+  server,
+}) => {
   await phone.start();
   await phone.add("Milch");
+  await phone.page.evaluate(() => speicher.set("tc-farben", "dunkel"));
+  await phone.$("#gear").click();
+  await phone.$("#mn").click();
+  await phone.name("Jona");
+  await phone.page.keyboard.press("Escape");
+  await phone.closed();
+  await gelernt(phone);
   await phone.synced();
   for (const n of ["WG", "Urlaub"]) {
     await phone.$("#ln").click();
@@ -119,17 +150,82 @@ test("Alle Listen auf ein neues Handy mitnehmen", async ({ phone, newPhone }) =>
   await expect(phone.$("#mv")).toContainText("Alle 3 Listen");
   await phone.$("#mv").click();
   await expect(phone.$("#sh .qr")).toBeVisible();
-  const url = await phone.page.evaluate(() => moveUrl()),
-    b = await newPhone();
-  await b.open(new URL(url).hash);
+  await expect(phone.$("#sh")).toContainText("deinen Laufweg");
+  const link = await phone.page.evaluate(() => moveUrl(umzugCode)),
+    code = await phone.page.evaluate(() => umzugCode),
+    paket = server.rows((await phone.page.evaluate(s => derive(s), code)).id);
+  /* Das Paket ist verschlüsselt und trägt von Anfang an den Löschvermerk */
+  expect(paket.size).toBeGreaterThan(0);
+  expect([...paket.values()].every(x => x.deleted && !/Kekse|Milch|secret/i.test(x.data))).toBe(true);
+
+  const b = await newPhone();
+  await b.open(new URL(link).hash);
   await b.has("Urlaub-Milch");
   await expect(b.$("#ts")).toContainText("3 Listen übernommen");
-  expect(b.page.url()).not.toContain("also=");
+  expect(b.page.url()).not.toMatch(/also=|umzug=/);
+  await expect(b.page.locator("html")).toHaveAttribute("data-dunkel", "");
   await b.$("#ln").click();
   await expect(b.$("#sh .lb")).toHaveCount(3);
   await expect(b.$("#sh")).toContainText("WG");
   await b.$("#sh .lb").filter({ hasText: "WG" }).click();
   await b.has("WG-Milch");
+  await b.closed();
+  await b.switchTo("Einkaufsliste");
+  await b.has("Milch");
+  expect(await mitgenommen(b)).toEqual(MITGENOMMEN);
+  /* Nach dem Abholen ist das Paket leer. Derselbe Link bringt noch die Listen, aber nicht mehr den Rest. */
+  await expect.poll(() => [...paket.values()].every(x => x.data.length < 100)).toBe(true);
+  const c = await newPhone();
+  await c.open(new URL(link).hash);
+  await c.has("Urlaub-Milch");
+  await expect(c.$("#ts")).toContainText("kamen nicht mit");
+});
+
+test("Umzug mit vielen Listen: Der QR-Code reicht immer, auch auf ein Handy, das schon Listen hat", async ({
+  phone,
+  newPhone,
+  server,
+}) => {
+  await phone.start();
+  await phone.add("Milch");
+  await gelernt(phone);
+  await phone.synced();
+  const erste = await phone.secret(),
+    b = await newPhone();
+  await b.open("#secret=" + erste);
+  await b.name("Kim");
+  await b.has("Milch");
+  await phone.page.evaluate(async () => {
+    for (let n = 0; n < 24; n++) await openList(neuerSchluessel(), { inhalt: aufbereiten({}), name: "Liste " + n });
+  });
+  await phone.synced();
+  await phone.$("#gear").click();
+  await phone.$("#mv").click();
+  await expect(phone.$("#sh .qr")).toBeVisible();
+  expect(await phone.page.evaluate(() => qrBild(moveUrl(umzugCode)))).toBe("");
+  const umzug = "#umzug=" + (await phone.page.evaluate(() => umzugCode));
+  /* Ohne Netz bleibt der Code gültig */
+  server.offline = true;
+  await b.page.evaluate(h => (location.hash = h), umzug);
+  await expect(b.$("#ts")).toContainText("Keine Verbindung");
+  server.offline = false;
+  await b.page.evaluate(h => (location.hash = h), umzug);
+  await expect(b.$("#ts")).toContainText("24 Listen übernommen");
+  await b.page.evaluate(s => openList(s), erste);
+  await b.has("Milch");
+  /* Der eigene Name bleibt, Gelerntes kommt dazu */
+  expect(await mitgenommen(b)).toEqual(["Lieblingskekse", [1], ["honig"], "Kim", "system"]);
+  /* Zweites Mal: Der Code ist verbraucht */
+  await b.page.evaluate(h => (location.hash = h), umzug);
+  await expect(b.$("#ts")).toContainText("schon benutzt");
+  /* Ohne Netz auf dem alten Handy: Der Link nimmt wenigstens die Listen mit */
+  await phone.$("#qok").click();
+  await phone.closed();
+  server.offline = true;
+  await phone.$("#gear").click();
+  await phone.$("#mv").click();
+  await expect(phone.$("#sh")).toContainText("Oft Gekauftes und Laufweg kommen gerade nicht mit");
+  await expect(phone.$("#mvl")).toBeVisible();
 });
 
 test("Zugang erneuern: Inhalt bleibt, der alte Schlüssel ist wertlos", async ({ phone, newPhone, server }) => {
@@ -225,7 +321,9 @@ const names = p => p.page.evaluate(() => inhalt.stores[0].aisles.map(a => splitN
 const gang = (p, n) =>
   p.page.locator(".gw").filter({ has: p.page.getByRole("button", { name: `Emojis von ${n} ändern` }) });
 
-test("Gänge: umbenennen, verschieben ohne Ziehen, neuer Gang mit Vorschlag, nachfragen", async ({ phone }) => {
+test("Geschäfte und Gänge: anlegen, umbenennen, verschieben ohne Ziehen, neuer Gang mit Vorschlag, nachfragen", async ({
+  phone,
+}) => {
   await phone.start();
   await phone.add("Milch, Bananen");
   await openAisles(phone);
@@ -269,8 +367,18 @@ test("Gänge: umbenennen, verschieben ohne Ziehen, neuer Gang mit Vorschlag, nac
   await phone.$("#sh").getByRole("button", { name: "Gang löschen" }).click();
   expect((await names(phone)).at(-1)).toBe("Zeitschriften & Bücher");
   await phone.$("#back").click();
+  /* Neues Geschäft */
+  await phone.$("#ns").click();
+  await phone.$("#nsn").fill("Hofladen");
+  await phone.$("#nsa").click();
+  await expect(phone.$(".sr")).toHaveCount(2);
+  const neu = phone.$(".sr input").last();
+  await expect(neu).toHaveValue("Hofladen");
+  await neu.fill("Hofladen Müller");
+  await neu.press("Tab");
   await phone.$("#ok").click();
   await phone.closed();
+  await expect(phone.$("#tabs")).toContainText("Hofladen Müller");
   await expect(phone.$("#list .gn").first()).toHaveText("Früchte");
   await expect(phone.$("#list .gs").first()).toHaveAccessibleName("Früchte");
   /* Unbekanntes Produkt: einmal fragen, danach merken */
@@ -298,7 +406,7 @@ test("Drei Emojis je Gang: Set wählen, einzeln tauschen, bei allen gleich", asy
     .$(".gg button.em")
     .first()
     .evaluate(e => e.getBoundingClientRect().width);
-  expect(w).toBe(42);
+  expect(w).toBeGreaterThanOrEqual(44);
   await gang(phone, "Obst").locator("[data-em]").click();
   await phone.$("#sh [data-set]").nth(1).click();
   await expect(gang(phone, "Obst").locator(".gg .tri")).toHaveText("🍓🍐🍊");
@@ -370,23 +478,6 @@ test("Geschäft im Eingabefeld wählen", async ({ phone }) => {
   await expect(phone.$("#tg")).toBeHidden();
   await phone.$("#tabs .tab").filter({ hasText: "REWE" }).click();
   await expect(phone.$("#tb")).toHaveText("REWE");
-});
-
-test("Neues Geschäft anlegen und umbenennen", async ({ phone }) => {
-  await phone.start();
-  await phone.$("#gear").click();
-  await phone.$("#ms").click();
-  await phone.$("#ns").click();
-  await phone.$("#nsn").fill("Hofladen");
-  await phone.$("#nsa").click();
-  await expect(phone.$(".sr")).toHaveCount(2);
-  const i = phone.$(".sr input").last();
-  await expect(i).toHaveValue("Hofladen");
-  await i.fill("Hofladen Müller");
-  await i.press("Tab");
-  await phone.$("#ok").click();
-  await phone.closed();
-  await expect(phone.$("#tabs")).toContainText("Hofladen Müller");
 });
 
 test("Link senden: Teilen-Menü des Handys, sonst Zwischenablage", async ({ phone }) => {

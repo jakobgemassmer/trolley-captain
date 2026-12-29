@@ -113,7 +113,7 @@ function produktHtml(i) {
       ? `<p class="fl">Geschäft</p><div class="chips">${inhalt.stores.map(x => `<button class="chip${x.id === s.id ? " on" : ""}" data-s="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`
       : "") +
     (s.s
-      ? `<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${gangWahl ? s.aisles.map(x => `<button class="chip${x.id === g ? " on" : ""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join("") : `<button class="chip on" id="xg">${aisleHtml(a || { id: "so", name: CFG.texte.rest })}</button><button class="chip" id="xg2">Ändern</button>`}</div>`
+      ? `<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${gangWahl ? s.aisles.map(x => `<button class="chip${x.id === g ? " on" : ""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join("") : `<button class="chip on" id="xg">${aisleHtml(a || { id: "so", name: TEXTE.rest })}</button><button class="chip" id="xg2">Ändern</button>`}</div>`
       : "") +
     `<div class="exb"><button class="del" id="xd">Löschen</button><button class="fin" id="xf">Fertig</button></div></div>`
   );
@@ -133,7 +133,7 @@ function gruppenHtml(s, l) {
       if (x.length) h += gruppeHtml(a.id, a.name, x, a.e, true);
     });
     const r = l.filter(i => !g.get(i));
-    if (r.length) h += gruppeHtml("so", CFG.texte.rest, r, "", true);
+    if (r.length) h += gruppeHtml("so", TEXTE.rest, r, "", true);
     return h;
   }
   /* Ohne Sortierung bleibt die Reihenfolge. Nur was ohnehin untereinander steht und zusammengehört, teilt sich ein Zeichen. */
@@ -143,7 +143,7 @@ function gruppenHtml(s, l) {
       d = katalog.a.find(y => y[0] === id);
     let y = x + 1;
     while (y < l.length && g(l[y]) === id) y++;
-    h += gruppeHtml(id, d ? d[1] + " " + d[2] : CFG.texte.rest, l.slice(x, y));
+    h += gruppeHtml(id, d ? d[1] + " " + d[2] : TEXTE.rest, l.slice(x, y));
     x = y;
   }
   return h;
@@ -391,7 +391,7 @@ const PRODUKT_TIPP = {
   },
 };
 $("list").onclick = e => {
-  if (dauer() - wischEnde < 350) return;
+  if (dauer() - wischEnde < WISCHEN.sperre) return;
   const b = e.target.closest("button"),
     d = b && Object.keys(b.dataset)[0],
     k = b && (b.id || (d && "." + d)),
@@ -456,11 +456,11 @@ $("list").addEventListener("pointermove", e => {
   const dx = e.clientX - wischen.x,
     dy = e.clientY - wischen.y;
   if (!wischen.on) {
-    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+    if (Math.abs(dy) > WISCHEN.rollen && Math.abs(dy) > Math.abs(dx)) {
       wischen = null;
       return;
     }
-    if (dx > -12 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+    if (dx > -WISCHEN.start || Math.abs(dx) < Math.abs(dy) * WISCHEN.schraeg) return;
     wischen.on = true;
     wischen.w.classList.add("mv");
     try {
@@ -469,7 +469,7 @@ $("list").addEventListener("pointermove", e => {
   }
   wischen.dx = Math.min(0, dx);
   wischen.t.style.transform = "translateX(" + wischen.dx + "px)";
-  wischen.w.classList.toggle("rdy", -wischen.dx > wischen.w.offsetWidth * 0.35);
+  wischen.w.classList.toggle("rdy", -wischen.dx > wischen.w.offsetWidth * WISCHEN.anteil);
 });
 const wischenFertig = e => {
   const s = wischen;
@@ -478,7 +478,7 @@ const wischenFertig = e => {
   if (!s.on) return;
   wischEnde = dauer();
   const i = produktAus(s.t),
-    ok = e.type === "pointerup" && s.w.isConnected && s.dx < -100 && s.w.classList.contains("rdy") && i;
+    ok = e.type === "pointerup" && s.w.isConnected && s.dx < -WISCHEN.weg && s.w.classList.contains("rdy") && i;
   s.w.classList.remove("mv");
   s.t.style.transform = ok ? "translateX(-105%)" : "";
   setTimeout(() => {
@@ -487,7 +487,7 @@ const wischenFertig = e => {
       s.w.classList.remove("rdy");
       if (zeichnenFaellig) render();
     }
-  }, 190);
+  }, WISCHEN.ausklang);
 };
 $("list").addEventListener("pointerup", wischenFertig);
 $("list").addEventListener("pointercancel", wischenFertig);

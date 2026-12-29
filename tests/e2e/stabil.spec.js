@@ -227,9 +227,11 @@ test("Volle Liste: klare Meldung statt „Keine Verbindung“, nichts geht verlo
   await expect(phone.$("#cl svg")).toBeHidden();
   /* Obergrenze auf dem Gerät: Neues wird abgelehnt, statt beim nächsten Öffnen zu verschwinden */
   await phone.page.evaluate(() => {
-    GRENZEN.items = 2;
+    const echt = inhalt.items;
+    inhalt.items = Array.from({ length: GRENZEN.items }, (_, n) => ({ ...echt[0], id: "v" + n, n: "Voll " + n }));
+    add("Tee");
+    inhalt.items = echt;
   });
-  await phone.add("Tee");
   await expect(phone.$("#ts")).toContainText("Die Liste ist voll");
   await phone.has("Milch", "Brot");
 });
@@ -649,6 +651,45 @@ test("Zwei Tabs mit derselben Liste: nichts wird überschrieben, beide zeigen da
   ).toEqual([0, []]);
 });
 
+test("Zwei Tabs nach langer Pause: Der zweite bringt Gelöschtes nicht zurück", async ({ phone, server }) => {
+  await phone.start(["REWE", "dm"]);
+  await phone.add("Milch, Brot");
+  await phone.synced();
+  /* Beide Tabs kennen die Liste seit 40 Tagen, der Server hat Milch und dm inzwischen samt Löschvermerk vergessen */
+  await phone.page.evaluate(() => {
+    const alt = Date.now() - 40 * 864e5;
+    for (const o of [...inhalt.items, ...inhalt.stores]) {
+      o.t = alt;
+      for (const k of ["ct", "dt", "nt", "at"]) if (k in o) o[k] = alt;
+    }
+    gedaechtnis.cur = new Date(alt).toISOString();
+    save(true);
+    saveSY({ liste, gedaechtnis });
+  });
+  const tab = await phone.page.context().newPage(),
+    stand = p => p.evaluate(() => [...inhalt.items.map(i => i.n), ...inhalt.stores.map(s => s.name)].sort()),
+    weg = r => r.abort();
+  await phone.page.context().route(/supabase\.co/, weg);
+  await tab.goto(phone.page.url());
+  await expect.poll(() => stand(tab)).toEqual(["Brot", "Milch", "REWE", "dm"]);
+  const rows = server.rows(await phone.page.evaluate(() => liste.id));
+  for (const id of await phone.page.evaluate(() => [
+    "i" + inhalt.items.find(i => i.n === "Milch").id,
+    "s" + inhalt.stores[1].id,
+  ]))
+    rows.delete(id);
+  /* Der zweite Tab hat außerdem etwas Neues, das noch niemand kennt */
+  await tab.evaluate(() => add("Tee"));
+  await phone.has("Brot", "Milch", "Tee");
+  await phone.page.context().unroute(/supabase\.co/, weg);
+  await phone.page.evaluate(() => sync());
+  for (const p of [phone.page, tab]) await expect.poll(() => stand(p)).toEqual(["Brot", "REWE", "Tee"]);
+  await tab.evaluate(() => sync());
+  await phone.synced();
+  expect(await stand(tab)).toEqual(["Brot", "REWE", "Tee"]);
+  expect(await stand(phone.page)).toEqual(["Brot", "REWE", "Tee"]);
+});
+
 test("Uhr geht 30 Stunden vor oder nach: Die App rechnet mit der Zeit des Servers", async ({
   phone,
   newPhone,
@@ -677,7 +718,8 @@ test("Uhr geht 30 Stunden vor oder nach: Die App rechnet mit der Zeit des Server
     await phone.page.evaluate(() => sync());
     await expect.poll(async () => (await phone.items()).includes(name)).toBe(true);
   }
-  /* Ohne Netz gestartet: Die falschen Zeiten werden vor dem Hochladen berichtigt, die spätere Änderung der anderen gewinnt */
+  /* Ohne Netz gestartet: Die App kennt den Fehler noch vom letzten Mal. Weiß sie ihn nicht, berichtigt sie die falschen Zeiten vor
+     dem Hochladen, auch in Listen, die nicht offen sind. */
   const anna = await newPhone();
   await anna.page.addInitScript(() => {
     const n = Date.now;
@@ -688,17 +730,27 @@ test("Uhr geht 30 Stunden vor oder nach: Die App rechnet mit der Zeit des Server
   await anna.closed();
   await anna.synced();
   const weg = r => r.abort();
+  const vor = n => anna.page.evaluate(n => inhalt.items.find(i => i.n === n).t, n).then(t => t - Date.now());
   await anna.page.context().route(/supabase\.co/, weg);
   await anna.page.reload();
   await expect(anna.$("#lnt")).toBeVisible();
   await anna.add("Honig 2");
-  expect((await anna.page.evaluate(() => inhalt.items.find(i => i.n === "Honig").t)) - Date.now()).toBeGreaterThan(
-    29 * 36e5,
-  );
+  expect(Math.abs(await vor("Honig"))).toBeLessThan(5000);
+  await anna.page.evaluate(() => {
+    localStorage.removeItem("tc-uhr");
+    uhrFehler = 0;
+  });
+  await anna.add("Zimt");
+  expect(await vor("Zimt")).toBeGreaterThan(29 * 36e5);
+  await anna.page.evaluate(() => openList(neuerSchluessel(), { inhalt: aufbereiten({}) }));
+  await expect.poll(() => anna.items()).toEqual([]);
   await anna.page.context().unroute(/supabase\.co/, weg);
   await anna.page.evaluate(() => sync());
   await anna.synced();
-  expect((await anna.page.evaluate(() => inhalt.items.find(i => i.n === "Honig").t)) - Date.now()).toBeLessThan(5000);
+  await anna.page.evaluate(s => openList(s), sec);
+  await anna.has("Brot", "Honig|2", "Kaffee", "Milch", "Tee", "Zimt");
+  expect(Math.abs(await vor("Zimt"))).toBeLessThan(5000);
+  await anna.synced();
   /* Zeilen einer alten Version mit falscher Uhr sind trotzdem zu sehen */
   server.uhr = false;
   const alt = await newPhone();
@@ -712,7 +764,7 @@ test("Uhr geht 30 Stunden vor oder nach: Die App rechnet mit der Zeit des Server
   await alt.add("Salz");
   await alt.synced();
   await phone.page.evaluate(() => sync());
-  await phone.has("Brot", "Honig|2", "Kaffee", "Milch", "Salz", "Tee");
+  await phone.has("Brot", "Honig|2", "Kaffee", "Milch", "Salz", "Tee", "Zimt");
   await phone.row("Salz").locator(".ck").click();
   await phone.synced();
   await alt.page.evaluate(() => sync());

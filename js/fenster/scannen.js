@@ -1,5 +1,4 @@
 /* Fenster: QR-Code scannen. Nötig für die installierte App auf dem iPhone, dort öffnet die Kamera immer Safari */
-/* ---- QR-Code scannen (nötig für die installierte App auf dem iPhone, dort öffnet die Kamera immer Safari) ---- */
 const scanner = {
   st: null,
   tm: 0,
@@ -87,7 +86,7 @@ const scanner = {
           const t = await dec();
           if (n !== scanner.n) return;
           if (t) {
-            if (/secret=/.test(t) && parseSecret(t)) {
+            if (/secret=|umzug=/.test(t) && (parseSecret(t) || parseUmzug(t))) {
               joinGo(t);
               return;
             }
@@ -95,7 +94,7 @@ const scanner = {
           }
         }
       } catch (e) {}
-      scanner.tm = setTimeout(loop, 180);
+      scanner.tm = setTimeout(loop, TAKT.scannen);
     };
     loop();
   },
@@ -108,7 +107,7 @@ function scanSheet() {
 }
 TIPP.jn = () => {
   const v = $("lk").value;
-  if (parseSecret(v)) joinGo(v);
+  if (parseSecret(v) || parseUmzug(v)) joinGo(v);
   else toast("Das ist kein gültiger Listen-Link");
 };
 EINGABE.lk = TIPP.jn;

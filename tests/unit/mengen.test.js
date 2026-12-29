@@ -1,15 +1,11 @@
 /* Eingaben, wie man sie in Deutschland wirklich tippt. Je Zeile: Eingabe | Name | Menge | Notiz. Ohne Name bleibt alles, wie getippt. */
 const test = require("node:test"),
   assert = require("node:assert/strict"),
-  fs = require("fs"),
-  path = require("path"),
-  vm = require("vm");
-const wurzel = path.join(__dirname, "../.."),
-  ctx = vm.createContext({ TextEncoder });
-for (const f of ["config.js", "kern.js", "katalog.js"])
-  vm.runInContext(fs.readFileSync(path.join(wurzel, "js", f), "utf8"), ctx);
+  vm = require("vm"),
+  { read, umgebung } = require("./umgebung");
+const ctx = umgebung("js/kern.js", "js/katalog.js");
 /* Mit dem echten Katalog, weil er entscheidet, welche Zahlen zu einem Namen gehören */
-ctx.__k = JSON.parse(fs.readFileSync(path.join(wurzel, "daten/katalog.json"), "utf8"));
+ctx.__k = JSON.parse(read("daten/katalog.json"));
 vm.runInContext("katalogSetzen(__k)", ctx);
 const { parse, mengenAddieren, mengeSchritt, groessereMenge } = vm.runInContext(
   "({ parse, mengenAddieren, mengeSchritt, groessereMenge })",

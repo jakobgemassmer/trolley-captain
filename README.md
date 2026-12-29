@@ -25,7 +25,8 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, so
 - Auf dem iPhone erinnert eine Karte daran, die Listen zu sichern, solange die App nicht installiert ist. Safari kann sie sonst löschen.
 - Neue Versionen kommen von selbst, wenn du nach einer Pause zurückkehrst und gerade nichts offen ist
 - Als App installierbar (Android über den Knopf im Banner, iPhone mit Anleitung)
-- Alle Listen auf einmal auf ein neues Handy mitnehmen (Einstellungen)
+- Alles auf ein neues Handy mitnehmen (Einstellungen): Listen, oft Gekauftes, Laufweg, Rhythmus und Name, mit einem QR-Code
+- Hell, Dunkel oder wie das System (Einstellungen)
 
 ## Liste teilen
 
@@ -39,7 +40,7 @@ Einträge, Listennamen und Personennamen werden im Browser verschlüsselt, bevor
 
 Die Datenbank liegt bei Supabase (Irland), die App wird über GitHub Pages ausgeliefert. Die ganze Datenschutzerklärung steht in der App unter Einstellungen > „Über & Datenschutz“.
 
-Laufweg, Rhythmus für „Wieder dran?“ und das Fehlerprotokoll bleiben auf dem Gerät. Das Protokoll enthält keine Namen von Produkten, Listen oder Personen und wird nie gesendet.
+Laufweg, oft Gekauftes und Rhythmus für „Wieder dran?“ bleiben auf dem Gerät. Nur beim Umzug auf ein neues Gerät liegen sie kurz verschlüsselt in der Datenbank, bis das neue Gerät sie abholt, höchstens etwa 30 Tage. Das Fehlerprotokoll bleibt immer auf dem Gerät. Das Protokoll enthält keine Namen von Produkten, Listen oder Personen und wird nie gesendet.
 
 ## Entwicklung
 
@@ -47,16 +48,19 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 
 | Datei | Inhalt |
 | --- | --- |
-| `js/config.js` | Alle Einstellungen: Server, Zeiten, Fristen, Grenzen, Kontakt |
+| `js/config/` | Alle festen Werte nach Thema: Server, Zeiten, Grenzen, Bedienung, Namen. Nur Werte mit Erklärung, keine Logik. |
+| `js/farben.js` | Hell, Dunkel oder System. Läuft vor dem ersten Bild. |
 | `js/protokoll.js` | Fehlerprotokoll auf dem Gerät |
 | `js/kern.js`, `js/qr.js` | Reine Funktionen: Mengen und Notizen lesen, Daten prüfen, Laufweg und Rhythmus berechnen, QR-Code erzeugen |
 | `js/katalog.js` | Produkte, Gänge und Geschäfte, gelernte Gänge, Vorschläge |
 | `js/speicher.js`, `js/krypto.js`, `js/abgleich.js` | Daten auf dem Gerät, Verschlüsselung, Abgleich mit Supabase |
 | `js/listen.js`, `js/produkte.js` | Was man mit Listen und Produkten tun kann |
+| `js/umzug.js` | Umzug auf ein neues Gerät |
 | `js/ansicht.js`, `js/fenster.js`, `js/fenster/` | Die Seite selbst und die Fenster. Jedes Fenster meldet seine Knöpfe selbst an. |
 | `js/start.js` | Start der App |
 | `daten/katalog.json` | Katalog der Produkte, Gänge, Geschäfte und Emojis. `gangideen` sind die Vorschläge für Gänge mit je zwei Sets aus drei Emojis. |
 | `datenbank/` | Aufbau der Datenbank und die tägliche Abfrage, die sie wach hält |
+| `manifest.webmanifest`, `manifest-dunkel.webmanifest` | Beschreibung der App zum Installieren, gleich bis auf die Farbe des Startbildschirms |
 | `sw.js` | Offline-Speicher: startet sofort und lädt neue Versionen im Hintergrund |
 | `tests/` | Unit-Tests, Datenbank-Tests und Tests der ganzen App im Browser, auch mit mehreren Handys gleichzeitig |
 
@@ -81,7 +85,7 @@ Alle Seiten unter `jakobgemassmer.github.io` teilen sich im Browser einen Speich
 
 Aufbau und Regeln stehen in `datenbank/schema.sql`. Nach einer Änderung den ganzen Inhalt im SQL-Editor von Supabase ausführen. Das darf beliebig oft passieren und löscht keine Einträge.
 
-Die App darf Einträge nur anlegen und ändern. Gelöscht wird allein in der Datenbank durch `aufraeumen()`: Löschvermerke nach 30 Tagen, unbenutzte Listen nach 24 Monaten. Grenzen gegen Missbrauch: 3000 Zeilen und 100 große Zeilen je Liste, 100 neue Listen je Stunde, ab 400 MB keine neuen Listen mehr. Ein Test vergleicht die Werte mit `js/config.js`.
+Die App darf Einträge nur anlegen und ändern. Gelöscht wird allein in der Datenbank durch `aufraeumen()`: Löschvermerke nach 30 Tagen, unbenutzte Listen nach 24 Monaten. Grenzen gegen Missbrauch: 3000 Zeilen und 100 große Zeilen je Liste, 100 neue Listen je Stunde, ab 400 MB keine neuen Listen mehr. Ein Test vergleicht die Werte mit `js/config/`.
 
 Supabase legt kostenlose Projekte nach sieben Tagen mit wenig Betrieb schlafen. Die Action „Datenbank wach halten“ spricht die Datenbank deshalb täglich an, ruft `aufraeumen()` auf und meldet per E-Mail, wenn sie nicht antwortet. Eine Garantie von Supabase gibt es dafür nicht. Ein pausiertes Projekt lässt sich dort mit einem Klick wieder starten.
 

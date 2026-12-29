@@ -178,13 +178,13 @@ function newAisleSheet() {
   if (s.aisles.length >= GRENZEN.aisles) return toast("Höchstens " + GRENZEN.aisles + " Gänge");
   emojisOffen = knoepfeOffen = null;
   sheet(
-    `<h2>Neuer Gang</h2><p class="hint">Für ${esc(s.name)}. Du kannst ihn danach an seinen Platz ziehen.</p><input class="fi" id="ann" placeholder="Name, z. B. Käsetheke" maxlength="${GRENZEN.aname - 12}" autocomplete="off" enterkeyhint="done" aria-label="Name des Gangs"><div id="ans">${aisleSug("")}</div><button class="skip" id="anx">Abbrechen</button>`,
+    `<h2>Neuer Gang</h2><p class="hint">Für ${esc(s.name)}. Du kannst ihn danach an seinen Platz ziehen.</p><input class="fi" id="ann" placeholder="Name, z. B. Käsetheke" maxlength="${GRENZEN.gangtext}" autocomplete="off" enterkeyhint="done" aria-label="Name des Gangs"><div id="ans">${aisleSug("")}</div><button class="skip" id="anx">Abbrechen</button>`,
   );
   $("sh").scrollTop = 0;
   $("ann").focus();
 }
 function aisleSug(q) {
-  q = alsText(q, GRENZEN.aname - 12);
+  q = alsText(q, GRENZEN.gangtext);
   const l = aisleIdeas(q, geschaeftMit(offenesGeschaeft)),
     b = (n, e, own) =>
       `<button class="lr" data-an="${esc(n)}"><span class="le">${signHtml(e)}</span><span class="lt"><b>${esc(own ? "„" + n + "“ hinzufügen" : n)}</b></span></button>`;
@@ -200,7 +200,7 @@ function aisleSug(q) {
 function aisleAdd(n) {
   const s = geschaeftMit(offenesGeschaeft),
     a = { id: uid(), name: "" };
-  n = alsText(n, GRENZEN.aname - 12);
+  n = alsText(n, GRENZEN.gangtext);
   if (!s) return;
   if (!n) {
     $("ann").focus();
@@ -253,17 +253,17 @@ function ziehBewegen(d) {
     mid = () => d.el.offsetTop + ziehAbstand(d) + h / 2,
     half = x => x.offsetTop + x.offsetHeight / 2;
   let x;
-  while ((x = d.el.previousElementSibling) && mid() - h * 0.4 <= half(x)) d.el.after(x);
-  while ((x = d.el.nextElementSibling) && mid() + h * 0.4 >= half(x)) d.el.before(x);
+  while ((x = d.el.previousElementSibling) && mid() - h * ZIEHEN.tausch <= half(x)) d.el.after(x);
+  while ((x = d.el.nextElementSibling) && mid() + h * ZIEHEN.tausch >= half(x)) d.el.before(x);
   d.el.style.transform = "translateY(" + ziehAbstand(d) + "px)";
 }
 /* Am Rand des Fensters weiterrollen, auf jedem Bildschirm gleich schnell. zeit = Zeitpunkt des letzten Bildes */
 function ziehRollen(d, zeit = dauer()) {
   if (ziehen !== d) return;
   const jetzt = dauer(),
-    weit = Math.min(jetzt - zeit, 100) * 0.5;
+    weit = Math.min(jetzt - zeit, ZIEHEN.bild) * ZIEHEN.tempo;
   const r = $("sh").getBoundingClientRect(),
-    v = d.y < r.top + 70 ? -1 : d.y > Math.min(r.bottom, innerHeight) - 70 ? 1 : 0,
+    v = d.y < r.top + ZIEHEN.rand ? -1 : d.y > Math.min(r.bottom, innerHeight) - ZIEHEN.rand ? 1 : 0,
     o = $("sh").scrollTop;
   if (v) {
     $("sh").scrollTop += v * Math.max(1, Math.round(weit));
@@ -474,7 +474,7 @@ Object.assign(TIPP, {
     aisleSheet(offenesGeschaeft);
   },
   ".h": (_, b) => {
-    if (dauer() - ziehEnde < 350) return;
+    if (dauer() - ziehEnde < WISCHEN.sperre) return;
     const id = b.closest(".gw").dataset.a;
     knoepfeOffen = knoepfeOffen === id ? null : id;
     emojisOffen = null;
@@ -516,7 +516,7 @@ $("sh").onchange = e => {
   const r = e.target.closest(".gw"),
     s = geschaeftMit(offenesGeschaeft),
     a = r && s && s.aisles.find(x => x.id === r.dataset.a),
-    tx = a && alsText(e.target.value, GRENZEN.aname - 12);
+    tx = a && alsText(e.target.value, GRENZEN.gangtext);
   if (!tx) return;
   const alt = signOf(a).join();
   renameAisle(a, tx);

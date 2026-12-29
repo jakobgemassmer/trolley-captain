@@ -17,25 +17,25 @@
   --scrim: rgba(10, 18, 13, 0.45);
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
-  color-scheme: light dark;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1411;
-    --card: #19211c;
-    --raise: #222c26;
-    --ink: #eef3ef;
-    --mut: #9aa79f;
-    --acc: #5ccf8d;
-    --on: #062613;
-    --acc2: #1d3a2b;
-    --line: #27322b;
-    --ring: #8a968f;
-    --dan: #f08a7e;
-    --bar: rgba(15, 20, 17, 0.86);
-    --shadow: none;
-    --scrim: rgba(0, 0, 0, 0.6);
-  }
+/* data-dunkel setzt js/farben.js */
+:root[data-dunkel] {
+  --bg: #0f1411;
+  --card: #19211c;
+  --raise: #222c26;
+  --ink: #eef3ef;
+  --mut: #9aa79f;
+  --acc: #5ccf8d;
+  --on: #062613;
+  --acc2: #1d3a2b;
+  --line: #27322b;
+  --ring: #8a968f;
+  --dan: #f08a7e;
+  --bar: rgba(15, 20, 17, 0.86);
+  --shadow: none;
+  --scrim: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
 }
 /* Basis: 15 px, damit viele Produkte ins Bild passen. Auf iOS folgt die Schrift der Systemgröße (Dynamic Type),
    auf Android der Schriftgröße in den Systemeinstellungen. Alle Textgrößen in rem, kleinste .8rem (12 px).
@@ -1169,7 +1169,7 @@ h3 .tri {
   padding: 0 8px;
 }
 .gg button.em {
-  width: 42px;
+  width: 44px;
 }
 /* Griff zum Ziehen und die Knöpfe dahinter */
 .ar button.hd {
@@ -1598,6 +1598,29 @@ body.st #start {
 }
 .lr.on {
   background: var(--acc2);
+}
+/* Auswahl nebeneinander, etwa die Farben in den Einstellungen */
+.nb {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 10px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--raise);
+}
+.nb button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  color: var(--mut);
+}
+.nb button[aria-checked="true"] {
+  background: var(--acc2);
+  color: var(--acc);
+  font-weight: 650;
 }
 .lb {
   flex: 1;

@@ -4,9 +4,8 @@ const test = require("node:test"),
   path = require("path"),
   vm = require("vm"),
   { offlineDateien } = require("../server");
-const ROOT = path.join(__dirname, "../.."),
-  read = f => fs.readFileSync(path.join(ROOT, f), "utf8"),
-  K = JSON.parse(read("daten/katalog.json"));
+const { ROOT, read, skripte, umgebung } = require("./umgebung");
+const K = JSON.parse(read("daten/katalog.json"));
 const twice = l => {
   const n = l.map(x => x.toLowerCase());
   return n.filter((x, i) => n.indexOf(x) !== i);
@@ -52,23 +51,8 @@ test("Offline-Speicher enthält alles, was die Startseite lädt", () => {
       .flatMap(e => (e.isDirectory() ? walk(d + "/" + e.name) : d + "/" + e.name));
   for (const f of walk("js")) assert.ok(html.includes(`src="${f}"`), f + " fehlt in index.html");
 });
-test("App und Datenbank haben dieselben Grenzen", () => {
-  const cfg = read("js/config.js"),
-    sql = read("datenbank/schema.sql"),
-    num = (t, r) => Number(t.match(r)[1]);
-  assert.equal(num(cfg, /geloescht: (\d+) \* TAG/), num(sql, /deleted and updated_at<now\(\)-interval '(\d+) days'/));
-  assert.ok(num(cfg, /vergleich: (\d+) \* TAG/) < num(cfg, /geloescht: (\d+) \* TAG/));
-  assert.equal(num(cfg, /zeichen: (\d+)/), num(sql, /else (\d+) end\)/));
-  assert.ok(num(cfg, /items: (\d+)/) < num(sql, /list_id=new\.list_id\)>=(\d+)/));
-  assert.ok(num(cfg, /zeilen: (\d+)/) >= num(sql, /list_id=new\.list_id\)>=(\d+)/));
-  assert.ok(
-    2 * num(cfg, /stores: (\d+)/) < num(sql, /length\(data\)>4096\)>=(\d+)/),
-    "Geschäfte und gelernte Gänge passen in die großen Zeilen",
-  );
-});
 test("Emojis passend zum Namen eines Gangs", () => {
-  const ctx = vm.createContext({ TextEncoder });
-  for (const f of ["config.js", "kern.js", "katalog.js"]) vm.runInContext(read("js/" + f), ctx);
+  const ctx = umgebung("js/kern.js", "js/katalog.js");
   ctx.K = K;
   const run = (f, ...a) => {
     ctx.a = a;
@@ -113,8 +97,7 @@ test("Emojis passend zum Namen eines Gangs", () => {
   assert.deepEqual(name({ id: "x", name: "🐐 Käsetheke", e: "🐐 🧀 🍇" }, "Fischtheke"), ["🐐 Fischtheke", "🐐 🧀 🍇"]);
 });
 test("Standard-Gang: Zusammengesetztes landet richtig", () => {
-  const ctx = vm.createContext({ TextEncoder });
-  for (const f of ["config.js", "kern.js", "katalog.js"]) vm.runInContext(read("js/" + f), ctx);
+  const ctx = umgebung("js/kern.js", "js/katalog.js");
   ctx.K = K;
   vm.runInContext("katalogSetzen(K)", ctx);
   const faelle = {
@@ -142,21 +125,14 @@ test("Standard-Gang: Zusammengesetztes landet richtig", () => {
     assert.ok(vm.runInContext("storeCat(n)", ctx), n);
   }
 });
-test("Nur der Server aus config.js ist in der Inhaltsrichtlinie erlaubt", () => {
-  const host = read("js/config.js").match(/url: "https:\/\/([^"]+)"/)[1],
-    csp = read("index.html").match(/connect-src ([^;]+);/)[1];
-  assert.deepEqual(csp.split(" "), ["'self'", "https://" + host, "wss://" + host]);
-});
 /* Alle Apps unter derselben github.io-Adresse teilen sich im Browser einen Speicher */
 test("Getrennt von anderen Apps: nur eigene Namen, nie alles löschen", () => {
-  const skripte = [...read("index.html").matchAll(/src="(js\/[^"]+)"/g)].map(m => m[1]),
-    ctx = vm.createContext({});
-  vm.runInContext(read("js/config.js"), ctx);
-  for (const n of Object.values(vm.runInContext("CFG.speicher", ctx))) assert.match(n, /^tc-/);
+  for (const n of Object.values(vm.runInContext("SPEICHERNAMEN", umgebung()))) assert.match(n, /^tc-/);
   for (const f of [...skripte, "sw.js"]) {
     const t = read(f);
     assert.doesNotMatch(t, /Storage\.clear\(|getRegistrations|deleteDatabase|document\.cookie|BroadcastChannel/, f);
-    if (!["js/speicher.js", "js/protokoll.js"].includes(f)) assert.doesNotMatch(t, /localStorage|sessionStorage/, f);
+    if (!["js/speicher.js", "js/protokoll.js", "js/farben.js"].includes(f))
+      assert.doesNotMatch(t, /localStorage|sessionStorage/, f);
   }
   const sw = read("sw.js");
   assert.match(sw, /const C = "trolley-captain-" \+ V/);

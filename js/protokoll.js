@@ -2,7 +2,7 @@
    Wird früh geladen und benutzt den Speicher selbst, damit auch dessen Fehler hier landen. */
 const fehlerLesen = () => {
   try {
-    const l = JSON.parse(localStorage.getItem(CFG.speicher.fehler));
+    const l = JSON.parse(localStorage.getItem(SPEICHERNAMEN.fehler));
     return Array.isArray(l) ? l.filter(x => x && typeof x.m === "string") : [];
   } catch (e) {
     return [];
@@ -15,7 +15,7 @@ const ohneInhalt = t =>
     .replace(/["'`„“‚‘”’].*["'`„“‚‘”’]/gs, "…")
     .replace(/#\S*/g, "")
     .replace(/[\w-]{20,}/g, "…")
-    .slice(0, 160);
+    .slice(0, GRENZEN.meldung);
 /* Kein Netz ist kein Fehler der App. Status 0 = selbst abgebrochen */
 const nurNetz = e =>
   !!e && (e.status === 0 || /^(Timeout|Abort)Error$/.test(e.name) || /fetch|network|load failed/i.test(e.message));
@@ -31,7 +31,7 @@ function fehlerMerken(wo, e) {
     da = alle.find(x => x.m === m);
   const l = alle.filter(x => x !== da).concat({ t: Date.now(), n: ((da && da.n) || 0) + 1, m });
   try {
-    localStorage.setItem(CFG.speicher.fehler, JSON.stringify(l.slice(-CFG.limits.fehler)));
+    localStorage.setItem(SPEICHERNAMEN.fehler, JSON.stringify(l.slice(-GRENZEN.fehler)));
   } catch (_) {}
 }
 addEventListener("error", e => fehlerMerken("Unerwartet", e.error || e.message));

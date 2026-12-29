@@ -2,11 +2,11 @@
 /* Anfrage an den Server. Bricht nach dem Zeitlimit ab, sonst würde eine hängende Verbindung den Abgleich blockieren. */
 async function anfrage(l, q, o = {}) {
   const t = Date.now(),
-    r = await fetch(CFG.server.url + "/rest/v1/items?" + q, {
+    r = await fetch(SERVER.url + "/rest/v1/items?" + q, {
       cache: "no-store",
       headers: kopfzeilen(!!o.body, l),
       ...o,
-      signal: AbortSignal.timeout(CFG.server.zeitlimit),
+      signal: AbortSignal.timeout(SERVER.zeitlimit),
     });
   uhrStellen(Date.parse(r.headers.get("Date")), t, Date.now());
   return r;
@@ -14,34 +14,60 @@ async function anfrage(l, q, o = {}) {
 /* Geht die Uhr dieses Geräts falsch, rechnet die App mit der Zeit des Servers. Er nennt sie auf die Sekunde genau. */
 function uhrStellen(server, von, bis) {
   if (!server) return;
-  const ab = Math.round(server + 500 - (von + bis) / 2);
-  uhrFehler = Math.abs(ab) > CFG.takt.uhr ? ab : 0;
+  const ab = Math.round(server + 500 - (von + bis) / 2),
+    neu = Math.abs(ab) > TAKT.uhr ? ab : 0;
+  if (Math.abs(neu - uhrFehler) > TAKT.uhr) {
+    speicher.set(SPEICHERNAMEN.uhr, String(neu));
+    uhrUmstellen(neu, true);
+  } else uhrFehler = neu;
 }
-/* Lief die Uhr voraus, bekommen Änderungen, die noch nicht gesendet sind, die richtige Zeit. Sonst würden sie später
-   jede Änderung der anderen schlagen. */
-function zeitenRichten({ inhalt, gedaechtnis }) {
-  const t = now(),
-    zurueck = (o, k, ...teile) => {
-      const da = gedaechtnis.k[k];
-      if (!(o.t > t + CFG.takt.uhr) || da >= o.t) return;
-      o.t = Math.max(t, (da || 0) + 1);
-      teile.forEach(x => {
-        o[x] = Math.min(o[x], o.t);
-      });
-    };
-  inhalt.items.forEach(i => zurueck(i, "i" + i.id, "ct", "dt"));
-  inhalt.stores.forEach(s => zurueck(s, "s" + s.id, "nt", "at"));
-  Object.keys(inhalt.ppl).forEach(id => zurueck(inhalt.ppl[id], "p" + id));
+/* Alles, was noch nicht gesendet ist, trägt die Zeit der falschen Uhr und rückt mit. Sonst würde es später jede Änderung der anderen
+   schlagen oder gegen jede verlieren. alle = auch in den nicht geöffneten Listen. Bei einem anderen Tab übernimmt der das. */
+function uhrUmstellen(neu, alle) {
+  const um = neu - uhrFehler;
+  uhrFehler = neu;
+  if (aktuell !== null && zeitenVerschieben(inhalt, gedaechtnis, um)) save(true);
+  if (!alle) return;
+  verzeichnis.l
+    .filter(e => e.k !== aktuell && !e.rm)
+    .forEach(e => {
+      const text = speicher.get(speicherListe(e.k)) || "",
+        c = unterwegs.get(e.k) || { inhalt: ausText(text), gedaechtnis: loadSY(e.k), text };
+      if (zeitenVerschieben(c.inhalt, c.gedaechtnis, um))
+        c.text = ablegen(e.k, c.inhalt, c.gedaechtnis, c.text) || c.text;
+    });
+}
+/* Zeiten aller Änderungen, die der Server noch nicht hat, um so viel verschieben, aber nie in die Zukunft. Gibt zurück, ob es welche gab. */
+function zeitenVerschieben(inhalt, y, um) {
+  const jetzt = now();
+  let etwas = false;
+  const neu = (t, rid) => {
+    const da = y.k[rid] ?? -1;
+    if (!(t > da) || !t) return t;
+    etwas = true;
+    return Math.max(Math.min(t + um, jetzt), da + 1);
+  };
+  const alles = (o, rid, ...teile) =>
+    teile.forEach(x => {
+      o[x] = neu(o[x], rid);
+    });
+  inhalt.items.forEach(i => alles(i, "i" + i.id, "t", "ct", "dt"));
+  inhalt.stores.forEach(s => alles(s, "s" + s.id, "t", "nt", "at"));
+  Object.keys(inhalt.ppl).forEach(id => alles(inhalt.ppl[id], "p" + id, "t"));
+  Object.keys(inhalt.gone).forEach(id => alles(inhalt.gone, "s" + id, id));
+  Object.keys(inhalt.learn).forEach(k => alles(inhalt.learn[k], "l" + k.slice(0, k.indexOf("|")), 1));
+  Object.keys(inhalt.lt).forEach(id => alles(inhalt.lt, "l" + id, id));
+  return etwas;
 }
 const kopfzeilen = (j, l = liste) => ({
-  apikey: CFG.server.key,
+  apikey: SERVER.key,
   "x-list-id": l.id,
   ...(j ? { "Content-Type": "application/json" } : {}),
 });
 /* Alle Zeilen einer Abfrage laden, seitenweise */
 async function zeilenLaden(l, q) {
   const all = [],
-    P = CFG.server.seite;
+    P = SERVER.seite;
   let n;
   do {
     const r = await anfrage(l, q + "&limit=" + P + "&offset=" + all.length);
@@ -50,7 +76,7 @@ async function zeilenLaden(l, q) {
     if (!Array.isArray(j) || j.length > P) throw { status: -1 };
     all.push(...j);
     n = j.length;
-  } while (n === P && all.length < CFG.server.zeilen);
+  } while (n === P && all.length < SERVER.zeilen);
   return all;
 }
 /* Der Abgleich arbeitet immer auf einem festen Satz c = {liste, inhalt, gedaechtnis}: der geöffneten Liste oder einer anderen, frisch
@@ -67,14 +93,13 @@ function behalten(c) {
 }
 const seit = y => {
   const ms = Date.parse(y.cur);
-  return ms ? "&updated_at=gt." + encodeURIComponent(new Date(ms - CFG.takt.ueberlappung).toISOString()) : "";
+  return ms ? "&updated_at=gt." + encodeURIComponent(new Date(ms - TAKT.ueberlappung).toISOString()) : "";
 };
 /* Zeilen vom Server prüfen und entschlüsseln. Unlesbares wird übergangen. */
 async function* entschluesseln(rows, l) {
   let fehler;
   for (const r of rows) {
-    if (!isObj(r) || typeof r.id !== "string" || typeof r.data !== "string" || r.data.length > CFG.server.zeichen)
-      continue;
+    if (!isObj(r) || typeof r.id !== "string" || typeof r.data !== "string" || r.data.length > SERVER.zeichen) continue;
     let o;
     try {
       o = await unseal(r.id, r.data, l);
@@ -139,15 +164,17 @@ async function holen(c) {
      Ebenso einmal nach dem Update auf v 2, weil ältere Versionen die gelernten Gänge übergangen haben. */
   const y = c.gedaechtnis,
     first = !y.cur,
-    full = !first && (y.v !== 2 || Date.parse(y.cur) < now() - CFG.frist.vergleich);
+    full = !first && (y.v !== 2 || Date.parse(y.cur) < now() - FRIST.vergleich);
   const all = await zeilenLaden(
       c.liste,
       "select=id,data,deleted,t,updated_at" + (full ? "" : seit(y)) + "&order=updated_at.asc,id.asc",
     ),
     p = await zeilenPruefen(all, c.liste);
   nochGueltig(c);
-  zeitenRichten(c);
-  if (full) mitServerVergleichen(new Set(all.map(r => r.id)), c);
+  if (full) {
+    mitServerVergleichen(new Set(all.map(r => r.id)), c);
+    c.inhalt.voll = now();
+  }
   const neu = einarbeiten(c, p, first);
   if (full || p.gesehen.length) behalten(c);
   p.gesehen.forEach(([rid, t]) => {
@@ -352,8 +379,8 @@ async function hochladen(l, ch) {
   if (!r.ok) throw { status: r.status, ...warum(await r.text().catch(() => "")) };
 }
 async function senden(c, w = outbox(c)) {
-  for (let x = 0; x < w.length; x += CFG.server.paket) {
-    const ch = w.slice(x, x + CFG.server.paket);
+  for (let x = 0; x < w.length; x += SERVER.paket) {
+    const ch = w.slice(x, x + SERVER.paket);
     await hochladen(c.liste, ch);
     ch.forEach(([rid, , t]) => {
       c.gedaechtnis.k[rid] = Math.max(c.gedaechtnis.k[rid] || 0, t);
@@ -368,14 +395,14 @@ function melden(inhalt, e) {
   if (namensfrage) return false;
   const m = inhalt.ppl[e.me],
     n = meinName || "";
-  if (m && !m.x && m.n === n && m.t > now() - CFG.frist.gesehen) return false;
+  if (m && !m.x && m.n === n && m.t > now() - FRIST.gesehen) return false;
   inhalt.ppl[e.me] = { n, t: newer(m && m.t) };
   return true;
 }
 /* Vergessenes im Wagen verschwindet nach sieben Tagen. Der Zeitstempel rückt nur um eins vor: So gewinnt jede echte
    Änderung, die ein anderes Handy inzwischen gemacht hat. */
 function wagenAufraeumen(inhalt) {
-  const l = inhalt.items.filter(i => !i.x && i.d && !geradeAbgehakt.has(i.id) && i.t < now() - CFG.frist.erledigt);
+  const l = inhalt.items.filter(i => !i.x && i.d && !geradeAbgehakt.has(i.id) && i.t < now() - FRIST.erledigt);
   l.forEach(i => {
     i.x = 1;
     i.t++;
@@ -446,19 +473,20 @@ async function sync() {
   }
   laeuft = false;
   standZeigen();
-  if (nochmal && liste) setTimeout(sync, 300);
+  if (nochmal && liste) setTimeout(sync, TAKT.nochmal);
 }
 /* Eine nicht geöffnete Liste abgleichen. immer = auch dann, wenn hier nichts auf das Senden wartet. Klappt es nicht, bleibt alles
    liegen und der nächste Versuch holt es nach. */
-const unterwegs = new Set();
+const unterwegs = new Map();
 async function nebenbeiAbgleichen(e, immer) {
   if (unterwegs.has(e.k)) return;
-  unterwegs.add(e.k);
+  unterwegs.set(e.k, null);
   try {
     const text = speicher.get(speicherListe(e.k)) || "",
       c = { liste: { k: e.k, sec: e.sec }, inhalt: ausText(text), gedaechtnis: loadSY(e.k), text, nebenbei: true },
       m = c.inhalt.ppl[e.me],
       umbenannt = m && !m.x && m.n !== (meinName || "");
+    unterwegs.set(e.k, c);
     if (!immer && (!c.gedaechtnis.cur || !(umbenannt || outbox(c).length))) return;
     try {
       const d = await derive(e.sec);
@@ -503,7 +531,7 @@ const echtzeit = {
     let ws;
     try {
       ws = new WebSocket(
-        CFG.server.url.replace("https", "wss") + "/realtime/v1/websocket?apikey=" + CFG.server.key + "&vsn=1.0.0",
+        SERVER.url.replace("https", "wss") + "/realtime/v1/websocket?apikey=" + SERVER.key + "&vsn=1.0.0",
       );
     } catch (e) {
       return;
@@ -537,7 +565,7 @@ const echtzeit = {
         } /* letzter Herzschlag blieb ohne Antwort */
         echtzeit.wait = true;
         echtzeit.send({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++echtzeit.seq) });
-      }, CFG.takt.herzschlag);
+      }, TAKT.herzschlag);
     };
     ws.onmessage = e => {
       let m;
@@ -556,7 +584,7 @@ const echtzeit = {
       }
       if (m.event === "broadcast" && m.topic === tp) {
         clearTimeout(echtzeit.dt);
-        echtzeit.dt = setTimeout(sync, 150);
+        echtzeit.dt = setTimeout(sync, TAKT.meldung);
       }
     };
     ws.onclose = () => {

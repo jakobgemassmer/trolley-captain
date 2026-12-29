@@ -1,5 +1,4 @@
 /* Fenster: Personen, Name, Einladen, Zugang erneuern, Verlassen und Löschen */
-/* ---- Personen und Teilen ---- */
 const zuletztAktiv = t => {
   const d = Math.floor((new Date(now()).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / TAG);
   return d <= 0 ? "heute aktiv" : d === 1 ? "gestern aktiv" : "zuletzt vor " + d + " Tagen aktiv";
@@ -73,7 +72,7 @@ function qrFenster(svg, oben, unten) {
   sheet(oben + (svg ? `<div class="qrbox">${svg}</div>` : "") + unten);
   if (svg) {
     qrOn = true;
-    qrTimer = setTimeout(closeSheet, CFG.takt.qr);
+    qrTimer = setTimeout(closeSheet, TAKT.qr);
   }
 }
 function qrSheet() {
@@ -83,7 +82,7 @@ function qrSheet() {
     svg,
     `<h2>Person einladen</h2><p class="hint">Mit der Handykamera scannen oder den Link direkt an die Person schicken. Geteilt wird nur „${esc(lname(entry(aktuell)))}“.</p>` +
       (svg ? "" : `<p class="hint warn">Der Code ist zu lang für einen QR-Code.</p>`),
-    `<button class="add2 wi" id="lks">${ICONS.link}Link senden</button><p class="hint sm">Code und Link sind der Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern. Der Code wird nach 60 Sekunden ausgeblendet.</p><button class="fin" id="qok">Fertig</button>`,
+    `<button class="add2 wi" id="lks">${ICONS.link}Link senden</button><p class="hint sm">Code und Link sind der Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern. Der Code wird nach ${TAKT.qr / SEKUNDE} Sekunden ausgeblendet.</p><button class="fin" id="qok">Fertig</button>`,
   );
 }
 /* Gibt zurück, ob der Link wirklich verschickt oder kopiert wurde */

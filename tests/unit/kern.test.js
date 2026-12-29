@@ -1,12 +1,7 @@
 const test = require("node:test"),
   assert = require("node:assert/strict"),
-  fs = require("fs"),
-  path = require("path"),
   vm = require("vm");
-/* kern.js ist ein normales Browser-Skript. Hier läuft es in einer eigenen Umgebung ohne Browser. */
-const ctx = vm.createContext({ TextEncoder });
-for (const f of ["config.js", "kern.js", "qr.js"])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../js", f), "utf8"), ctx);
+const ctx = require("./umgebung").umgebung("js/kern.js", "js/qr.js");
 const K = vm.runInContext(
   "({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,kaufMerken,rhythmus,rhythmusText,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,zeit,qrMatrix,qrSvg})",
   ctx,

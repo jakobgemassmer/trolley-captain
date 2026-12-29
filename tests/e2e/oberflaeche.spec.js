@@ -49,20 +49,8 @@ test("Geschäft löschen ist umkehrbar", async ({ phone }) => {
   await expect(phone.$(".sr")).toHaveCount(2);
 });
 
-test("Gang-Namen sind beim Bearbeiten ganz lesbar", async ({ phone }) => {
-  await phone.start();
-  await phone.$("#gear").click();
-  await phone.$("#ms").click();
-  await phone.$(".sr [data-e]").first().click();
-  await expect(phone.$(".gg input").first()).toBeVisible();
-  expect(
-    await phone.$(".gg input").evaluateAll(l => l.filter(i => i.scrollWidth > i.clientWidth + 1).map(i => i.value)),
-  ).toEqual([]);
-});
-
 for (const [name, o] of [
   ["schmales Handy", { viewport: { width: 320, height: 640 } }],
-  ["Dunkelmodus @chromium", { colorScheme: "dark" }],
   ["großer Bildschirm @chromium", { viewport: { width: 1100, height: 800 } }],
 ])
   test("Nichts läuft seitlich über: " + name, async ({ newPhone }) => {
@@ -187,13 +175,23 @@ test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async 
   await expect(p.$("#sh")).toContainText("Zum Home-Bildschirm");
   const hash = new URL(p.page.url()).hash;
   expect(hash).toContain("also=");
+  /* Dazu ein Paket mit allem, was sonst nur in Safari liegt */
+  await expect.poll(() => new URL(p.page.url()).hash).toContain("umzug=");
+  const mitPaket = new URL(p.page.url()).hash;
   await p.$("#ok").click();
   await p.closed();
-  expect(p.page.url()).not.toContain("also=");
+  expect(p.page.url()).not.toMatch(/also=|umzug=/);
   const app = await newPhone(ua);
   await app.page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
-  await app.open(hash);
-  expect(await app.page.evaluate(() => verzeichnis.l.length)).toBe(2);
+  await app.open(mitPaket);
+  await expect.poll(() => app.page.evaluate(() => verzeichnis.l.length)).toBe(2);
+  /* Die Startadresse der App bleibt gleich: Beim nächsten Start übernimmt sie nichts noch einmal */
+  await expect.poll(() => app.page.evaluate(() => speicher.get("tc-took"))).toBe(mitPaket);
+  await app.synced();
+  await app.page.evaluate(() => leaveList());
+  await app.page.goto("about:blank");
+  await app.open(mitPaket);
+  expect(await app.page.evaluate(() => verzeichnis.l.length)).toBe(1);
   await expect(app.$("#ib")).toBeHidden();
   await expect(app.$("#sik")).toBeHidden();
 });
@@ -258,9 +256,27 @@ test("Geteilte Liste über eingefügten Link öffnen", async ({ phone, newPhone 
 });
 
 /* Die Kamera wird nachgestellt, erkannt wird der QR-Code wirklich (jsQR). WebKit kann im Test keinen Videostrom aus
-   einem Bild erzeugen, deshalb gibt es zusätzlich eine Fassung, die nur die einzelnen Kamerabilder ersetzt. */
+   einem Bild erzeugen, deshalb gibt es zusätzlich eine Fassung, die nur die einzelnen Kamerabilder ersetzt.
+   Viele Android-Handys haben einen eigenen Scanner (BarcodeDetector). Er wird hier nachgestellt, jsQR darf dann gar nicht erst laden. */
 function camera(mode) {
   delete window.BarcodeDetector;
+  if (mode === "eingebaut")
+    window.BarcodeDetector = class {
+      static async getSupportedFormats() {
+        return ["ean_13", "qr_code"];
+      }
+      constructor({ formats }) {
+        if (formats.join() !== "qr_code") throw new Error("Falsches Format");
+      }
+      async detect(v) {
+        if (!(v instanceof HTMLVideoElement) || !v.videoWidth) throw new Error("Kein Bild");
+        window.__blicke = (window.__blicke || 0) + 1;
+        /* Erst nichts, dann ein fremder Code, dann der richtige */
+        return [[], [{ rawValue: "https://example.org" }], [{ rawValue: window.__qr }]][
+          Math.min(window.__blicke, 3) - 1
+        ];
+      }
+    };
   const c = document.createElement("canvas"),
     g = c.getContext("2d"),
     draw = CanvasRenderingContext2D.prototype.drawImage;
@@ -279,7 +295,7 @@ function camera(mode) {
   };
   const getUserMedia = async () => {
     paint();
-    if (mode === "strom") {
+    if (mode !== "bilder") {
       setInterval(paint, 50);
       return c.captureStream(20);
     }
@@ -298,6 +314,7 @@ function camera(mode) {
 for (const [title, mode] of [
   ["QR-Code scannen @webkit", "bilder"],
   ["QR-Code aus dem Kamera-Video scannen @chromium", "strom"],
+  ["QR-Code mit dem eingebauten Scanner von Android scannen @chromium", "eingebaut"],
 ])
   test(title, async ({ phone, newPhone }) => {
     await phone.start();
@@ -314,6 +331,7 @@ for (const [title, mode] of [
     await expect(b.$("#nmi")).toBeVisible({ timeout: 15_000 });
     expect(await b.secret()).toBe(sec);
     expect(await b.page.evaluate(() => scanner.st)).toBe(null);
+    expect(await b.page.evaluate(() => !!window.jsQR)).toBe(mode !== "eingebaut");
     await b.$("#nms").click();
     await b.has("Milch");
   });
@@ -330,7 +348,9 @@ test("Ohne Kamera-Erlaubnis bleibt das Einfügen des Links", async ({ phone }) =
   await expect(phone.$("#lk")).toBeVisible();
 });
 
-test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, kein Zoom auf dem iPhone", async ({ newPhone }) => {
+test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Gänge ganz lesbar, kein Zoom auf dem iPhone", async ({
+  newPhone,
+}) => {
   const p = await newPhone({ viewport: { width: 390, height: 800 } });
   await p.start(["REWE", "dm"]);
   /* Auf dem iPhone steht dort die Karte „Liste sichern“ statt des Banners */
@@ -363,12 +383,62 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, kein Zoom auf dem 
   await p.$(".sr [data-e]").first().click();
   await expect(p.$(".gg input").first()).toBeVisible();
   expect(await inputs()).toEqual([]);
+  expect(
+    await p.$(".gg input").evaluateAll(l => l.filter(i => i.scrollWidth > i.clientWidth + 1).map(i => i.value)),
+  ).toEqual([]);
   await p.$("#back").click();
   await p.$(".sr [data-g]").first().click();
   await p.$("#ok").click();
   await p.closed();
   await p.page.evaluate(() => scrollTo(0, 0));
   await expect.poll(visible).toBeGreaterThanOrEqual(9);
+});
+
+test("Farben: folgen dem System, bis man Hell oder Dunkel wählt", async ({ newPhone }) => {
+  const p = await newPhone({ colorScheme: "dark" });
+  const zeigt = async (dunkel, farbe) => {
+    await expect.poll(() => p.page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(farbe);
+    expect(await p.page.evaluate(() => document.querySelector("meta[name=theme-color]").content)).toBe(
+      dunkel ? "#0f1411" : "#f3f5f1",
+    );
+    expect(await p.page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(
+      dunkel ? "dark" : "light",
+    );
+  };
+  const DUNKEL = "rgb(15, 20, 17)",
+    HELL = "rgb(243, 245, 241)";
+  await p.start();
+  await zeigt(true, DUNKEL);
+  await p.page.emulateMedia({ colorScheme: "light" });
+  await zeigt(false, HELL);
+  await p.$("#gear").click();
+  const wahl = n => p.$("#sh").getByRole("radio", { name: n });
+  await expect(wahl("System")).toBeChecked();
+  await wahl("Dunkel").click();
+  await expect(wahl("Dunkel")).toBeChecked();
+  await expect(wahl("Dunkel")).toBeFocused();
+  await zeigt(true, DUNKEL);
+  await p.page.reload();
+  await zeigt(true, DUNKEL);
+  await p.$("#gear").click();
+  await wahl("Hell").click();
+  await p.page.emulateMedia({ colorScheme: "dark" });
+  await zeigt(false, HELL);
+  await wahl("System").click();
+  await zeigt(true, DUNKEL);
+});
+test("Startbildschirm der installierten App: Beschreibung passend zum System @chromium", async ({ newPhone }) => {
+  for (const [colorScheme, farbe] of [
+    ["light", "#f3f5f1"],
+    ["dark", "#0f1411"],
+  ]) {
+    const p = await newPhone({ colorScheme });
+    await p.open();
+    const m = await p.page.evaluate(async () =>
+      (await fetch(document.querySelector("link[rel=manifest]").href)).json(),
+    );
+    expect([m.background_color, m.theme_color]).toEqual([farbe, farbe]);
+  }
 });
 
 /* Automatische Prüfung mit axe: Kontrast, Beschriftung, Rollen, Reihenfolge der Überschriften */

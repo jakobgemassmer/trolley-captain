@@ -63,7 +63,7 @@ function neuerEintrag(n, q, o, wohin) {
       !geradeAbgehakt.has(i.id) &&
       geschaeftVon(i) === wohin &&
       same(i.n, n) &&
-      i.t < now() - CFG.frist.wiederholt,
+      i.t < now() - FRIST.wiederholt,
   );
   if (i) {
     i.n = n;
@@ -101,7 +101,7 @@ function schonDaMelden(l) {
     hervorgehoben = null;
     const r = rowEl(i.id);
     if (r) r.querySelector(".it").classList.remove("hi");
-  }, 1800);
+  }, TAKT.hervor);
 }
 const alsGeloescht = i => {
   i.x = 1;
@@ -152,7 +152,7 @@ function laufwegMerken(i) {
     g = gangVon(i);
   if (!g) return;
   const w = laufwegVon(s);
-  if (w.c.length && now() - w.ct > CFG.frist.einkauf) einkaufBeenden(s);
+  if (w.c.length && now() - w.ct > FRIST.einkauf) einkaufBeenden(s);
   if (!w.c.includes(g)) w.c.push(g);
   w.ct = now();
 }
@@ -160,14 +160,14 @@ function laufwegMerken(i) {
 function einkaufBeenden(s) {
   const w = inhalt.way[s.id];
   if (!w) return;
-  if (w.c.length > 2) w.l = [...w.l, w.c].slice(-5);
+  if (w.c.length >= LAUFWEG.gaenge) w.l = [...w.l, w.c].slice(-LAUFWEG.einkaeufe);
   w.c = [];
 }
 function laufwegVorschlag(s) {
   const w = s.s && inhalt.way[s.id],
     r =
       w &&
-      w.l.length > 2 &&
+      w.l.length >= LAUFWEG.gleich &&
       laufweg(
         s.aisles.map(a => a.id),
         w.l,
@@ -225,8 +225,8 @@ function kaufVergessen(i) {
 function wiederDran() {
   const jetzt = now(),
     da = new Set(inhalt.items.filter(i => !i.x && !i.d).map(i => clean(i.n).toLowerCase()));
-  if (jetzt - inhalt.kaufZu < CFG.frist.ausgeblendet) return [];
-  if (sichtbare().some(i => i.d && jetzt - i.dt < CFG.frist.einkauf)) return [];
+  if (jetzt - inhalt.kaufZu < FRIST.ausgeblendet) return [];
+  if (sichtbare().some(i => i.d && jetzt - i.dt < FRIST.einkauf)) return [];
   return Object.entries(inhalt.kauf)
     .map(([k, [n, s, ...z]]) => {
       const tage = da.has(k) ? 0 : rhythmus(z, jetzt);
@@ -240,7 +240,7 @@ function wiederDran() {
     })
     .filter(x => x.tage && (inhalt.view === "all" || inhalt.view === x.s))
     .sort((a, b) => b.faellig - a.faellig || a.n.localeCompare(b.n, "de"))
-    .slice(0, 6);
+    .slice(0, GRENZEN.vorschlaege);
 }
 function tick(i) {
   if (i.d) kaufVergessen(i);
@@ -257,7 +257,7 @@ function tick(i) {
   save();
   render();
   clearTimeout(hakenTimer);
-  hakenTimer = setTimeout(settle, CFG.takt.abgehakt);
+  hakenTimer = setTimeout(settle, TAKT.abgehakt);
 }
 function settle() {
   if (!geradeAbgehakt.size) return;
@@ -279,7 +279,7 @@ function settle() {
     if (!sichtbare().some(i => !i.d)) bildschirm.end();
   }, 260);
 }
-/* Bildschirm beim Einkaufen anlassen: ab dem ersten Haken, bis alles abgehakt ist oder 20 Minuten nichts passiert */
+/* Bildschirm beim Einkaufen anlassen: ab dem ersten Haken, bis alles abgehakt ist oder lange nichts passiert (TAKT.bildschirm) */
 const bildschirm = {
   s: null,
   on: false,
@@ -287,7 +287,7 @@ const bildschirm = {
   go() {
     bildschirm.on = true;
     clearTimeout(bildschirm.tm);
-    bildschirm.tm = setTimeout(bildschirm.end, CFG.takt.bildschirm);
+    bildschirm.tm = setTimeout(bildschirm.end, TAKT.bildschirm);
     bildschirm.req();
   },
   async req() {
