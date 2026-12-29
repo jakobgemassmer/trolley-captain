@@ -7,7 +7,7 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, au
 ## Funktionen
 
 - Mehrere Listen, jede einzeln mit anderen Personen teilbar
-- Mengen gleich mitschreiben: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Apfelsaft“. Mehrere Produkte trennt ein Komma.
+- Mengen gleich mitschreiben: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Apfelsaft“, „1 Pfund Kartoffeln“, „halbes Brot“, „10er Eier“. Mehrere Produkte trennt ein Komma.
 - Steht ein Produkt schon drauf, erhöht sich die Menge
 - Zusätze werden zur Notiz: „Brot viel“, „Sahne für Kuchen“, „Butter falls im Angebot“
 - Vorschläge für oft gekaufte Produkte, gemerkt ohne Zusätze und Sonderzeichen wie „?“
@@ -19,7 +19,7 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, au
 - Gänge am Griff in die richtige Reihenfolge ziehen. Für neue Gänge schlägt die App beim Tippen Namen und drei passende Emojis vor, jedes lässt sich tauschen.
 - Nach drei Einkäufen schlägt die App eine Reihenfolge der Gänge vor, die zu deinem Laufweg passt
 - Der Bildschirm bleibt beim Einkaufen an, wenn das Gerät es unterstützt
-- Funktioniert auch ohne Netz und gleicht später ab. Oben steht, wie viele Änderungen noch warten.
+- Funktioniert auch ohne Netz und gleicht später ab. Oben steht, wie viele Änderungen noch warten. Löscht jemand die Liste oder erneuert den Zugang, fragt die App, ob du noch nicht Gesendetes behalten willst.
 - Auf dem iPhone erinnert eine Karte daran, die Listen zu sichern, solange die App nicht installiert ist. Safari kann sie sonst löschen.
 - Als App installierbar (Android über den Knopf im Banner, iPhone mit Anleitung)
 - Alle Listen auf einmal auf ein neues Handy mitnehmen (Einstellungen)

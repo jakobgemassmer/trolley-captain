@@ -55,3 +55,23 @@ test("Bricht das Löschen mittendrin ab, wird es später beendet", async ({ phon
   await phone.$("#dlk").click(); await expect(phone.$("#ts")).toContainText("sobald du wieder Netz hast"); rows.set = set;
   server.offline = false; await phone.page.evaluate(() => dispatchEvent(new Event("online"))); await expect(phone.$("#mk")).toBeVisible(); empty(await content(phone, server, sec));
 });
+
+test("Ungesendetes geht nicht verloren, wenn der Zugang erneuert oder die Liste gelöscht wird", async ({ phone, newPhone, server }) => {
+  await phone.start(["REWE", "dm"]); await phone.add("Milch, Brot"); await phone.synced(); const weg = r => r.abort();
+  const dabei = async () => { const p = await newPhone(); await p.open("#secret=" + await phone.secret()); await p.$("#nms").click(); await p.closed(); await p.has("Milch", "Brot"); await p.synced(); return p };
+  const anna = await dabei(), ben = await dabei(), cleo = await dabei();
+  await anna.page.context().route(/supabase\.co/, weg); await anna.add("Tee 2, Honig (bio)"); await anna.row("Brot").locator(".ck").click(); await anna.cut();
+  await phone.page.evaluate(() => renew()); await expect(phone.$("#ts")).toContainText("Zugang erneuert"); await phone.synced();
+  /* Wer nichts Ungesendetes hat, sieht nur den Hinweis */
+  await ben.page.evaluate(() => sync()); await expect(ben.$("#mk")).toBeVisible(); await expect(ben.$("#ts")).toContainText("hat einen neuen Zugang"); expect(await ben.sheetOpen()).toBe(false);
+  await anna.page.context().unroute(/supabase\.co/, weg); await anna.page.evaluate(() => sync()); await expect(anna.$("#sh h2")).toHaveText("„Einkaufsliste“ hat einen neuen Zugang"); await expect(anna.$("#sh")).toContainText("2 Einträge hattest du noch nicht gesendet"); await expect(anna.$("#sh .lr b")).toHaveText(["Tee", "Honig"]);
+  /* Nur geschlossen: Beim nächsten Start fragt die App wieder */
+  await anna.page.keyboard.press("Escape"); await anna.closed(); await anna.page.waitForTimeout(500); expect(await anna.sheetOpen()).toBe(false); await anna.page.reload(); await expect(anna.$("#rsk")).toBeVisible();
+  await anna.$("#rsk").click(); await anna.has("Honig", "Tee|2"); await expect(anna.$("#lnt")).toHaveText("Einkaufsliste (gerettet)"); expect(await anna.page.evaluate(() => [S.stores.map(s => s.name), S.items.find(i => i.n === "Honig").o, LS.get(SK.gerettet)])).toEqual([["REWE", "dm"], "bio", null]); await anna.synced();
+  /* Liste nicht geöffnet, während sie gelöscht wird. Verwerfen räumt alles weg. */
+  const dora = await dabei(); await dora.page.context().route(/supabase\.co/, weg); await dora.add("Salz"); await dora.cut(); await dora.page.evaluate(() => openList(newSec(), { S: fin({}), name: "Andere" }));
+  await phone.$("#shr").click(); if (await phone.$("#nms").isVisible()) await phone.$("#nms").click(); await phone.$("#dl").click(); await phone.$("#dlk").click(); await expect(phone.$("#ts")).toContainText("ist für alle gelöscht");
+  await dora.page.context().unroute(/supabase\.co/, weg); await dora.page.evaluate(() => flushOthers()); await expect(dora.$("#sh h2")).toHaveText("„Einkaufsliste“ gibt es nicht mehr"); await expect(dora.$("#sh")).toContainText("Einen Eintrag hattest du noch nicht gesendet"); await expect(dora.$("#lnt")).toHaveText("Andere");
+  await dora.$("#rsx").click(); await dora.closed(); await dora.page.waitForTimeout(500); expect(await dora.page.evaluate(() => [LX.l.length, LS.get(SK.gerettet), document.body.classList.contains("so")])).toEqual([1, null, false]);
+  await cleo.page.evaluate(() => sync()); await expect(cleo.$("#mk")).toBeVisible();
+});

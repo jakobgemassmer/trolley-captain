@@ -131,7 +131,7 @@ const setX=id=>{
   if(q.bottom>u)scrollBy({top:Math.min(q.bottom-u,q.top-10),behavior:"smooth"});
 };
 $("list").onclick=e=>{
-  if(now()-SWC<350)return;
+  if(dauer()-SWC<350)return;
   if(e.target.id==="clr"||e.target.id==="fi"){del(vis().filter(i=>i.d&&!HOLD.has(i.id)),e.target.id==="fi"?"Einkauf abgeschlossen":"");return}
   const gs=e.target.closest(".gs");if(gs){toast(gs.dataset.gn);return}
   if(e.target.id==="wy"||e.target.id==="wn"){wayGo(e.target.id==="wy");return}
@@ -165,7 +165,7 @@ $("list").addEventListener("focusin",e=>{if(e.target.id==="xq")e.target.select()
 $("list").addEventListener("focusout",late);
 $("list").onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();e.target.blur()}};
 /* Wischen nach links löscht */
-let SW=null,SWC=0;
+let SW=null,SWC=-1000;
 $("list").addEventListener("pointerdown",e=>{const t=e.target.closest(".it");SW=t&&!e.button?{t,w:t.closest(".sw"),x:e.clientX,y:e.clientY,id:e.pointerId,on:false,dx:0}:null});
 $("list").addEventListener("pointermove",e=>{
   if(!SW||e.pointerId!==SW.id)return;
@@ -179,7 +179,7 @@ $("list").addEventListener("pointermove",e=>{
 });
 const swEnd=e=>{
   const s=SW;if(!s||e.pointerId!==s.id)return;SW=null;if(!s.on)return;
-  SWC=now();const i=byRow(s.t),ok=e.type==="pointerup"&&s.w.isConnected&&s.dx<-100&&s.w.classList.contains("rdy")&&i;
+  SWC=dauer();const i=byRow(s.t),ok=e.type==="pointerup"&&s.w.isConnected&&s.dx<-100&&s.w.classList.contains("rdy")&&i;
   s.w.classList.remove("mv");s.t.style.transform=ok?"translateX(-105%)":"";
   setTimeout(()=>{if(ok&&!i.x)del([i]);else{s.w.classList.remove("rdy");if(RD)render()}},190);
 };

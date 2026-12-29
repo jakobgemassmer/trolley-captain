@@ -1,7 +1,7 @@
 const { test, expect } = require("./helfer");
 
 /* Geschäft nach Gängen sortieren, wie mit dem Kompass-Schalter */
-const aisles = p => p.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); save(); render() });
+const aisles = p => p.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); sorted(s); save(); render() });
 
 test("Mehrere Zeilen einfügen: Vorschau, Vorhandenes abgewählt", async ({ phone }) => {
   await phone.start(); await phone.add("Butter"); await phone.$("#in").focus();
@@ -51,7 +51,7 @@ test("Zugang erneuern: Inhalt bleibt, der alte Schlüssel ist wertlos", async ({
   server.offline = true; await phone.$("#rnz").click(); await expect(phone.$("#ts")).toContainText("Der Zugang ist noch der alte"); expect(await phone.secret()).toBe(old); server.offline = false;
   await phone.$("#shr").click(); await phone.$("#rnw").click(); await phone.$("#rnz").click(); await expect(phone.$("#ts")).toContainText("Zugang erneuert", { timeout: 10_000 });
   expect(await phone.secret()).not.toBe(old); await phone.has("Milch|2", "Brot"); expect(await phone.page.evaluate(() => [LX.l.length, S.stores.map(s => s.name)])).toEqual([1, ["REWE", "dm"]]); await phone.synced();
-  await expect(anna.$("#mk")).toBeVisible(); const ben = await newPhone(); await ben.page.goto("./#secret=" + old); await expect(ben.$("#ts")).toContainText("wurde für alle gelöscht");
+  await expect(anna.$("#mk")).toBeVisible(); const ben = await newPhone(); await ben.page.goto("./#secret=" + old); await expect(ben.$("#ts")).toContainText("hat einen neuen Zugang. Lass dich neu einladen.");
   /* Der Server kann alte und neue Liste nicht verknüpfen */
   const ids = [...server.lists.values()].flatMap(m => [...m.keys()]).filter(i => !["mlist", "mname"].includes(i)); expect(new Set(ids).size).toBe(ids.length);
 });

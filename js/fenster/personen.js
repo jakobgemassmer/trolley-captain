@@ -1,6 +1,6 @@
 /* Fenster: Personen, Name, Einladen, Zugang erneuern, Verlassen und Löschen */
 /* ---- Personen und Teilen ---- */
-const ago=t=>{const d=Math.floor((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/TAG);return d<=0?"heute aktiv":d===1?"gestern aktiv":"zuletzt vor "+d+" Tagen aktiv"};
+const ago=t=>{const d=Math.floor((new Date(now()).setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/TAG);return d<=0?"heute aktiv":d===1?"gestern aktiv":"zuletzt vor "+d+" Tagen aktiv"};
 function pplSheet(){
   if(!L)return;
   const e=entry(CK),o=others(S,e),us=new Set();

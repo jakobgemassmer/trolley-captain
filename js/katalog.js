@@ -16,11 +16,12 @@ async function catLoad(){
   if(CAT.a.length)return;
   try{const r=await fetch("daten/katalog.json");if(!r.ok)return;catSet(await r.json());render();obShow()}catch(e){}
 }
-/* Standard-Gang laut Katalog (Gang-Kennung wie in default_aisles) oder "" */
+/* Standard-Gang laut Katalog (Kennung aus daten/katalog.json) oder "" */
 function catAisle(n){
   const k=n.toLowerCase().trim();if(CX.ex.has(k))return CX.ex.get(k);
   const toks=k.replace(/\([^)]*\)/g," ").split(/[^a-zäöüß]+/).filter(Boolean);
-  if(toks.some(t=>t==="tk"||t.startsWith("tiefkühl")||t==="gefroren"))return "tk";
+  /* Zitroneneis, Erdbeereis, Wassereis: tiefgekühlt. Basmatireis nicht. */
+  if(toks.some(t=>t==="tk"||t.startsWith("tiefkühl")||t==="gefroren"||/(beer|wasser|zucker|butter|[^r])eis$/.test(t)))return "tk";
   let best="",bs=0;
   toks.forEach(t=>{
     const b=stem(t);
@@ -96,7 +97,7 @@ function aisleIdeas(q,s){
   return (k?[...top,...l.filter(x=>!top.includes(x)&&(fit(x[0])||fit(x[1])))].slice(0,5):l.slice(0,8));
 }
 /* Ersatz, solange noch keine Geschäfte gewählt sind (z. B. ohne Internet beim ersten Start) */
-const mkSt=()=>[{id:"sm",name:"Supermarkt",s:0,aisles:[],t:0}];
+const mkSt=()=>[{id:"sm",name:"Supermarkt",s:0,aisles:[],t:0,nt:0,at:0}];
 const storeCat=n=>CX.st.get(nst(n))||null;
 const has=(s,id)=>s.aisles.some(a=>a.id===id);
 function guess(n,sd){

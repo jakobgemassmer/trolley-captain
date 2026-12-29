@@ -8,7 +8,7 @@ self.addEventListener("install",e=>e.waitUntil(caches.open(C).then(c=>Promise.al
   const r=await fetch(new Request(u+"?v="+V,{cache:"reload"}));if(!r.ok)throw new Error(u);
   await c.put(u,r);
 }))).then(()=>self.skipWaiting())));
-self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith("trolley-captain-")&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener("fetch",e=>{
   if(V==="dev"||e.request.method!=="GET"||new URL(e.request.url).origin!==location.origin)return;
   e.respondWith(caches.open(C).then(c=>c.match(e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request)));

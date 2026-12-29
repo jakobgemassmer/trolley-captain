@@ -23,7 +23,7 @@ function closeSheet(){
   if(qrOn){qrOn=false;clearTimeout(qt);setTimeout(()=>{if(!qrOn&&!document.body.classList.contains("so"))$("sh").innerHTML=""},400)}
   if(OPN&&OPN.focus&&document.contains(OPN)&&OPN!==document.body)OPN.focus({preventScroll:true});OPN=null;
   setHash();
-  setTimeout(coachList,350);
+  setTimeout(coachList,350);setTimeout(restSheet,400);
   setTimeout(()=>{if(HB&&!document.body.classList.contains("so")){HB=false;BK=true;history.back()}},60);
 }
 addEventListener("popstate",()=>{

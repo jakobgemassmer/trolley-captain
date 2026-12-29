@@ -9,7 +9,9 @@ test("Startet bei hängendem Netz sofort aus dem Speicher, neue Version gilt bei
     await expect.poll(caches_).toEqual([["trolley-captain-eins"], FILES.length]);
     await expect.poll(() => p.page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
     web.hang = true; const t = Date.now(); await p.page.reload({ waitUntil: "load" }); await p.has("Milch"); expect(Date.now() - t).toBeLessThan(3000);
-    web.hang = false; web.version = "zwei"; await p.page.reload(); await expect.poll(async () => (await caches_())[0]).toEqual(["trolley-captain-zwei"]);
+    /* Speicher anderer Seiten unter derselben Adresse bleiben beim Update stehen */
+    await p.page.evaluate(() => caches.open("andere-app"));
+    web.hang = false; web.version = "zwei"; await p.page.reload(); await expect.poll(async () => (await caches_())[0].sort()).toEqual(["andere-app", "trolley-captain-zwei"]);
     web.hang = true; await p.page.reload({ waitUntil: "load" }); await p.has("Milch");
   } finally { server.closeAllConnections(); server.close() }
 });
@@ -35,7 +37,8 @@ test("Nach mehr als 30 Tagen Pause taucht Gelöschtes nicht wieder auf, Eigenes 
   rows.clear(); await anna.page.evaluate(() => { SY.cur = new Date(Date.now() - 40 * 864e5).toISOString(); return sync() }); await anna.synced(); await anna.has("Brot", "Tee"); expect(rows.size).toBeGreaterThan(3);
 });
 
-test("Geht die Uhr eines anderen Handys vor, geht keine Änderung verloren", async ({ phone, newPhone }) => {
+test("Geht die Uhr eines anderen Handys vor, geht keine Änderung verloren", async ({ phone, newPhone, server }) => {
+  server.uhr = false; /* wie bei einer alten Version der App, die ihre Uhr nicht ausgleicht */
   await phone.start(); await phone.synced(); const sec = await phone.secret();
   const anna = await newPhone(); await anna.page.addInitScript(() => { const n = Date.now; Date.now = () => n() + 6e5 }); await anna.open("#secret=" + sec); await anna.$("#nms").click(); await anna.closed(); await anna.add("Milch"); await anna.synced();
   await phone.page.evaluate(() => sync()); await phone.has("Milch"); await phone.add("Milch"); await phone.has("Milch|2"); await phone.synced();
@@ -43,7 +46,7 @@ test("Geht die Uhr eines anderen Handys vor, geht keine Änderung verloren", asy
 });
 
 test("Gelernter Gang gilt für alle, auch für gerade erst Dazugekommene", async ({ phone, newPhone }) => {
-  await phone.start(); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); save(); render() }); await phone.synced();
+  await phone.start(); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); sorted(s); save(); render() }); await phone.synced();
   const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed();
   await phone.add("Tahini"); await expect(phone.$("#sh")).toContainText("Wo findest du „Tahini“?"); await phone.$('#sh [data-q="ko"]').click(); await phone.closed(); await phone.synced();
   await expect.poll(() => anna.page.evaluate(() => guess("tahini", S.sel))).toBe("ko");
@@ -132,11 +135,11 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
 });
 
 test("Gang oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen bleiben", async ({ phone, newPhone }) => {
-  await phone.start(["REWE", "dm"]); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); S.sel = S.stores[1].id; save(); render() }); await phone.add("Seife"); await phone.page.evaluate(() => { S.sel = S.stores[0].id; render() }); await phone.add("Milch"); await phone.synced();
+  await phone.start(["REWE", "dm"]); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); sorted(s); S.sel = S.stores[1].id; save(); render() }); await phone.add("Seife"); await phone.page.evaluate(() => { S.sel = S.stores[0].id; render() }); await phone.add("Milch"); await phone.synced();
   const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed(); await anna.has("Seife", "Milch"); await anna.synced();
   const gang = p => p.page.evaluate(() => { const i = S.items.find(i => i.n === "Milch"); return [gangVon(i), i.a, i.t] }), da = await gang(phone); expect(da[0]).toBeTruthy();
   /* Gang weg und wieder da: überall wie vorher */
-  await phone.page.evaluate(id => { const s = S.stores[0]; s.aisles = s.aisles.filter(a => a.id !== id); touch(s); save(); render() }, da[0]); await phone.synced(); await anna.page.evaluate(() => sync()); await expect.poll(async () => (await gang(anna))[0]).not.toBe(da[0]); expect(await gang(anna)).toEqual(await gang(phone));
+  await phone.page.evaluate(id => { const s = S.stores[0]; s.aisles = s.aisles.filter(a => a.id !== id); sorted(s); save(); render() }, da[0]); await phone.synced(); await anna.page.evaluate(() => sync()); await expect.poll(async () => (await gang(anna))[0]).not.toBe(da[0]); expect(await gang(anna)).toEqual(await gang(phone));
   await phone.page.evaluate(() => { ce = S.stores[0].id; TAP.nd(); closeSheet() }); await phone.synced(); await anna.page.evaluate(() => sync()); await expect.poll(() => gang(anna)).toEqual(da); expect(await gang(phone)).toEqual(da);
   /* Anna ist ohne Netz, während die Menge steigt und das Geschäft verschwindet */
   const weg = r => r.abort(); await anna.page.context().route(/supabase\.co/, weg);
@@ -145,10 +148,51 @@ test("Gang oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen b
 });
 
 test("Neuer Gang bleibt, wenn gleichzeitig jemand ohne Netz umsortiert", async ({ phone, newPhone }) => {
-  await phone.start(["REWE"]); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); touch(s); save(); render() }); await phone.add("Milch"); await phone.synced();
+  await phone.start(["REWE"]); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); sorted(s); save(); render() }); await phone.add("Milch"); await phone.synced();
   const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed(); await anna.has("Milch"); await anna.synced();
   const weg = r => r.abort(), gaenge = p => p.page.evaluate(() => S.stores[0].aisles.map(a => a.name)); await anna.page.context().route(/supabase\.co/, weg);
-  await phone.page.evaluate(() => { const s = S.stores[0], i = S.items[0]; s.aisles.push({ id: "grill", name: "Grillen" }); touch(s); i.a = "grill"; edited(i); save(); render() }); await phone.synced();
-  await anna.page.waitForTimeout(20); await anna.page.evaluate(() => { const s = S.stores[0]; s.aisles.reverse(); touch(s); save(); render() });
+  await phone.page.evaluate(() => { const s = S.stores[0], i = S.items[0]; s.aisles.push({ id: "grill", name: "Grillen" }); sorted(s); i.a = "grill"; edited(i); save(); render() }); await phone.synced();
+  await anna.page.waitForTimeout(20); await anna.page.evaluate(() => { const s = S.stores[0]; s.aisles.reverse(); sorted(s); save(); render() });
   await anna.page.context().unroute(/supabase\.co/, weg); await anna.page.evaluate(() => sync()); await expect.poll(() => gaenge(anna)).toContain("Grillen"); await anna.synced(); await phone.page.evaluate(() => sync()); await expect.poll(() => gaenge(phone)).toEqual(await gaenge(anna));
+});
+
+test("Zwei Tabs mit derselben Liste: nichts wird überschrieben, beide zeigen dasselbe", async ({ phone, server }) => {
+  await phone.start(["REWE", "dm"]); await phone.add("Milch"); await phone.synced();
+  const tab = await phone.page.context().newPage(), zwei = p => p.evaluate(() => S.items.filter(i => !i.x).map(i => i.n + (i.q ? "|" + i.q : "") + (i.d ? "|x" : "")).sort()); await tab.goto(phone.page.url()); await expect.poll(() => zwei(tab)).toEqual(["Milch"]); await expect.poll(() => tab.evaluate(() => busy)).toBe(false);
+  server.offline = true; await phone.add("Tee"); await expect.poll(() => zwei(tab)).toEqual(["Milch", "Tee"]);
+  /* Meldung kommt nicht an, etwa weil der Tab eingefroren war: Beim Speichern holt er den fremden Stand trotzdem */
+  await tab.evaluate(() => { const echt = window.echt = tabHolen; window.tabHolen = () => new Error().stack.includes("save") ? echt() : null });
+  await Promise.all([phone.page.evaluate(() => { add("Honig"); const i = S.items.find(i => i.n === "Milch"); i.q = "3"; edited(i); save() }), tab.evaluate(() => { tick(S.items.find(i => i.n === "Milch")); add("Kaffee") })]);
+  const alle = ["Honig", "Kaffee", "Milch|3|x", "Tee"]; await phone.has(...alle); await expect.poll(() => zwei(tab)).toEqual(alle);
+  await tab.evaluate(() => { window.tabHolen = window.echt });
+  /* Geschäft in einem Tab gelöscht, danach Ruhe: Die Tabs schaukeln sich nicht gegenseitig hoch */
+  await phone.page.evaluate(() => storeDel(S.stores[1])); await phone.page.evaluate(() => closeSheet()); await expect.poll(() => tab.evaluate(() => S.stores.map(s => s.name))).toEqual(["REWE"]);
+  await phone.page.waitForTimeout(300); const vorher = await phone.page.evaluate(() => LS.get(KS(CK))); await phone.page.waitForTimeout(500); expect(await phone.page.evaluate(() => LS.get(KS(CK)))).toBe(vorher);
+  server.offline = false; await phone.page.evaluate(() => sync()); await phone.synced(); await phone.page.reload(); await phone.has(...alle);
+  /* Liste in einem Tab verlassen: Der andere schließt sie auch und legt sie nicht wieder an */
+  await tab.evaluate(() => leaveList()); await expect(phone.$("#mk")).toBeVisible(); expect(await phone.page.evaluate(() => [LX.l.length, Object.keys(localStorage).filter(k => /^tc-(v1|sy)/.test(k))])).toEqual([0, []]);
+});
+
+test("Uhr geht 30 Stunden vor oder nach: Die App rechnet mit der Zeit des Servers", async ({ phone, newPhone, server }) => {
+  await phone.start(); await phone.add("Milch, Brot"); await phone.synced(); const sec = await phone.secret();
+  for (const [h, name] of [[30, "Tee"], [-30, "Kaffee"]]) {
+    const p = await newPhone(); await p.page.addInitScript(h => { const n = Date.now; Date.now = () => n() + h * 36e5 }, h); await p.open("#secret=" + sec); await p.$("#nms").click(); await p.closed(); await p.add(name); await p.synced();
+    expect(Math.abs(await p.page.evaluate(() => now()) - Date.now())).toBeLessThan(5000); expect(await p.page.evaluate(() => Number.isInteger(now()))).toBe(true); await phone.page.evaluate(() => sync()); await expect.poll(async () => (await phone.items()).includes(name)).toBe(true);
+  }
+  /* Ohne Netz gestartet: Die falschen Zeiten werden vor dem Hochladen berichtigt, die spätere Änderung der anderen gewinnt */
+  const anna = await newPhone(); await anna.page.addInitScript(() => { const n = Date.now; Date.now = () => n() + 30 * 36e5 }); await anna.open("#secret=" + sec); await anna.$("#nms").click(); await anna.closed(); await anna.synced();
+  const weg = r => r.abort(); await anna.page.context().route(/supabase\.co/, weg); await anna.page.reload(); await expect(anna.$("#lnt")).toBeVisible(); await anna.add("Honig 2"); expect(await anna.page.evaluate(() => S.items.find(i => i.n === "Honig").t) - Date.now()).toBeGreaterThan(29 * 36e5);
+  await anna.page.context().unroute(/supabase\.co/, weg); await anna.page.evaluate(() => sync()); await anna.synced(); expect(await anna.page.evaluate(() => S.items.find(i => i.n === "Honig").t) - Date.now()).toBeLessThan(5000);
+  /* Zeilen einer alten Version mit falscher Uhr sind trotzdem zu sehen */
+  server.uhr = false; const alt = await newPhone(); await alt.page.addInitScript(() => { const n = Date.now; Date.now = () => n() + 30 * 36e5 }); await alt.open("#secret=" + sec); await alt.$("#nms").click(); await alt.closed(); await alt.add("Salz"); await alt.synced();
+  await phone.page.evaluate(() => sync()); await phone.has("Brot", "Honig|2", "Kaffee", "Milch", "Salz", "Tee"); await phone.row("Salz").locator(".ck").click(); await phone.synced(); await alt.page.evaluate(() => sync()); await expect.poll(async () => (await alt.items()).includes("Salz|x")).toBe(true);
+});
+
+test("Geschäft gleichzeitig umbenannt und umsortiert: beides bleibt", async ({ phone, newPhone }) => {
+  await phone.start(["REWE"]); await phone.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); sorted(s); save(); render() }); await phone.synced();
+  const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.closed(); await expect.poll(() => anna.page.evaluate(() => S.stores[0].aisles.length)).toBe(12); await anna.synced();
+  const weg = r => r.abort(), stand = p => p.page.evaluate(() => [S.stores[0].name, S.stores[0].aisles[0].id]); await anna.page.context().route(/supabase\.co/, weg);
+  await anna.page.evaluate(() => { ce = S.stores[0].id; aisleSheet(ce); aisleMove("1", "ob"); closeSheet() }); await anna.page.waitForTimeout(20);
+  await phone.$("#gear").click(); await phone.$("#ms").click(); await phone.$("#sh .sr input").fill("REWE Mitte"); await phone.$("#sh .sr input").blur(); await phone.$("#ok").click(); await phone.closed(); await phone.synced();
+  await anna.page.context().unroute(/supabase\.co/, weg); await anna.page.evaluate(() => sync()); await expect.poll(() => stand(anna)).toEqual(["REWE Mitte", "br"]); await anna.synced(); await phone.page.evaluate(() => sync()); await expect.poll(() => stand(phone)).toEqual(["REWE Mitte", "br"]);
 });

@@ -41,7 +41,24 @@ function newListSheet(){
 }
 function newListGo(){
   const n=cstr($("nln").value,LIM.lname-3);if(!n){$("nln").focus();return toast("Gib der Liste einen Namen")}
-  const s=$("lcp")&&LCP?copyStores():fin({ob:1});closeSheet();openList(newSec(),{S:s,name:splitName(n)[0]?n:LEM+" "+n});
+  const s=$("lcp")&&LCP?copyStores(S):fin({ob:1});closeSheet();openList(newSec(),{S:s,name:splitName(n)[0]?n:LEM+" "+n});
+}
+/* ---- Ungesendete Einträge einer Liste, die es nicht mehr gibt ----
+   REST = es gibt etwas, das noch nicht gezeigt wurde. Wer das Fenster nur schließt, wird beim nächsten Start wieder gefragt. */
+let REST=true;
+function restSheet(){
+  const r=restRead()[0];if(!r||!REST||document.body.classList.contains("so"))return;REST=false;
+  const l=fin(isObj(r.S)?r.S:{}).items,n=l.length,name=esc(cstr(r.n,LIM.lname)||CFG.texte.liste);
+  sheet(`<h2>„${name}“ ${r.zugang?"hat einen neuen Zugang":"gibt es nicht mehr"}</h2><p class="hint">${r.zugang?"Lass dich neu einladen. ":""}${n===1?"Einen Eintrag":n+" Einträge"} hattest du noch nicht gesendet:</p>`
+    +l.map(i=>`<div class="lr"><span class="lt"><b>${esc(i.n)}</b>${i.o?`<small>${esc(i.o)}</small>`:""}</span>${i.q?`<span class="pq">${esc(i.q)}</span>`:""}</div>`).join("")
+    +`<button class="fin" id="rsk">In neue Liste übernehmen</button><button class="skip" id="rsx">Verwerfen</button>`);
+}
+const restWeg=()=>{const l=restRead().slice(1);if(l.length)LS.set(SK.gerettet,l);else LS.del(SK.gerettet);REST=l.length>0;closeSheet()};
+function restGo(){
+  const r=restRead()[0];if(!r)return closeSheet();
+  if(LX.l.length>=LIM.lists)return toast("Höchstens "+LIM.lists+" Listen. Verlasse erst eine andere.",LANG);
+  const s=fin(isObj(r.S)?r.S:{});restWeg();
+  openList(newSec(),{S:copyStores(s,s.items),name:cstr(r.n,LIM.lname-11)+" (gerettet)"});
 }
 let RNK="";
 function renSheet(k){
@@ -60,6 +77,6 @@ Object.assign(TAP,{
   ".lo":k=>{const e=entry(k);closeSheet();if(e)openList(e.sec)},".lr":renSheet,
   ".le":(e,b)=>{LEM=e;b.parentNode.querySelectorAll("button").forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b)})},
   lcp(){const b=$("lcp");LCP=!LCP;b.classList.toggle("on",LCP);b.setAttribute("aria-checked",LCP)},
-  nl:newListSheet,nlk:newListGo,rnk:renGo,sc(){scanSheet()},
+  nl:newListSheet,nlk:newListGo,rsk:restGo,rsx:restWeg,rnk:renGo,sc(){scanSheet()},
 });
 Object.assign(ENTER,{nln:newListGo,rnn:renGo});

@@ -76,8 +76,8 @@ function wayGo(yes){
   const s=S.stores.find(x=>(S.view==="all"||S.view===x.id)&&wayTip(x));if(!s)return;
   const w=wayOf(s),r=wayTip(s),old=s.aisles.slice(),c=L;w.l=[];
   if(!yes){w.no=r.neu.join();save(true);render();return}
-  s.aisles=r.neu.map(id=>old.find(a=>a.id===id));touch(s);save();render();
-  toast(s.name+" ist neu sortiert",0,{t:"Rückgängig",f:()=>{if(L!==c||st(s.id)!==s)return;s.aisles=old;w.no=r.neu.join();touch(s);save();render()}});
+  s.aisles=r.neu.map(id=>old.find(a=>a.id===id));sorted(s);save();render();
+  toast(s.name+" ist neu sortiert",0,{t:"Rückgängig",f:()=>{if(L!==c||st(s.id)!==s)return;s.aisles=old;w.no=r.neu.join();sorted(s);save();render()}});
 }
 function tick(i){
   i.d=!i.d;ticked(i);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}

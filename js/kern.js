@@ -3,7 +3,7 @@
 const ID=/^[A-Za-z0-9_-]{1,23}$/,LIM={...CFG.limits};
 const cid=x=>{x=String(x);return ID.test(x)?x:""};
 const cstr=(x,n)=>typeof x==="string"?x.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,n):"";
-const cts=x=>{x=Number(x);return Number.isFinite(x)&&x>=0?Math.min(Math.floor(x),Date.now()+864e5):0};
+const cts=x=>{x=Number(x);return Number.isFinite(x)&&x>=0?Math.min(Math.floor(x),Date.now()+CFG.frist.zukunft):0};
 const isObj=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
 const SEC=/^[A-Za-z0-9_-]{43,128}$/;
 /* Schlüssel aus Link, QR-Code oder eingefügtem Text lesen, sonst "" */
@@ -25,6 +25,22 @@ const emos=x=>{const l=typeof x==="string"&&x.length<60?x.split(" "):[];return l
 /* Ein Gang aus fremden Daten, oder null */
 function gang(id,name,e){id=cid(id);name=cstr(name,LIM.aname);e=emos(e);return id&&name?{id,name,...(e?{e}:{})}:null}
 
+/* Zeiten für Teile einer Zeile (Angaben, Haken, Name, Gänge). Ältere Versionen schreiben nur t, dann gilt es für alle. */
+const zeit=(x,t)=>x==null?t:Math.min(cts(x),t);
+/* Ein Produkt aus dem Speicher oder vom Server, oder null. Beide benutzen dieselben Namen:
+   n = Name, a = Gang, s = Geschäft, d = im Wagen, q = Menge, o = Notiz, x = gelöscht, t/ct/dt = Zeiten, siehe mix() */
+function produkt(id,r){
+  id=cid(id);const n=cstr(r.n,LIM.name),t=cts(r.t);if(!id||!n)return null;
+  const i={id,n,a:r.a?cid(r.a):"",s:r.s?cid(r.s):"",d:!!r.d,t,ct:zeit(r.ct,t),dt:zeit(r.dt,t)},q=cstr(r.q,LIM.q),o=cstr(r.o,LIM.note);
+  if(r.x)i.x=1;if(q)i.q=q;if(o)i.o=o;return i;
+}
+/* Ein Geschäft, oder null: s = nach Gängen sortiert, t/nt/at = Zeiten, siehe mixS() */
+function geschaeft(id,r){
+  id=cid(id);const name=cstr(r.name,LIM.sname),t=cts(r.t),aisles=[],seen=new Set();if(!id||!name)return null;
+  (Array.isArray(r.aisles)?r.aisles:[]).slice(0,LIM.aisles).forEach(a=>{const g=isObj(a)&&gang(a.id,a.name,a.e);if(g&&!seen.has(g.id)){seen.add(g.id);aisles.push(g)}});
+  return{id,name,s:r.s?1:0,aisles,t,nt:zeit(r.nt,t),at:zeit(r.at,t)};
+}
+
 /* ---- Produkt von einem anderen Gerät übernehmen ----
    Jedes Produkt hat drei Zeiten: ct = Angaben (Name, Menge, Notiz, Geschäft, Gang), dt = Haken, t = die ganze Zeile.
    Angaben und Haken gelten getrennt, jeweils die neueren. So bleibt Milch abgehakt, auch wenn jemand danach die Menge ändert.
@@ -38,27 +54,49 @@ function mix(o,r){
   }
   if(h){o.d=!!r.d;o.dt=r.dt}
   if(r.t>o.t){if(r.x)o.x=1;else delete o.x}
-  o.t=r.t>=o.t?r.t+(own?1:0):o.t+(c||h?1:0);
+  o.t=ruecken(o,r,own,c||h);
 }
-/* Zeiten für Angaben und Haken. Ältere Versionen schreiben nur t, dann gilt es für beides. */
-const zeit=(x,t)=>x==null?t:Math.min(cts(x),t);
+/* Neue Zeit der Zeile. own = hier ist etwas neuer als dort, neu = von dort kam etwas dazu */
+const ruecken=(o,r,own,neu)=>r.t>=o.t?r.t+(own?1:0):o.t+(neu?1:0);
+/* Dasselbe für ein Geschäft: nt = Name, at = Gänge samt Reihenfolge und Schalter */
+function mixS(o,r){
+  const own=o.nt>r.nt||o.at>r.at,n=r.nt>o.nt,g=r.at>o.at;
+  if(n){o.name=r.name;o.nt=r.nt}
+  if(g){o.s=r.s;o.aisles=r.aisles.map(a=>({...a}));o.at=r.at}
+  o.t=ruecken(o,r,own,n||g);
+}
 
 /* Produktnamen aus dem Katalog, die trotz Zahl keine Menge enthalten (setzt katalog.js) */
 let KNOWN=new Map();
 /* ---- Mengen: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Milch“ ---- */
 const UW=[["Stück","Stück","stk","st"],["Pck.","Pck.","pck","pkg","packung","packungen","pack","päckchen"],["Dose","Dosen"],["Flasche","Flaschen","fl"],["Glas","Gläser"],["Bund","Bund"],["Kasten","Kästen"],["Kiste","Kisten"],["Beutel","Beutel"],["Becher","Becher"],["Tüte","Tüten"],["Netz","Netze"],["Rolle","Rollen"],["Tafel","Tafeln"],["Scheibe","Scheiben"],["Tube","Tuben"],["Kopf","Köpfe"],["Sack","Säcke"],["Zehe","Zehen"],["Zweig","Zweige"]];
-const UN=new Map([["g","g"],["gr","g"],["gramm","g"],["kg","kg"],["kilo","kg"],["ml","ml"],["cl","cl"],["l","l"],["liter","l"],["el","EL"],["tl","TL"],["x",""],["×",""]]);
+const UN=new Map([["g","g"],["gr","g"],["gramm","g"],["kg","kg"],["kilo","kg"],["ml","ml"],["cl","cl"],["l","l"],["liter","l"],["el","EL"],["tl","TL"],["x",""],["×",""],["pfund","Pfund"],["pfd","Pfund"],["dutzend","Dutzend"]]);
 UW.forEach(u=>u.forEach(w=>UN.set(w.toLowerCase().replace(/\.$/,""),u[0])));
 const NUM="(\\d+(?:[.,]\\d+)?|[½¼¾])",UNI="([a-zäöüß×]+\\.?)";
+/* Deutsche Mengenwörter in Zahlen umschreiben: „halbes Brot“, „1/2 Brot“, „ein Pfund“, „Dutzend“, „10er Pack Eier“, „anderthalb“ */
+const BRUCH={"1/2":"½","1/4":"¼","3/4":"¾"};
+const EINH=UW.flatMap(u=>u.map(w=>w.toLowerCase().replace(".","\\."))).concat("pfund","pfd\\.?","kilo","kg","liter","dutzend").join("|");
+const mengenText=t=>t
+  .replace(/(^|\s)(?:(\d+) )?(1\/2|1\/4|3\/4)(?=\s|$)/g,(m,v,g,b)=>v+(g?String(Number(g)+num(BRUCH[b])).replace(".",","):BRUCH[b]))
+  .replace(/^(?:eine?n? )?halbe[rsn]? (?=\S)/i,"½ ").replace(/^(?:anderthalb|eineinhalb) (?=\S)/i,"1,5 ")
+  .replace(new RegExp("^eine?n? (?=(?:"+EINH+") \\S)","i"),"1 ").replace(/^(?=(?:pfund|dutzend) \S)/i,"1 ")
+  .replace(/^(\d{1,3})er(?:[- ]?(?:pack|packung|träger|karton|kasten|kiste))? (?=\S)/i,"$1 ").replace(/ (\d{1,3})er(?:[- ]?(?:pack|packung|träger|karton|kasten|kiste))?$/i," $1");
+/* Umrechnen, was es im Laden so nicht gibt: Pfund in Gramm, Dutzend in Stück */
+const PFUND=v=>v>=2?{v:v/2,u:"kg"}:{v:v*500,u:"g"};
 const RQ=new RegExp("^"+NUM+"\\s*(?:"+UNI+")?$","i"),RA=new RegExp("^"+NUM+"\\s*"+UNI+"\\s+(.+)$","i"),RN=new RegExp("^"+NUM+"\\s+([a-zäöüß„\"(].*)$","i"),RT2=new RegExp("^(.+?)\\s+"+NUM+"\\s*(?:"+UNI+")?$","i");
 const uni=u=>UN.get((u||"").toLowerCase().replace(/\.$/,""));
 const num=t=>({"½":.5,"¼":.25,"¾":.75}[t]||(/^\d{1,3}\.\d{3}$/.test(t)?Number(t.replace(".","")):Number(t.replace(",","."))));
 const qf=(v,u)=>{v=Math.round(v*100)/100;const w=UW.find(x=>x[0]===u);return String(v).replace(".",",")+(u?" "+(w&&v!==1?w[1]:u):"")};
 /* Text einer Menge lesen: {v,u} oder null */
-function qp(t){const m=RQ.exec(String(t||"").trim());if(!m)return null;const u=m[2]?uni(m[2]):"",v=num(m[1]);return u===undefined||!(v>0)||v>99999?null:{v,u}}
+function qp(t){
+  const m=RQ.exec(mengenText(String(t||"").trim()));if(!m)return null;const u=m[2]?uni(m[2]):"",v=num(m[1]);
+  if(u===undefined||!(v>0)||v>99999)return null;
+  return u==="Pfund"?PFUND(v):u==="Dutzend"?{v:v*12,u:""}:{v,u};
+}
 function splitQ(t){
   t=t.trim().replace(/\s+/g," ");const no={n:t,q:""};
   if(KNOWN.has(t.toLowerCase())||/^(7 ?up|3 wetter taft|5 gum)\b/i.test(t))return no;
+  t=mengenText(t);
   const ok=(n,v,u)=>{const a=qp(v+" "+(u||""));return a&&/[a-zäöüß]/i.test(n)?{n:n.trim(),q:qf(a.v,a.u)}:null};
   let m=RA.exec(t);if(m&&uni(m[2])!==undefined){const r=ok(m[3],m[1],m[2]);if(r)return r}
   m=RN.exec(t);if(m){const r=ok(m[2],m[1]);if(r)return r}

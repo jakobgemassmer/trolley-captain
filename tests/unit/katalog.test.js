@@ -50,6 +50,12 @@ test("Emojis passend zum Namen eines Gangs", () => {
   const name = (a, n) => { ctx.b = a; vm.runInContext("renameAisle(b," + JSON.stringify(n) + ")", ctx); return [a.name, a.e] };
   assert.deepEqual(name({ id: "x", name: "🧀 Käsetheke", e: "🧀 🐄 🔪" }, "Fischtheke"), ["🐟 Fischtheke", "🐟 🦐 🍋"]); assert.deepEqual(name({ id: "x", name: "🐐 Käsetheke", e: "🐐 🧀 🍇" }, "Fischtheke"), ["🐐 Fischtheke", "🐐 🧀 🍇"]);
 });
+test("Standard-Gang: Zusammengesetztes landet richtig", () => {
+  const ctx = vm.createContext({ TextEncoder }); for (const f of ["config.js", "kern.js", "katalog.js"]) vm.runInContext(read("js/" + f), ctx); ctx.K = K; vm.runInContext("catSet(K)", ctx);
+  const faelle = { Zitroneneis: "tk", Erdbeereis: "tk", Wassereis: "tk", Basmatireis: "ko", Wildreis: "ko", Milchreis: "mi", Rindfleisch: "fl", Teelichter: "ha", Grillkohle: "ha", Holzkohle: "ha", Blumenkohl: "gm", Rotkohl: "gm", Zitronen: "ob", "Grüner Tee": "ge" };
+  for (const n in faelle) { ctx.n = n; assert.equal(vm.runInContext("catAisle(n)", ctx), faelle[n], n) }
+  for (const n of ["tegut", "Globus", "Müller", "Mueller", "Marktkauf", "Action"]) { ctx.n = n; assert.ok(vm.runInContext("storeCat(n)", ctx), n) }
+});
 test("Nur der Server aus config.js ist in der Inhaltsrichtlinie erlaubt", () => {
   const host = read("js/config.js").match(/url:"https:\/\/([^"]+)"/)[1], csp = read("index.html").match(/connect-src ([^;]+);/)[1];
   assert.deepEqual(csp.split(" "), ["'self'", "https://" + host, "wss://" + host]);

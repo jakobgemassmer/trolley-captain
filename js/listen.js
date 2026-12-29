@@ -47,12 +47,12 @@ function joinGo(t){
 }
 /* Geschäfte und gelernte Gänge in eine neue Liste übernehmen, auf Wunsch samt Produkten. Alles mit neuen Kennungen,
    damit der Server die Listen nicht miteinander verknüpfen kann. */
-function copyStores(items){
-  const m={},lt={},stores=S.stores.map(s=>{const id=m[s.id]=uid();return{...s,id,aisles:s.aisles.map(a=>({...a})),t:now()}}),learn={};
-  Object.keys(S.learn).forEach(k=>{const p=k.indexOf("|"),id=m[k.slice(0,p)];if(id){learn[id+k.slice(p)]=S.learn[k];lt[id]=now()}});
+function copyStores(S,items){
+  const m={},lt={},t=now(),stores=S.stores.map(s=>{const id=m[s.id]=uid();return{...s,id,aisles:s.aisles.map(a=>({...a})),t,nt:t,at:t}}),learn={};
+  Object.keys(S.learn).forEach(k=>{const p=k.indexOf("|"),id=m[k.slice(0,p)];if(id){learn[id+k.slice(p)]=S.learn[k];lt[id]=t}});
   const way={};Object.keys(S.way).forEach(id=>{if(m[id])way[m[id]]=S.way[id]});
   return fin({v:4,stores,learn,lt,way,sel:m[S.sel],view:m[S.view]||"all",hist:items?S.hist:{},
-    items:(items||[]).filter(i=>!i.x).map(i=>({...i,id:uid()+uid(),s:m[sid(i)]}))});
+    items:(items||[]).filter(i=>!i.x).map(i=>({...i,id:uid()+uid(),s:m[i.s]||stores[0].id}))});
 }
 async function leaveList(){
   const e=entry(CK);if(!L||!e)return;
@@ -79,17 +79,18 @@ async function dropList(k,next){
    Der Vermerk selbst bleibt, sonst könnte ein lange unbenutztes Gerät die Liste wiederbeleben. */
 async function deleted(l){
   const j=await rows(l,"select=id,data&id=eq.mlist");let o=null;try{o=await unseal("mlist",j[0].data,l)}catch(e){}
-  return isObj(o)&&o.x||0;
+  return isObj(o)&&o.x?{x:o.x,zugang:!!o.r}:null;
 }
-const mark=(l,x)=>{const t=now()+x;return post(l,[["mlist",{v:1,x,t},t,false]])};
+/* zugang: Nicht gelöscht, sondern der Zugang wurde erneuert. Das sagt die App den anderen dann auch so. */
+const mark=(l,x,zugang)=>{const t=now()+x;return post(l,[["mlist",{v:1,x,t,...(zugang?{r:1}:{})},t,false]])};
 const BLANK={i:{n:"x",a:"",s:"",d:0,x:1,q:""},s:{name:"x",f:0,al:[],x:1},l:{x:1},p:{n:"",x:1},m:{n:""}};
-async function wipe(l){
+async function wipe(l,zugang){
   const done={};
   /* Mehrere Runden, falls ein anderes Gerät genau jetzt noch etwas hochgeladen hat */
   for(let n=0;n<5;n++){
     const all=await rows(l,"select=id,t&order=id.asc");
     const w=all.filter(r=>r.id!=="mlist"&&done[r.id]!==Number(r.t)).map(r=>{const t=newer(Number(r.t));return[r.id,{...BLANK[r.id[0]],t},t,true]});
-    if(!w.length)return mark(l,2);
+    if(!w.length)return mark(l,2,zugang);
     for(let x=0;x<w.length;x+=CFG.server.paket)await post(l,w.slice(x,x+CFG.server.paket));
     w.forEach(([id,,t])=>{done[id]=t});
   }
@@ -97,12 +98,25 @@ async function wipe(l){
 }
 /* Vermerk ist gesetzt: Inhalte auf dem Server leeren, dann die Liste hier entfernen */
 async function finishDelete(l,g,own,next){
-  const open=()=>L===l,n=lname(entry(l.k));
+  const open=()=>L===l,e=entry(l.k),n=lname(e);
   if(open()){busy=true;clearTimeout(kt)}
-  try{if(g<2)await wipe(l)}catch(e){if(open()){busy=false;net="off";stat()}if(own===true)toast("„"+n+"“ ist gelöscht. Der Rest wird erledigt, sobald du wieder Netz hast.",LANG);return}
+  try{if(g.x<2)await wipe(l,g.zugang)}catch(e){if(open()){busy=false;net="off";stat()}if(own===true)toast("„"+n+"“ ist gelöscht. Der Rest wird erledigt, sobald du wieder Netz hast.",LANG);return}
   if(open()){if(own)RT.ping();RT.close()}
+  const rest=own||!e||e.weg?0:retten(l,e,g.zugang);
   await dropList(l.k,next);
-  if(own!=="still")toast(own?"„"+n+"“ ist für alle gelöscht":"„"+n+"“ wurde für alle gelöscht",LANG);
+  if(rest)restSheet();
+  else if(own!=="still")toast("„"+n+"“ "+(own?"ist für alle gelöscht":g.zugang?"hat einen neuen Zugang. Lass dich neu einladen.":"wurde für alle gelöscht"),LANG);
+}
+/* ---- Ungesendetes retten ----
+   Hat jemand die Liste gelöscht oder den Zugang erneuert, während hier ohne Netz etwas notiert wurde, legt die App es zur Seite
+   und fragt nach (restSheet). Es bleibt liegen, bis man es übernimmt oder verwirft. Gibt die Zahl der Einträge zurück. */
+const restRead=()=>{const j=LS.json(SK.gerettet);return(Array.isArray(j)?j:[]).filter(isObj)};
+function retten(l,e,zugang){
+  const offen=l.k===CK,von=offen?S:load(l.k),y=offen?SY:loadSY(l.k),alle=restRead();
+  const items=von.items.filter(i=>!i.x&&!i.d&&!(y.k["i"+i.id]>=i.t));
+  if(!items.length||alle.some(r=>r.k===e.k))return items.length;
+  LS.set(SK.gerettet,[...alle,{k:e.k,n:lname(e),zugang:zugang?1:0,S:{...von,items,hist:{},ppl:{}}}]);REST=true;
+  return items.length;
 }
 /* Warten, bis ein laufender Abgleich fertig ist */
 const idle=async()=>{for(let n=0;busy&&n<150;n++)await new Promise(f=>setTimeout(f,100))};
@@ -115,7 +129,8 @@ async function deleteList(){
   if(busy)return no();
   busy=true;
   try{await mark(l,1)}catch(e){busy=false;if(L===l)no();return}
-  await finishDelete(l,1,true);
+  lxDo(x=>{const o=x.l.find(z=>z.k===l.k);if(o)o.weg=1});
+  await finishDelete(l,{x:1},true);
 }
 /* ---- Zugang erneuern ----
    Wer den Schlüssel hat, behält ihn. Aussperren geht deshalb nur so: gleicher Inhalt in einer neuen Liste mit neuem Schlüssel,
@@ -128,7 +143,7 @@ async function renew(){
   /* Alles von den anderen holen, bevor kopiert wird */
   await idle();await sync();if(L!==l)return;
   if(net!=="ok"||outbox({L,S,SY}).length)return no("Keine Verbindung. Der Zugang ist noch der alte.");
-  const sec=newSec(),d=await derive(sec),k=uid()+uid(),c={L:{sec,k,id:d.id,key:d.key},S:copyStores(S.items),SY:newSY()};
+  const sec=newSec(),d=await derive(sec),k=uid()+uid(),c={L:{sec,k,id:d.id,key:d.key},S:copyStores(S,S.items),SY:newSY()};
   lxDo(x=>x.l.splice(x.l.findIndex(z=>z.k===e.k)+1,0,{k,sec,n:e.n,nt:now(),me:uid()+uid()}));
   try{LS.set(KS(k),c.S);await push(c)}
   catch(x){await dropList(k);return no("Keine Verbindung. Der Zugang ist noch der alte.")}
@@ -142,7 +157,7 @@ async function retire(e,next){
   try{
     let l=L;if(e.k!==CK){const d=await derive(e.sec);l={sec:e.sec,k:e.k,id:d.id,key:d.key}}
     const g=await deleted(l);
-    if(!g)await mark(l,1);
-    await finishDelete(l,g||1,"still",next);return !entry(e.k);
+    if(!g)await mark(l,1,true);
+    await finishDelete(l,g||{x:1,zugang:true},"still",next);return !entry(e.k);
   }catch(x){return false}
 }

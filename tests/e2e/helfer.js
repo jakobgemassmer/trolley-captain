@@ -4,7 +4,7 @@ const { expect } = base;
 /* Ersatz für Supabase mit denselben Regeln wie die echte Datenbank: Kennung im Kopf, nur neuere Stände
    überschreiben, updated_at als Zeiger, Echtzeit-Nachrichten. Kein Test spricht mit der echten Datenbank. */
 class Server {
-  constructor() { this.lists = new Map(); this.offline = false; this.hang = false; this.delay = 0; this.clock = Date.now() - 1000; this.sockets = new Set(); this.bad = [] }
+  constructor() { this.lists = new Map(); this.offline = false; this.hang = false; this.delay = 0; this.clock = Date.now() - 1000; this.sockets = new Set(); this.bad = []; this.uhr = true }
   rows(id) { if (!this.lists.has(id)) this.lists.set(id, new Map()); return this.lists.get(id) }
   async attach(context) {
     await context.route(/supabase\.co/, r => this.http(r));
@@ -18,7 +18,7 @@ class Server {
     });
   }
   async http(route) {
-    const req = route.request(), url = new URL(req.url()), list = req.headers()["x-list-id"], headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+    const req = route.request(), url = new URL(req.url()), list = req.headers()["x-list-id"], headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", ...(this.uhr ? { "access-control-expose-headers": "Date", date: new Date().toUTCString() } : {}) };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     if (this.offline) return route.abort();
     /* Der neue Schlüssel ist kein JWT und darf nur im Kopf apikey stehen. Löschen darf auf dem Server nur die Datenbank selbst. */

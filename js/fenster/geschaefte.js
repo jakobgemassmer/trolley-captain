@@ -21,7 +21,7 @@ function obAdd(){const v=cstr($("obn").value,LIM.sname);if(v){const e=storeCat(v
 function obDone(){
   if(OBSEL.length){
     const old=S.stores.filter(s=>s.id==="sm"&&!S.items.some(i=>!i.x&&sid(i)==="sm"));
-    OBSEL.slice(0,LIM.stores).forEach(n=>{if(!S.stores.some(s=>nst(s.name)===nst(n))&&S.stores.length<LIM.stores)S.stores.push({id:uid(),name:n,s:0,aisles:[],t:now()})});
+    OBSEL.slice(0,LIM.stores).forEach(n=>{if(!S.stores.some(s=>nst(s.name)===nst(n))&&S.stores.length<LIM.stores)S.stores.push(newStoreRow(n))});
     old.forEach(s=>{if(S.stores.length>1){S.gone[s.id]=newer(s.t);dropStore(s.id)}});
     S.sel=S.stores[0].id;
   }
@@ -39,7 +39,7 @@ function newStore(n){
   const e=storeCat(n);if(e)n=e[0];
   if(S.stores.some(s=>nst(s.name)===nst(n)))return toast(n+" gibt es schon");
   if(S.stores.length>=LIM.stores)return toast("Höchstens "+LIM.stores+" Geschäfte");
-  S.stores.push({id:uid(),name:n,s:0,aisles:[],t:now()});NSO=false;save();render();setSheet();
+  S.stores.push(newStoreRow(n));NSO=false;save();render();setSheet();
 }
 function setSheet(){
   const m=S.stores.length;
@@ -70,7 +70,7 @@ const openAisle=()=>{const s=st(ce);return s&&s.aisles.find(a=>a.id===EMO_OPEN)}
 function emoSet(l,e){
   const s=st(ce),a=openAisle();if(!a)return;
   if(!l){l=signOf(a).slice();l[Math.min(SLOT,l.length)]=e;SLOT=(SLOT+1)%3}
-  if(emos(l.join(" "))){setSign(a,l);touch(s);save();render()}
+  if(emos(l.join(" "))){setSign(a,l);sorted(s);save();render()}
   emoDraw();
 }
 /* Neu zeichnen, ohne dass die Auswahl nach oben springt */
@@ -96,13 +96,13 @@ function aisleAdd(n){
   if(s.aisles.some(x=>nst(splitName(x.name)[1])===nst(n)))return toast(n+" gibt es schon");
   const [em,tx]=splitName(n),p=emoPool(tx);
   if(em)a.name=n;else setSign(a,p.length>2?p.slice(0,3):["🛒"],n);
-  s.aisles.push(a);touch(s);save();render();aisleSheet(ce);
+  s.aisles.push(a);sorted(s);save();render();aisleSheet(ce);
   $("gl").lastElementChild.scrollIntoView({block:"center"});
 }
 /* ---- Gang am Griff ziehen ----
    Der gezogene Gang bleibt im Dokument stehen und wird nur verschoben gezeichnet, die Nachbarn rücken um ihn herum. Sonst
    verliert der Browser den Finger. */
-let DR=null,DRC=0;
+let DR=null,DRC=-1000;
 /* Abstand zu seinem Platz. Weiter als bis zum ersten und letzten Gang geht es nicht. */
 function drTop(d){
   const g=$("gl"),y=d.el.offsetTop,min=g.offsetTop-y;
@@ -130,11 +130,11 @@ $("sh").addEventListener("pointerdown",e=>{
 });
 $("sh").addEventListener("pointermove",e=>{if(DR&&e.pointerId===DR.id){DR.y=e.clientY;drMove(DR)}});
 const drEnd=e=>{
-  const d=DR;if(!d||e.pointerId!==d.id)return;DR=null;if(!d.on)return;DRC=now();
+  const d=DR;if(!d||e.pointerId!==d.id)return;DR=null;if(!d.on)return;DRC=dauer();
   const s=st(ce);if(!s||!d.el.isConnected)return;
   if(e.type==="pointerup"){
     const o=[...$("gl").children].map(x=>x.dataset.a),at=a=>{const x=o.indexOf(a.id);return x<0?o.length:x},neu=s.aisles.slice().sort((a,b)=>at(a)-at(b));
-    if(neu.some((a,x)=>a!==s.aisles[x])){s.aisles=neu;touch(s);save();render()}
+    if(neu.some((a,x)=>a!==s.aisles[x])){s.aisles=neu;sorted(s);save();render()}
   }
   aisleSheet(ce);
 };
@@ -156,7 +156,7 @@ function cutStore(id){
 }
 /* Sortierung nach Gängen ein und aus. Beim ersten Mal kommen die Standard-Gänge dazu. */
 function sortToggle(s){
-  s.s=s.s?0:1;touch(s);
+  s.s=s.s?0:1;sorted(s);
   const first=s.s&&!s.aisles.length;if(first)s.aisles=defA();
   save();render();if(first)aisleSheet(s.id);else setSheet();
 }
@@ -170,7 +170,7 @@ function storeDel(s){
 function aisleMove(m,id,f=`[data-m="${m}"]`){
   const s=st(ce),l=s?s.aisles:[],x=l.findIndex(a=>a.id===id),y=x+Number(m);if(x<0)return aisleSheet(ce);
   if(m==="x")l.splice(x,1);else{if(!l[y])return;[l[x],l[y]]=[l[y],l[x]]}
-  touch(s);save();render();aisleSheet(ce);
+  sorted(s);save();render();aisleSheet(ce);
   const g=[...$("gl").children].find(e=>e.dataset.a===id),b=g&&(g.querySelector(f+":not(:disabled)")||g.querySelector("[data-h]"));if(b){b.focus({preventScroll:true});g.scrollIntoView({block:"nearest"})}
 }
 const storeAt=b=>st(b.closest(".sr").dataset.s);
@@ -181,17 +181,17 @@ Object.assign(TAP,{
   ".e":(_,b)=>aisleSheet(b.closest(".sr").dataset.s),".g":(_,b)=>{const s=storeAt(b);if(s)sortToggle(s);else setSheet()},
   ".m":(m,b)=>{const a=b.closest(".gw");if(a)aisleMove(m,a.dataset.a);else{const s=storeAt(b);if(s)storeDel(s);else setSheet()}},
   na:newAisleSheet,anx(){aisleSheet(ce)},".an":aisleAdd,back(){EMO_OPEN=HND_OPEN=null;setSheet()},
-  nd(){const s=st(ce);if(!s)return setSheet();defA().forEach(a=>{if(!has(s,a.id)&&s.aisles.length<LIM.aisles)s.aisles.push(a)});touch(s);save();render();aisleSheet(ce)},
+  nd(){const s=st(ce);if(!s)return setSheet();defA().forEach(a=>{if(!has(s,a.id)&&s.aisles.length<LIM.aisles)s.aisles.push(a)});sorted(s);save();render();aisleSheet(ce)},
   ".em":(_,b)=>{const id=b.closest(".gw").dataset.a;EMO_OPEN=EMO_OPEN===id?null:id;HND_OPEN=null;SLOT=0;aisleSheet(ce)},
-  ".h":(_,b)=>{if(now()-DRC<350)return;const id=b.closest(".gw").dataset.a;HND_OPEN=HND_OPEN===id?null:id;EMO_OPEN=null;aisleSheet(ce)},
+  ".h":(_,b)=>{if(dauer()-DRC<350)return;const id=b.closest(".gw").dataset.a;HND_OPEN=HND_OPEN===id?null:id;EMO_OPEN=null;aisleSheet(ce)},
   ".set":t=>{emoSet(t.split(" "))},".sl":x=>{SLOT=Number(x);emoDraw()},".pe":e=>emoSet(null,e),
 });
 Object.assign(ENTER,{obn:obAdd,nsn:TAP.nsa,ann(){aisleAdd($("ann").value)}});
 $("sh").onchange=e=>{
   const sr=e.target.closest(".sr");
-  if(sr){const s=st(sr.dataset.s);if(s){const n=cstr(e.target.value,LIM.sname);if(n){const c=storeCat(n);s.name=c&&nst(c[0])===nst(n)?c[0]:n;touch(s);save();render();setSheet()}}return}
+  if(sr){const s=st(sr.dataset.s);if(s){const n=cstr(e.target.value,LIM.sname);if(n){const c=storeCat(n);s.name=c&&nst(c[0])===nst(n)?c[0]:n;renamed(s);save();render();setSheet()}}return}
   const r=e.target.closest(".gw"),s=st(ce),a=r&&s&&s.aisles.find(x=>x.id===r.dataset.a),tx=a&&cstr(e.target.value,LIM.aname-12);if(!tx)return;
-  const alt=signOf(a).join();renameAisle(a,tx);touch(s);save();render();
+  const alt=signOf(a).join();renameAisle(a,tx);sorted(s);save();render();
   if(EMO_OPEN===a.id||signOf(a).join()!==alt)aisleSheet(ce);
 };
 $("sh").oninput=e=>{const t=e.target;if(t.id==="nsn")$("nss").innerHTML=storeSug(t.value);if(t.id==="ann")$("ans").innerHTML=aisleSug(t.value)};

@@ -1,6 +1,20 @@
 /* Abgleich mit Supabase: laden, hochladen, zusammenführen, Echtzeit */
 /* Anfrage an den Server. Bricht nach dem Zeitlimit ab, sonst würde eine hängende Verbindung den Abgleich blockieren. */
-const req=(l,q,o={})=>fetch(CFG.server.url+"/rest/v1/items?"+q,{cache:"no-store",headers:H(!!o.body,l),...o,signal:AbortSignal.timeout(CFG.server.zeitlimit)});
+async function req(l,q,o={}){
+  const t=Date.now(),r=await fetch(CFG.server.url+"/rest/v1/items?"+q,{cache:"no-store",headers:H(!!o.body,l),...o,signal:AbortSignal.timeout(CFG.server.zeitlimit)});
+  uhrStellen(Date.parse(r.headers.get("Date")),t,Date.now());return r;
+}
+/* Geht die Uhr dieses Geräts falsch, rechnet die App mit der Zeit des Servers. Er nennt sie auf die Sekunde genau.
+   Lief die Uhr voraus, bekommen Änderungen, die noch nicht gesendet sind, die richtige Zeit. Sonst würden sie später
+   jede Änderung der anderen schlagen. */
+function uhrStellen(server,von,bis){
+  if(!server)return;
+  const ab=Math.round(server+500-(von+bis)/2),alt=UHR;UHR=Math.abs(ab)>CFG.takt.uhr?ab:0;
+  if(UHR-alt>-CFG.takt.uhr||!L)return;
+  const t=now(),zurueck=(o,k,...teile)=>{const da=SY.k[k];if(!(o.t>t)||da>=o.t)return;o.t=Math.max(t,(da||0)+1);teile.forEach(x=>{o[x]=Math.min(o[x],o.t)})};
+  S.items.forEach(i=>zurueck(i,"i"+i.id,"ct","dt"));S.stores.forEach(s=>zurueck(s,"s"+s.id,"nt","at"));
+  Object.keys(S.ppl).forEach(id=>zurueck(S.ppl[id],"p"+id));
+}
 const H=(j,l=L)=>({apikey:CFG.server.key,"x-list-id":l.id,...(j?{"Content-Type":"application/json"}:{})});
 /* Alle Zeilen einer Abfrage laden, seitenweise */
 async function rows(l,q){
@@ -14,7 +28,7 @@ async function rows(l,q){
 }
 /* Sync arbeitet immer auf einem festen Satz c={L,S,SY}. Wird währenddessen die Liste gewechselt, bricht er ab. */
 const live=c=>{if(L!==c.L)throw{status:0}};
-const since=y=>{const ms=Date.parse(y.cur);return ms?"&updated_at=gt."+encodeURIComponent(new Date(ms-5000).toISOString()):""};
+const since=y=>{const ms=Date.parse(y.cur);return ms?"&updated_at=gt."+encodeURIComponent(new Date(ms-CFG.takt.ueberlappung).toISOString()):""};
 /* Zeilen vom Server prüfen und entschlüsseln. Unlesbares wird übergangen. */
 async function* unpack(rows,l){
   for(const r of rows){
@@ -31,83 +45,87 @@ function compare(ids,y){
   S.stores.filter(s=>lost("s"+s.id,s.t||0)).forEach(s=>cutStore(s.id));
   Object.keys(y.k).forEach(k=>{if(!ids.has(k))delete y.k[k]});
 }
+/* Zeilen vom Server nach Art sortiert und geprüft. Wirft {gone}, wenn die Liste für alle gelöscht ist.
+   gesehen = [Kennung, Zeit] je Zeile, bis = neuester Zeitpunkt des Servers */
+async function lesen(all,l){
+  const p={items:[],stores:[],gone:[],ppl:[],learn:[],name:null,gesehen:[],bis:0};
+  for await(const {rid,k,id,o,t,r} of unpack(all,l)){
+    if(!ID.test(id)||(!"islp".includes(k)&&rid!=="mname"&&rid!=="mlist"))continue;
+    if(rid==="mlist"){if(o.x)throw{gone:{x:o.x,zugang:!!o.r}};continue}
+    if(t!==Number(r.t))continue;
+    if(k==="i"){const i=produkt(id,o);if(i)p.items.push({...i,ohneMenge:typeof o.q!=="string"})}
+    else if(k==="s"){
+      if(o.x)p.gone.push([id,t]);
+      else if(Array.isArray(o.al)){const s=geschaeft(id,{...o,s:o.f,aisles:o.al.map(a=>Array.isArray(a)?{id:a[0],name:a[1],e:a[2]}:null)});if(s)p.stores.push(s)}
+    }
+    else if(k==="l"){if(!o.x)p.learn.push([id,o.l,t])}
+    else if(k==="p")p.ppl.push({id,n:cstr(o.n,LIM.pname),t,...(o.x?{x:1}:{})});
+    else p.name={n:cstr(o.n,LIM.lname),t};
+    p.gesehen.push([rid,t]);p.bis=Math.max(p.bis,Date.parse(r.updated_at)||0);
+  }
+  return p;
+}
 async function pull(c){
   /* Der Server vergisst Löschvermerke nach 30 Tagen. Nach so langer Pause deshalb alles laden und vergleichen.
      Ebenso einmal nach dem Update auf v 2, weil ältere Versionen die gelernten Gänge übergangen haben. */
-  const y=c.SY,first=!y.cur,full=!first&&(y.v!==2||Date.parse(y.cur)<now()-CFG.frist.vergleich),q=full?"":since(y);
-  const all=await rows(c.L,"select=id,data,deleted,t,updated_at"+q+"&order=updated_at.asc,id.asc");
-  const p={s:[],i:[]},ppl=[],lrn=[],seen=[];let mx=Date.parse(y.cur)||0,nm=null;
-  for await(const {rid,k,id,o,t,r} of unpack(all,c.L)){
-    if(!ID.test(id)||(!"islp".includes(k)&&rid!=="mname"&&rid!=="mlist"))continue;
-    if(rid==="mlist"){if(o.x)throw{gone:o.x};continue}
-    if(t!==Number(r.t))continue;
-    if(k==="i")p.i.push([id,o.n,o.a,o.d?1:0,t,o.x?1:0,o.s,o.q,o.o,typeof o.q!=="string",o.ct,o.dt]);
-    else if(k==="s")p.s.push([id,o.name,o.f?1:0,o.al,t,o.x?1:0]);
-    else if(k==="l"){if(!o.x)lrn.push([id,o.l,t])}
-    else if(k==="p")ppl.push([id,cstr(o.n,LIM.pname),t,o.x?1:0]);
-    else nm=[cstr(o.n,LIM.lname),t];
-    seen.push([rid,t]);
-    const ms=Date.parse(r.updated_at);if(ms>mx)mx=ms;
-  }
+  const y=c.SY,first=!y.cur,full=!first&&(y.v!==2||Date.parse(y.cur)<now()-CFG.frist.vergleich);
+  const all=await rows(c.L,"select=id,data,deleted,t,updated_at"+(full?"":since(y))+"&order=updated_at.asc,id.asc"),p=await lesen(all,c.L);
   live(c);
   if(full)compare(new Set(all.map(r=>r.id)),y);
-  const e=entry(c.L.k),neu=[];
-  if(nm&&e&&nm[0]&&nm[1]>e.nt)lxDo(x=>{const a=x.l.find(z=>z.k===e.k);if(a){a.n=nm[0];a.nt=nm[1]}});
-  ppl.forEach(([id,n,t,x])=>{
-    const o=S.ppl[id];if(o&&o.t>=t)return;
-    if(!o&&Object.keys(S.ppl).length>=LIM.ppl)return;
-    if(!x&&(!o||o.x)&&!first&&e&&id!==e.me)neu.push(n);
-    S.ppl[id]={n,t,...(x?{x:1}:{})};
-  });
-  if(p.i.length||p.s.length){try{merge(p)}catch(e){throw{status:-1}}}
-  lrn.forEach(x=>learnt(...x));
+  const e=entry(c.L.k);
+  if(p.name&&e&&p.name.n&&p.name.t>e.nt)lxDo(x=>{const a=x.l.find(z=>z.k===e.k);if(a){a.n=p.name.n;a.nt=p.name.t}});
+  const neu=leute(p.ppl,e,first);
+  if(p.items.length||p.stores.length||p.gone.length)merge(p);
+  p.learn.forEach(x=>learnt(...x));
   /* Platzhalter-Geschäft einer frisch geteilten Liste entfernen, wenn die Liste eigene Geschäfte hat */
   const sm=first&&S.stores.length>1&&st("sm");
-  if(sm&&!sm.t&&!p.s.some(x=>x[0]==="sm"))dropStore("sm");
-  if(full||p.i.length||p.s.length||ppl.length||lrn.length||nm){save(true);render()}
-  seen.forEach(([rid,t])=>{y.k[rid]=Math.max(y.k[rid]||0,t)});
-  if(mx)y.cur=new Date(mx).toISOString();
+  if(sm&&!sm.t&&!p.stores.some(s=>s.id==="sm"))dropStore("sm");
+  if(full||p.gesehen.length){save(true);render()}
+  p.gesehen.forEach(([rid,t])=>{y.k[rid]=Math.max(y.k[rid]||0,t)});
+  const bis=Math.max(p.bis,Date.parse(y.cur)||0);if(bis)y.cur=new Date(bis).toISOString();
   y.v=2;
   saveSY(c);
   if(neu.length)joined(neu);
 }
+/* Personen übernehmen. Gibt die Namen derer zurück, die neu dabei sind. */
+function leute(l,e,first){
+  const neu=[];
+  l.forEach(({id,...p})=>{
+    const o=S.ppl[id];if(o&&o.t>=p.t)return;
+    if(!o&&Object.keys(S.ppl).length>=LIM.ppl)return;
+    if(!p.x&&(!o||o.x)&&!first&&e&&id!==e.me)neu.push(p.n);
+    S.ppl[id]=p;
+  });
+  return neu;
+}
+/* Geprüfte Produkte und Geschäfte vom Server übernehmen */
 function merge(p){
-  if(!isObj(p)||!Array.isArray(p.i)||p.i.length>LIM.items*2||(p.s!=null&&(!Array.isArray(p.s)||p.s.length>LIM.stores*2)))throw new Error("Ungültige Daten");
-  const rowAis=(arr,max)=>{const out=[],seen=new Set();(Array.isArray(arr)?arr:[]).slice(0,max).forEach(x=>{
-    const g=Array.isArray(x)&&gang(...x);if(g&&!seen.has(g.id)){seen.add(g.id);out.push(g)}});return out};
-  const ps=new Map();
-  (Array.isArray(p.s)?p.s:[]).slice(0,LIM.stores).forEach(r=>{
-    if(!Array.isArray(r))return;const id=cid(r[0]),name=cstr(r[1],LIM.sname);if(!id||!name)return;
-    ps.set(id,{id,name,s:r[2]?1:0,aisles:Array.isArray(r[3])?rowAis(r[3],LIM.aisles):null,t:cts(r[4]),x:r[5]?1:0});
-  });
-  const rows=[];
-  p.i.slice(0,LIM.items*2).forEach(r=>{
-    if(!Array.isArray(r))return;const id=cid(r[0]),n=cstr(r[1],LIM.name);if(!id||!n)return;
-    const t=cts(r[4]);
-    rows.push({id,n,a:r[2]?cid(r[2]):"",d:r[3]?1:0,t,ct:zeit(r[10],t),dt:zeit(r[11],t),x:r[5]?1:0,s:r[6]?cid(r[6]):"",q:cstr(r[7],LIM.q),o:cstr(r[8],LIM.note),v:!!r[9]});
-  });
-  const alOf=id=>{const x=ps.get(id);return x&&x.aisles||[]};
+  const kopie=s=>({...s,aisles:s.aisles.map(a=>({...a}))}),vomServer=new Map(p.stores.map(s=>[s.id,s]));
   /* erst neue Geschäfte übernehmen, dann gelöschte entfernen */
-  ps.forEach(x=>{if(!x.x&&!st(x.id)&&!(S.gone[x.id]>=x.t)&&S.stores.length<LIM.stores)S.stores.push({id:x.id,name:x.name,s:x.s,aisles:x.s?alOf(x.id).map(a=>({...a})):[],t:x.t})});
-  ps.forEach(x=>{if(!x.x)return;if(!(S.gone[x.id]>=x.t))S.gone[x.id]=x.t;const s=st(x.id);if(s&&x.t>=(s.t||0))cutStore(x.id)});
-  S.stores.forEach(s=>{const x=ps.get(s.id);if(x&&x.aisles&&x.t>(s.t||0)){
-    s.name=x.name;s.s=x.s;s.aisles=x.aisles.map(a=>({...a}));s.t=x.t}});
-  /* Hat jemand einen Gang angelegt, während hier derselbe Laden geändert wurde, bleibt er erhalten. Nur aus Zeilen, die dieses
-     Gerät noch nicht kannte: Sonst käme ein gerade gelöschter Gang gleich wieder. */
-  const frisch=id=>ps.has(id)&&ps.get(id).t>(SY.k["s"+id]||0);
-  rows.forEach(r=>{if(r.x)return;const s=st(r.s);if(s&&s.s&&r.a&&!has(s,r.a)&&frisch(s.id)&&s.aisles.length<LIM.aisles){const f=alOf(s.id).find(a=>a.id===r.a);if(f)s.aisles.push({...f})}});
+  p.stores.forEach(s=>{if(!st(s.id)&&!(S.gone[s.id]>=s.t)&&S.stores.length<LIM.stores)S.stores.push(kopie(s))});
+  p.gone.forEach(([id,t])=>{if(!(S.gone[id]>=t))S.gone[id]=t;const s=st(id);if(s&&t>=(s.t||0))cutStore(id)});
+  p.stores.forEach(r=>{const s=st(r.id);if(!s)return;
+    /* Hat jemand einen Gang angelegt, während hier derselbe Laden sortiert wurde, bleibt er erhalten. Nur aus Zeilen, die dieses
+       Gerät noch nicht kannte: Sonst käme ein gerade gelöschter Gang gleich wieder. */
+    const frisch=r.t>(SY.k["s"+r.id]||0);mixS(s,r);
+    if(s.s&&frisch)p.items.forEach(i=>{
+      if(i.x||i.s!==s.id||!i.a||has(s,i.a)||s.aisles.length>=LIM.aisles)return;
+      const g=r.aisles.find(a=>a.id===i.a);if(g)s.aisles.push({...g});
+    });
+  });
   const by=new Map(S.items.map(i=>[i.id,i]));
-  rows.forEach(r=>{
-    const o=by.get(r.id);
-    if(o){mix(o,r);return}
+  p.items.forEach(({ohneMenge,...r})=>{
+    const o=by.get(r.id);if(o){mix(o,{...r,v:ohneMenge});return}
     room();if(S.items.length>=LIM.items)return;
-    const it={id:r.id,n:r.n,a:r.a,s:r.s,d:!!r.d,t:r.t,ct:r.ct,dt:r.dt};if(r.x)it.x=1;if(r.q)it.q=r.q;if(r.o)it.o=r.o;
-    S.items.push(it);by.set(r.id,it);if(!r.x)hbump(S.hist,r.n)
+    S.items.push(r);by.set(r.id,r);if(!r.x)hbump(S.hist,r.n);
   });
   /* Produkte gelöschter Geschäfte umziehen. Erst jetzt, sonst würde der Umzug neuere Angaben der anderen überschreiben. */
   S.items.forEach(i=>{if(!i.x&&S.gone[i.s]&&!st(i.s)){i.s=S.stores[0].id;i.a=guess(i.n,i.s);edited(i)}});
-  /* Gleiches Produkt gleichzeitig auf zwei Geräten eingetragen: Alle Geräte behalten denselben Eintrag (kleinste Kennung) */
-  const neu=new Set(rows.filter(r=>!r.x&&!r.d).map(r=>r.id)),keep=new Map();
+  doppelte(new Set(p.items.filter(i=>!i.x&&!i.d).map(i=>i.id)));
+}
+/* Gleiches Produkt gleichzeitig auf zwei Geräten eingetragen: Alle Geräte behalten denselben Eintrag (kleinste Kennung) */
+function doppelte(neu){
+  const keep=new Map();
   S.items.filter(i=>!i.x&&!i.d).sort((a,b)=>a.id<b.id?-1:1).forEach(i=>{
     const k=sid(i)+"|"+(clean(i.n)||i.n).toLowerCase(),o=keep.get(k);
     if(!o){keep.set(k,i);return}
@@ -124,7 +142,7 @@ function outbox({L,S,SY}){
   if(!("mlist" in SY.k))w.push(["mlist",{v:1,t:0},0,false]);
   Object.keys(S.gone).forEach(id=>put("s"+id,{name:"x",f:0,al:[],x:1,t:S.gone[id]},S.gone[id],true));
   Object.keys(S.gone).forEach(id=>{if("l"+id in SY.k)put("l"+id,{x:1,t:S.gone[id]},S.gone[id],true)});
-  S.stores.forEach(s=>put("s"+s.id,{name:s.name,f:s.s?1:0,al:s.aisles.map(a=>[a.id,a.name,...(a.e?[a.e]:[])]),t:s.t||0},s.t||0));
+  S.stores.forEach(s=>put("s"+s.id,{name:s.name,f:s.s?1:0,al:s.aisles.map(a=>[a.id,a.name,...(a.e?[a.e]:[])]),t:s.t,...(s.nt<s.t?{nt:s.nt}:{}),...(s.at<s.t?{at:s.at}:{})},s.t));
   S.stores.forEach(s=>{const t=S.lt[s.id]||0;if(neu("l"+s.id,t)){const l=lrow(S,s.id);if(l)put("l"+s.id,{l,t},t)}});
   if(e){
     if(e.nt)put("mname",{n:e.n,t:e.nt},e.nt);
@@ -174,7 +192,7 @@ async function sync(){
     await pull(c);
     const e=entry(c.L.k),old=tidy();if((e&&beat(S,e))||old)save(true);
     const n=await push(c);live(c);
-    net="ok";OKT=now();forget(c);
+    net="ok";OKT=dauer();forget(c);
     if(n)RT.ping();
     if(JN){JN=false;toast("„"+lname(entry(CK))+"“ ist jetzt bei deinen Listen",MITTEL)}
   }catch(e){
