@@ -220,7 +220,8 @@ function kaufVergessen(i) {
   e.pop();
   if (e.length < 3) delete inhalt.kauf[k];
 }
-/* Regelmäßig Gekauftes, das wieder fällig ist und nicht auf der Liste steht, das Überfälligste zuerst. Nicht während des Einkaufs. */
+/* Regelmäßig Gekauftes, das wieder fällig ist und nicht auf der Liste steht, das Überfälligste zuerst. Es zählen ganze Tage,
+   sonst entschiede die Reihenfolge beim Abhaken. Nicht während des Einkaufs. */
 function wiederDran() {
   const jetzt = now(),
     da = new Set(inhalt.items.filter(i => !i.x && !i.d).map(i => clean(i.n).toLowerCase()));
@@ -229,10 +230,16 @@ function wiederDran() {
   return Object.entries(inhalt.kauf)
     .map(([k, [n, s, ...z]]) => {
       const tage = da.has(k) ? 0 : rhythmus(z, jetzt);
-      return { k, n, s: geschaeftMit(s) ? s : inhalt.sel, tage, faellig: tage && (jetzt - z.at(-1)) / tage };
+      return {
+        k,
+        n,
+        s: geschaeftMit(s) ? s : inhalt.sel,
+        tage,
+        faellig: tage && Math.round((jetzt - z.at(-1)) / TAG) / tage,
+      };
     })
     .filter(x => x.tage && (inhalt.view === "all" || inhalt.view === x.s))
-    .sort((a, b) => b.faellig - a.faellig)
+    .sort((a, b) => b.faellig - a.faellig || a.n.localeCompare(b.n, "de"))
     .slice(0, 6);
 }
 function tick(i) {

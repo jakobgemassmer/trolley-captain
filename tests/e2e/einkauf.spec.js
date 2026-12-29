@@ -500,7 +500,7 @@ test("Wieder dran: Die App erkennt den Rhythmus, auch wenn andere einkaufen", as
   await spaeter(phone, 4 * 7);
   await phone.page.evaluate(() => render());
   await expect(phone.$(".wd")).toContainText("Kaufst du etwa jede Woche.");
-  await expect(phone.$(".wd div button")).toHaveText(["+ Milch", "+ Eier"], { useInnerText: true });
+  await expect(phone.$(".wd div button")).toHaveText(["+ Eier", "+ Milch"], { useInnerText: true });
   /* Antippen trägt ins gewohnte Geschäft ein, auch wenn gerade ein anderes gewählt ist */
   await phone.$("#tb").click();
   await phone.$("#tg button").last().click();

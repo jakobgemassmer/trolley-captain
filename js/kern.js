@@ -497,7 +497,7 @@ function kaufMerken(kauf, name, s, t) {
   const alle = Object.keys(kauf);
   if (alle.length > GRENZEN.kauf) delete kauf[alle.reduce((a, b) => (kauf[a].at(-1) <= kauf[b].at(-1) ? a : b))];
 }
-/* Üblicher Abstand in Tagen, wenn das Produkt regelmäßig gekauft wird und jetzt wieder fällig ist, sonst 0. Ab drei Einkäufen.
+/* Üblicher Abstand in ganzen Tagen, wenn das Produkt regelmäßig gekauft wird und jetzt wieder fällig ist, sonst 0. Ab drei Einkäufen.
    Wer dreimal ausgesetzt hat, kauft es wohl nicht mehr. */
 function rhythmus(zeiten, jetzt) {
   const weit = zeiten.slice(1).map((t, x) => (t - zeiten[x]) / TAG),
@@ -505,7 +505,7 @@ function rhythmus(zeiten, jetzt) {
     seit = (jetzt - zeiten.at(-1)) / TAG;
   if (weit.length < 2 || mitte < 2 || mitte > 45) return 0;
   const passt = weit.filter(w => w >= mitte / 2 && w <= mitte * 2).length;
-  return passt * 3 >= weit.length * 2 && seit >= mitte * 0.8 && seit <= mitte * 3 ? mitte : 0;
+  return passt * 3 >= weit.length * 2 && seit >= mitte * 0.8 && seit <= mitte * 3 ? Math.round(mitte) : 0;
 }
 const rhythmusText = tage =>
   tage < 5

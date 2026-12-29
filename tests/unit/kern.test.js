@@ -461,6 +461,7 @@ test("Wieder dran: Rhythmus aus den letzten Einkäufen", () => {
   for (const [z, jetzt, r] of [
     [tage(0, 7, 14), 21, 7],
     [tage(0, 7, 14), 20, 7],
+    [[3, 7 * T + 5, 14 * T + 9], 21, 7] /* ganze Tage */,
     [tage(0, 7, 14), 17, 0] /* noch nicht fällig */,
     [tage(0, 7, 14), 40, 0] /* zu lange her, wird wohl nicht mehr gekauft */,
     [tage(0, 7), 14, 0] /* zu wenige Einkäufe */,
