@@ -84,7 +84,7 @@ function merken(h, n, c = 1) {
 /* inhalt = Daten der offenen Liste. Kurze Feldnamen, weil sie so gespeichert und verschickt werden:
      items = Produkte, siehe produkt() in kern.js   stores = Geschäfte, siehe geschaeft() in kern.js   gone = gelöschte Geschäfte mit Zeit
      learn = gelernte Gänge {Geschäft|Produkt: [Gang, Zeit]}   lt = letzte Zeit gelernter Gänge je Geschäft
-     hist = früher eingetragen, für Vorschläge   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder dran“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
+     hist = früher eingetragen, für Vorschläge   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder einkaufen“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
    liste = Schlüssel und Kennung der offenen Liste, gedaechtnis = was der Server schon hat, aktuell = ihre Kennung im Verzeichnis */
 let inhalt = aufbereiten({}),
   offenesGeschaeft = null,

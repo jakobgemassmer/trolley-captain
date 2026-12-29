@@ -27,7 +27,7 @@ const LAUFWEG = fest({
   gleich: 3, // so oft muss ein Gang vor dem anderen drankommen
   oefter: 3, // und mindestens so viel Mal öfter als andersherum
 });
-/* „Wieder dran“: Rhythmus in Tagen, siehe rhythmus() in kern.js */
+/* „Wieder einkaufen“: Rhythmus in Tagen, siehe rhythmus() in kern.js */
 const RHYTHMUS = fest({
   merken: 6, // so viele Einkäufe je Produkt merken
   abstaende: 2, // so viele Abstände braucht es, also einen Einkauf mehr

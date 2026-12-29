@@ -557,7 +557,11 @@ test("Drei Emojis je Gang, sortiert auch mit Namen", async ({ phone }) => {
   ]);
 });
 
-test("Wieder dran: Die App erkennt den Rhythmus, auch wenn andere einkaufen", async ({ phone, newPhone, server }) => {
+test("Wieder einkaufen: Die App erkennt den Rhythmus, auch wenn andere einkaufen", async ({
+  phone,
+  newPhone,
+  server,
+}) => {
   server.uhr = false; /* Der Test stellt die Uhren vor */
   await phone.start(["REWE", "dm"]);
   await phone.add("Nudeln, Milch, Eier, Honig");

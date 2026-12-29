@@ -149,11 +149,11 @@ function gruppenHtml(s, l) {
   return h;
 }
 /* Karten über der Liste */
-function wiederDranHtml() {
-  const l = wiederDran(),
+function wiederEinkaufenHtml() {
+  const l = wiederEinkaufen(),
     wie = new Set(l.map(x => rhythmusText(x.tage)));
   if (!l.length) return "";
-  return `<section class="cd wd"><h3>Wieder dran?</h3><p>Kaufst du ${wie.size > 1 ? "regelmäßig" : [...wie][0]}.</p><div>${l.map(x => `<button data-w="${esc(x.k)}">+ ${esc(x.n)}</button>`).join("")}</div><button id="wdx" aria-label="Heute nicht">${ICONS.x}</button></section>`;
+  return `<section class="cd wd"><h3>Wieder einkaufen?</h3><p>Kaufst du ${wie.size > 1 ? "regelmäßig" : [...wie][0]}.</p><div>${l.map(x => `<button data-w="${esc(x.k)}">+ ${esc(x.n)}</button>`).join("")}</div><button id="wdx" aria-label="Heute nicht">${ICONS.x}</button></section>`;
 }
 function laufwegHtml() {
   const s = inhalt.stores.find(x => (inhalt.view === "all" || inhalt.view === x.id) && laufwegVorschlag(x));
@@ -176,7 +176,7 @@ function listeHtml(v) {
       titel = inhalt.view === "all" ? `<h2>${esc(s.name)}${n ? `<span>${n}</span>` : ""}</h2>` : "";
     return l.length ? `<section>${titel}${gruppenHtml(s, l)}</section>` : "";
   };
-  let h = wiederDranHtml();
+  let h = wiederEinkaufenHtml();
   if (offen.length) h += inhalt.stores.map(geschaeft).join("");
   else h += laufwegHtml() + (done.length ? fertigHtml(done.length) : "");
   if (done.length)
@@ -364,7 +364,7 @@ const LISTE_TIPP = {
     render();
   },
   ".w": (_, k) => {
-    const x = wiederDran().find(x => x.k === k);
+    const x = wiederEinkaufen().find(x => x.k === k);
     if (x) addAll([{ n: x.n, q: "", o: "" }], x.s);
   },
   ".gn": (_, name) => toast(name),

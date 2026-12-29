@@ -204,7 +204,7 @@ function laufwegAntwort(yes) {
     },
   });
 }
-/* ---- Wieder dran ----
+/* ---- Wieder einkaufen ----
    Merkt sich, was im Wagen liegt, egal wer es abgehakt hat. Läuft vor jedem Speichern, Bekanntes zählt nicht noch einmal. */
 function kaeufeMerken(j) {
   j.items
@@ -222,7 +222,7 @@ function kaufVergessen(i) {
 }
 /* Regelmäßig Gekauftes, das wieder fällig ist und nicht auf der Liste steht, das Überfälligste zuerst. Es zählen ganze Tage,
    sonst entschiede die Reihenfolge beim Abhaken. Nicht während des Einkaufs. */
-function wiederDran() {
+function wiederEinkaufen() {
   const jetzt = now(),
     da = new Set(inhalt.items.filter(i => !i.x && !i.d).map(i => clean(i.n).toLowerCase()));
   if (jetzt - inhalt.kaufZu < FRIST.ausgeblendet) return [];

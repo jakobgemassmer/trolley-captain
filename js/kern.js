@@ -488,7 +488,7 @@ function zeilen(text) {
   }
   return out.slice(0, GRENZEN.zeilenNehmen);
 }
-/* ---- Wieder dran ----
+/* ---- Wieder einkaufen ----
    kauf = {Produkt klein geschrieben: [Name, Geschäft, Zeit, Zeit, …]}, die letzten Einkäufe je Produkt. Bleibt auf diesem Gerät. */
 /* Was innerhalb von zwölf Stunden noch einmal abgehakt wird, zählt als derselbe Einkauf */
 function kaufMerken(kauf, name, s, t) {

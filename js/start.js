@@ -48,7 +48,7 @@ document.addEventListener("visibilitychange", () => {
     if (qrOn) closeSheet();
     echtzeit.close();
   } else if (liste) {
-    render(); /* „Wieder dran“ hängt vom Tag ab */
+    render(); /* „Wieder einkaufen“ hängt vom Tag ab */
     sync();
     echtzeit.open();
     bildschirm.req();

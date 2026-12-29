@@ -8,10 +8,10 @@ const GRENZEN = fest({
   ppl: 60,
   learn: 3000,
   hist: 400, // Produkte in „Oft gekauft“
-  kauf: 300, // Produkte mit gemerkten Einkäufen („Wieder dran“)
+  kauf: 300, // Produkte mit gemerkten Einkäufen („Wieder einkaufen“)
   gone: 200, // Löschvermerke von Geschäften
   fehler: 30, // Einträge im Fehlerprotokoll
-  vorschlaege: 6, // über dem Eingabefeld und in „Wieder dran“
+  vorschlaege: 6, // über dem Eingabefeld und in „Wieder einkaufen“
   oft: 12, // „Oft“ über dem leeren Eingabefeld
   zeilenLesen: 200, // so viele Zeilen eines eingefügten Textes ansehen
   zeilenNehmen: 60, // und höchstens so viele Produkte daraus vorschlagen

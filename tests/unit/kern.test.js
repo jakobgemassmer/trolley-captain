@@ -452,7 +452,7 @@ test("Link mit mehreren Listen lesen", () => {
   same(K.parseSecrets("#also=" + b), []);
 });
 
-test("Wieder dran: Rhythmus aus den letzten Einkäufen", () => {
+test("Wieder einkaufen: Rhythmus aus den letzten Einkäufen", () => {
   const T = 864e5,
     tage = (...l) => l.map(x => x * T);
   for (const [z, jetzt, r] of [

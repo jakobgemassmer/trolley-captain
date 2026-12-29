@@ -1,5 +1,5 @@
 /* Umzug auf ein neues Gerät. Der Link nimmt die Schlüssel aller Listen mit. Was sonst nur auf diesem Gerät liegt (oft Gekauftes, Laufweg,
-   Rhythmus für „Wieder dran“, eigener Name, Farben), kommt als verschlüsseltes Paket dazu:
+   Rhythmus für „Wieder einkaufen“, eigener Name, Farben), kommt als verschlüsseltes Paket dazu:
    1. Das alte Gerät legt es unter einem neuen, zufälligen Schlüssel beim Server ab, wie eine eigene kleine Liste. Der Schlüssel steht nur im Link.
    2. Das neue Gerät holt es ab und überschreibt es danach mit leeren Zeilen.
    Alle Zeilen tragen von Anfang an den Löschvermerk. Holt sie niemand ab, entfernt aufraeumen() sie nach 30 Tagen.

@@ -2,7 +2,7 @@
      server.js     Adresse, Schlüssel und Paketgrößen von Supabase
      zeiten.js     wie oft, wie lange, ab wann
      grenzen.js    höchstens so viele, höchstens so lang
-     bedienung.js  Wischen, Ziehen, Fenster, Laufweg und „Wieder dran“
+     bedienung.js  Wischen, Ziehen, Fenster, Laufweg und „Wieder einkaufen“
      namen.js      Namen im Speicher des Browsers, feste Texte, Kontakt
    Farben und Maße stehen in style.css. Ob die Werte zusammenpassen, prüft tests/unit/config.test.js. */
 const SEKUNDE = 1000,

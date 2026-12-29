@@ -15,8 +15,8 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, so
 - Zutaten oder eine Nachricht mit mehreren Zeilen einfügen: Die App zeigt erst, was sie erkannt hat
 - Nach links wischen löscht, mit „Rückgängig“
 - Ist alles abgehakt, räumt „Einkauf abschließen“ auf. Vergessenes im Wagen verschwindet nach sieben Tagen.
-- „Wieder dran?“ schlägt vor, was du regelmäßig kaufst und bald wieder brauchst. Die App erkennt das nach drei Einkäufen selbst.
-- Mehrere Geschäfte, von Anfang an nach Gängen sortiert, für jedes Geschäft abschaltbar. Baumarkt, Kleidung und Technik starten ohne Sortierung. Geschäfte, Gänge und die Zuordnung der Produkte lassen sich anpassen. Gelernte Zuordnungen gelten für alle.
+- „Wieder einkaufen?“ schlägt vor, was du regelmäßig kaufst und bald wieder brauchst. Die App erkennt das nach drei Einkäufen selbst.
+- Mehrere Geschäfte, von Anfang an nach Gängen sortiert, für jedes Geschäft abschaltbar. Bäckerei, Baumarkt, Kleidung und Ähnliches starten ohne Sortierung. Geschäfte, Gänge und die Zuordnung der Produkte lassen sich anpassen. Gelernte Zuordnungen gelten für alle.
 - Drei kleine Emojis zeigen links, was zusammengehört, etwa 🍎🍌🍇 für Obst. Bei sortierten Geschäften steht der Name des Gangs darüber.
 - Gänge am Griff in die richtige Reihenfolge ziehen. Für neue Gänge schlägt die App beim Tippen Namen und drei passende Emojis vor, jedes lässt sich tauschen.
 - Nach drei Einkäufen schlägt die App eine Reihenfolge der Gänge vor, die zu deinem Laufweg passt
@@ -40,7 +40,7 @@ Einträge, Listennamen und Personennamen werden im Browser verschlüsselt, bevor
 
 Die Datenbank liegt bei Supabase (Irland), die App wird über GitHub Pages ausgeliefert. Die ganze Datenschutzerklärung steht in der App unter Einstellungen > „Über & Datenschutz“.
 
-Laufweg, oft Gekauftes und Rhythmus für „Wieder dran?“ bleiben auf dem Gerät. Nur beim Umzug auf ein neues Gerät liegen sie kurz verschlüsselt in der Datenbank, bis das neue Gerät sie abholt, höchstens etwa 30 Tage. Das Fehlerprotokoll bleibt immer auf dem Gerät. Das Protokoll enthält keine Namen von Produkten, Listen oder Personen und wird nie gesendet.
+Laufweg, oft Gekauftes und Rhythmus für „Wieder einkaufen?“ bleiben auf dem Gerät. Nur beim Umzug auf ein neues Gerät liegen sie kurz verschlüsselt in der Datenbank, bis das neue Gerät sie abholt, höchstens etwa 30 Tage. Das Fehlerprotokoll bleibt immer auf dem Gerät. Das Protokoll enthält keine Namen von Produkten, Listen oder Personen und wird nie gesendet.
 
 ## Entwicklung
 

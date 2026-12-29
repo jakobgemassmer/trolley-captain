@@ -504,7 +504,7 @@ for (const scheme of ["light", "dark"])
       render();
     });
     await expect(p.$(".wd div button")).toHaveCount(2);
-    await check("Wieder dran");
+    await check("Wieder einkaufen");
     for (const f of [
       "menuSheet()",
       "aboutSheet()",
