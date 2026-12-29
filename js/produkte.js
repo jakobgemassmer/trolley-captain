@@ -7,7 +7,7 @@ function platzSchaffen({ inhalt, gedaechtnis }) {
   }
 }
 const same = (a, b) => (clean(a) || a).toLowerCase() === (clean(b) || b).toLowerCase();
-const add = txt => addAll(aufteilen(txt).map(parse));
+const add = txt => addAll(aufteilen(txt).map(parse).map(alsKonserve));
 /* Produkte eintragen. l = [{n, q, o}] aus parse(), wohin = Kennung des Geschäfts */
 function addAll(l, wohin = inhalt.sel) {
   const unklar = [],

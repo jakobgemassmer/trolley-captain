@@ -62,11 +62,13 @@ async function katalogLaden() {
 /* „Ananas (Dose)“, „Kirschen im Glas“: Konserven statt Frische. Bier, Honig oder Katzenfutter bleiben, wo sie sind. */
 const IN_DOSE = /(^|[\s(])(dosen?|glas|gläser)([\s)]|$)/,
   FRISCH = ["", "ob", "gm", "fl", "mi", "br"],
+  HALTBAR = /(^|\s)(getrocknet|gemahlen|eingelegt|gerebelt)/,
   PFLANZENDRINK = /(^|\s)(hafer|soja|mandel|reis|dinkel|kokos|cashew|erbsen|pflanzen)[\s-]?drinks?(\s|$)/;
 /* Standard-Gang laut Katalog (Kennung aus daten/katalog.json) oder "" */
 function katalogGang(n) {
   const k = n.toLowerCase().trim();
-  if (!gangVorrat.has(k)) gangVorrat.set(k, katalogIndex.ex.get(k) ?? gangSuchen(k));
+  if (!gangVorrat.has(k))
+    gangVorrat.set(k, katalogIndex.ex.get(k) ?? katalogIndex.ex.get(k.replace(/-/g, "")) ?? gangSuchen(k));
   return gangVorrat.get(k);
 }
 function gangSuchen(k) {
@@ -106,7 +108,14 @@ function gangSuchen(k) {
     });
   });
   if (IN_DOSE.test(k) && FRISCH.includes(best)) return "ko";
+  if (HALTBAR.test(k) && ["gm", "ob"].includes(best)) return "ko";
   return best === "fl" && toks.some(t => /^(vegan|veget|veggie|pflanzlich)/.test(t)) ? "mi" : best;
+}
+/* „1 Dose Tomaten“ steht bei den Konserven und ist etwas anderes als frische Tomaten */
+function alsKonserve(p) {
+  const m = /(Dosen?|Glas|Gläser)$/.exec(p.q),
+    n = m && `${p.n} (${m[1][0] === "D" ? "Dose" : "Glas"})`;
+  return n && !IN_DOSE.test(p.n.toLowerCase()) && ["gm", "ob", "fl"].includes(katalogGang(p.n)) ? { ...p, n } : p;
 }
 /* Standard-Gang auf die Gänge eines Geschäfts abbilden: gleiche Kennung, sonst passender Name */
 function gangZuordnen(s, a) {

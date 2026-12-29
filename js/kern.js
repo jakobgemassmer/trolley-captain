@@ -161,17 +161,17 @@ function geschaeftMischen(o, r) {
 let bekannteNamen = new Map();
 /* ---- Mengen: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Milch“ ---- */
 const EINHEITEN = [
-  ["Stück", "Stück", "stk", "st"],
-  ["Pck.", "Pck.", "pck", "pkg", "packung", "packungen", "pack", "päckchen"],
+  ["Stück", "Stück", "stk", "stck", "st", "stücke", "stückchen"],
+  ["Pck.", "Pck.", "pck", "pkg", "pkt", "packg", "päck", "packung", "packungen", "pack", "päckchen", "paket", "pakete"],
   ["Dose", "Dosen"],
-  ["Flasche", "Flaschen", "fl"],
+  ["Flasche", "Flaschen", "fl", "fläschchen"],
   ["Glas", "Gläser"],
-  ["Bund", "Bund"],
+  ["Bund", "Bund", "bd", "bunde"],
   ["Kasten", "Kästen"],
   ["Kiste", "Kisten"],
   ["Beutel", "Beutel"],
   ["Becher", "Becher"],
-  ["Tüte", "Tüten"],
+  ["Tüte", "Tüten", "tütchen"],
   ["Netz", "Netze"],
   ["Rolle", "Rollen"],
   ["Tafel", "Tafeln"],
@@ -181,6 +181,33 @@ const EINHEITEN = [
   ["Sack", "Säcke"],
   ["Zehe", "Zehen"],
   ["Zweig", "Zweige"],
+  /* aus Rezepten */
+  ["Prise", "Prisen", "pr"],
+  ["Msp.", "Msp.", "messerspitze", "messerspitzen"],
+  ["Spritzer", "Spritzer"],
+  ["Schuss", "Schuss", "schuß"],
+  ["Tropfen", "Tropfen"],
+  ["Handvoll", "Handvoll"],
+  ["Tasse", "Tassen"],
+  ["Stange", "Stangen"],
+  ["Stängel", "Stängel", "stengel"],
+  ["Stiel", "Stiele"],
+  ["Blatt", "Blätter"],
+  ["Würfel", "Würfel"],
+  ["Knolle", "Knollen"],
+  ["Kugel", "Kugeln"],
+  ["Schale", "Schalen", "schälchen", "körbchen"],
+  ["Topf", "Töpfe", "töpfchen"],
+  ["Beet", "Beete", "kästchen"],
+  ["Rispe", "Rispen"],
+  ["Riegel", "Riegel"],
+  ["Portion", "Portionen", "port"],
+  ["Paar", "Paar"],
+  ["Löffel", "Löffel"],
+  ["Ring", "Ringe"],
+  ["Rippe", "Rippen"],
+  ["Körner", "Körner"],
+  ["cm", "cm"],
 ];
 const EINHEIT_NACH_WORT = new Map([
   ["g", "g"],
@@ -190,10 +217,17 @@ const EINHEIT_NACH_WORT = new Map([
   ["kilo", "kg"],
   ["ml", "ml"],
   ["cl", "cl"],
+  ["dl", "dl"],
   ["l", "l"],
   ["liter", "l"],
   ["el", "EL"],
+  ["essl", "EL"],
+  ["esslöffel", "EL"],
+  ["eßlöffel", "EL"],
   ["tl", "TL"],
+  ["teel", "TL"],
+  ["teelöffel", "TL"],
+  ["kaffeelöffel", "TL"],
   ["x", ""],
   ["×", ""],
   ["pfund", "Pfund"],
@@ -201,7 +235,19 @@ const EINHEIT_NACH_WORT = new Map([
   ["dutzend", "Dutzend"],
 ]);
 EINHEITEN.forEach(u => u.forEach(w => EINHEIT_NACH_WORT.set(w.toLowerCase().replace(/\.$/, ""), u[0])));
-const ZAHL_RE = "(\\d+(?:[.,]\\d+)?|[½¼¾])",
+const BRUCH = {
+    "½": 1 / 2,
+    "⅓": 1 / 3,
+    "⅔": 2 / 3,
+    "¼": 1 / 4,
+    "¾": 3 / 4,
+    "⅕": 1 / 5,
+    "⅛": 1 / 8,
+    "⅜": 3 / 8,
+    "⅝": 5 / 8,
+  },
+  BRUECHE = Object.keys(BRUCH).join("");
+const ZAHL_RE = "(\\d+(?:[.,]\\d+)?|[" + BRUECHE + "])",
   EINHEIT_RE = "([a-zäöüß×]+\\.?)";
 /* ---- Sorten, keine Mengen ----
    „405er Mehl“, „Mehl 405“ und „Mehl T 405“ heißen einheitlich „Mehl Typ 405“, „50er Sonnencreme“ heißt „Sonnencreme LSF 50“ */
@@ -242,22 +288,54 @@ const ZAHLWORT = ["zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "n
 const ZAHL_IM_NAMEN =
   /^(7 ?up|(3|drei) wetter taft|5 gum|(4|vier) käse|\d+ minuten|(3|drei) glocken|8 ?x ?4)(?=[\s-]|$)/i;
 /* Deutsche Mengenwörter in Zahlen umschreiben: „halbes Brot“, „1/2 Brot“, „ein Pfund“, „Dutzend“, „10er Pack Eier“, „zwei Gurken“ */
-const BRUCH = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
+const BRUCH_GETIPPT = {
+  "1/2": "½",
+  "1/3": "⅓",
+  "2/3": "⅔",
+  "1/4": "¼",
+  "3/4": "¾",
+  "1/5": "⅕",
+  "1/8": "⅛",
+  "3/8": "⅜",
+  "5/8": "⅝",
+};
+const MIT_BRUCH = new RegExp("(^|\\s)(?:(\\d+) ?)?([" + BRUECHE + "])(?=[\\sa-zäöü–-]|$)", "gi"),
+  /* „2-3 EL“, „2 bis 3 EL“: Eingekauft wird die größere Menge */
+  SPANNE = new RegExp("^" + ZAHL_RE + " ?(?:-|–|—|bis) ?" + ZAHL_RE + "(?=[\\sa-zäöü]|$)", "i"),
+  UNGEFAEHR = new RegExp(
+    "^(?:ca\\.?|circa|zirka|etwa|ungefähr|gut|knapp|rund|mind(?:\\.|estens)|max(?:\\.|imal)) ?(?=[\\d" + BRUECHE + "])",
+    "i",
+  );
 const EINHEIT_WORTE = EINHEITEN.flatMap(u => u.map(w => w.toLowerCase().replace(".", "\\.")))
   .concat("pfund", "pfd\\.?", "kilo", "kg", "liter", "dutzend")
   .join("|");
 const mengenwoerter = t =>
   t
     .replace(
-      /(^|\s)(?:(\d+) )?(1\/2|1\/4|3\/4)(?=\s|$)/g,
-      (m, v, g, b) => v + (g ? String(Number(g) + zahl(BRUCH[b])).replace(".", ",") : BRUCH[b]),
+      /(^|\s|\d[–-])(?:(\d+) )?([1-5][/⁄][23458])(?=[\sa-zäöü–-]|$)/gi,
+      (m, v, g, b) => v + (g ? g + " " : "") + (BRUCH_GETIPPT[b.replace("⁄", "/")] || b),
     )
+    .replace(
+      MIT_BRUCH,
+      (m, v, g, b) => v + (g ? String(Math.round((Number(g) + BRUCH[b]) * 1000) / 1000).replace(".", ",") : b),
+    )
+    /* „1/2kleine Zwiebel“ */
+    .replace(new RegExp("^(\\d+,\\d+|[" + BRUECHE + "])(?=[a-zäöü])", "i"), "$1 ")
+    .replace(UNGEFAEHR, "")
+    .replace(SPANNE, (m, a, b) => (zahl(b) > zahl(a) ? b : m))
+    .replace(/^eine[rs] (?=halben |\p{Lu})/u, "1 ")
+    .replace(/^1 halbe[nrs]? (?=\S)/, "½ ")
+    .replace(/^(?:eine?n? )?hand ?voll (?=\S)/i, "1 Handvoll ")
+    .replace(/^(\S+) hand voll (?=\S)/i, "$1 Handvoll ")
     .replace(/^(?:eine?n? )?halbe[rsn]? (?=\S)/i, "½ ")
     .replace(/^drei ?viertel (?=\S)/i, "¾ ")
     .replace(/^(?:eine?n? )?viertel (?=\S)/i, "¼ ")
     .replace(/^(?:anderthalb|eineinhalb) (?=\S)/i, "1,5 ")
     .replace(ZAHLWORT_RE, zahlwort)
-    .replace(new RegExp("^eine?n? (?=(?:" + EINHEIT_WORTE + ") \\S)", "i"), "1 ")
+    /* „ein Paar Socken“ sind zwei, „ein paar Trauben“ einige */
+    .replace(new RegExp("^eine?n? (?=(?:" + EINHEIT_WORTE + ") \\S)", "i"), (m, x, s) =>
+      /^ein paar/i.test(s) && s[4] === "p" ? m : "1 ",
+    )
     .replace(/^(?=(?:pfund|dutzend) \S)/i, "1 ")
     .replace(MEHRERE_PACKS, (m, a, b) => a * b + " ")
     .replace(PACK_VORN, "$1 ")
@@ -269,10 +347,10 @@ const NUR_MENGE = new RegExp("^" + ZAHL_RE + "\\s*(?:" + EINHEIT_RE + ")?$", "i"
   MENGE_NAME = new RegExp("^" + ZAHL_RE + '\\s+((?:\\d+er |[a-zäöüß„"(]).*)$', "i"),
   NAME_MENGE = new RegExp("^(.+?)\\s+" + ZAHL_RE + "\\s*(?:" + EINHEIT_RE + ")?$", "i");
 const einheit = u => EINHEIT_NACH_WORT.get((u || "").toLowerCase().replace(/\.$/, ""));
-const zahl = t =>
-  ({ "½": 0.5, "¼": 0.25, "¾": 0.75 })[t] ||
-  (/^\d{1,3}\.\d{3}$/.test(t) ? Number(t.replace(".", "")) : Number(t.replace(",", ".")));
+const zahl = t => BRUCH[t] || (/^\d{1,3}\.\d{3}$/.test(t) ? Number(t.replace(".", "")) : Number(t.replace(",", ".")));
 const mengeSchreiben = (v, u) => {
+  /* „1/8 l“ */
+  if (u === "l" && Math.round(v * 100) / 100 !== v) return mengeSchreiben(Math.round(v * 1000), "ml");
   v = Math.round(v * 100) / 100;
   const w = EINHEITEN.find(x => x[0] === u);
   return String(v).replace(".", ",") + (u ? " " + (w && v !== 1 ? w[1] : u) : "");
@@ -296,7 +374,13 @@ function mengeLesen(t) {
   const u = m[2] ? einheit(m[2]) : "",
     v = zahl(m[1]);
   if (u === undefined || !(v > 0) || v > 99999) return null;
-  return u === "Pfund" ? pfundUmrechnen(v) : u === "Dutzend" ? { v: v * 12, u: "" } : { v, u };
+  return u === "Pfund"
+    ? pfundUmrechnen(v)
+    : u === "Dutzend"
+      ? { v: v * 12, u: "" }
+      : u === "dl"
+        ? { v: v * 100, u: "ml" }
+        : { v, u };
 }
 function mengeTrennen(t) {
   t = sorteSchreiben(t.trim().replace(/\s+/g, " "));
@@ -342,11 +426,13 @@ function clean(n) {
     s = y;
   }
 }
-const MENGENWORT = "viele?|wenige?|(?:ein )?paar|(?:ein )?bisschen|etwas|mehr|genug|reichlich",
+const MENGENWORT = "viele?|(?:ein )?wenige?|(?:ein )?paar|(?:ein )?bisschen|etwas|einige|mehr|genug|reichlich",
   VERSTAERKER = "(?:(?:ganz|sehr|nicht zu|nicht so|möglichst|extra) )?",
   SATZENDE = "[\\s?!.…]*$";
-const NOTIZ_KLAMMER = /^(.+?)\s*\(([^()]+)\)([\s?!.…]*)$/,
-  NOTIZ_ZUSATZ = /^(.+?),?\s+((?:für|fürs|zum|falls|wenn|aber|nur|oder|am besten)\s.+|im angebot.*)$/i,
+const KLAMMER = "\\(((?:[^()]|\\([^()]*\\))+)\\)",
+  NOTIZ_KLAMMER = new RegExp("^(.*?)\\s*" + KLAMMER + "([\\s?!.…]*|\\s+.+)$"),
+  NOTIZ_ZUSATZ =
+    /^(.+?),?\s+((?:für|fürs|zum|zur|falls|wenn|aber|nur|oder|am besten|z\.? ?b\.|à|á|je nach|je (?=ca|\d)|von (?=ca|\d|eine)|bei)\s?.+|nach (?:belieben|geschmack|bedarf|wahl)|in (?:\S+ ){0,3}(?:scheiben|scheibchen|ringen?|würfeln?|streifen|stücken?|stückchen|spalten|röllchen|stiften?)|als (?:beilage|deko|dekoration|garnitur|topping)|im angebot.*|aus der mühle.*)$/i,
   NOTIZ_HINTEN = new RegExp(
     "^(.+?)\\s+(" +
       VERSTAERKER +
@@ -357,7 +443,14 @@ const NOTIZ_KLAMMER = /^(.+?)\s*\(([^()]+)\)([\s?!.…]*)$/,
       ")",
     "i",
   ),
-  NOTIZ_VORN = new RegExp("^(" + VERSTAERKER + "(?:" + MENGENWORT + "))\\s+(.+)$", "i");
+  NOTIZ_VORN = new RegExp(
+    "^(" +
+      VERSTAERKER +
+      "(?:" +
+      MENGENWORT +
+      ")|evtl\\.?|eventuell|ggf\\.?|optional|n\\. ?b\\.|nach belieben)\\s+(.+)$",
+    "i",
+  );
 function notizTrennen(t) {
   t = t.trim().replace(/\s+/g, " ");
   const no = { n: t, o: "" };
@@ -366,7 +459,8 @@ function notizTrennen(t) {
   let m = NOTIZ_KLAMMER.exec(t);
   /* „Ananas (Dose)“ ist ein anderes Produkt als „Ananas“ und steht in einem anderen Gang */
   if (m && !/^(dosen?|glas|gläser)$/i.test(m[2].trim())) {
-    const r = ok(m[1] + m[3].trim(), m[2]);
+    const rest = m[3].trim(),
+      r = ok(m[1] + (/^[\p{L}\d]/u.test(rest) ? " " : "") + rest, m[2]);
     if (r) return r;
   }
   m = NOTIZ_ZUSATZ.exec(t);
@@ -386,11 +480,67 @@ function notizTrennen(t) {
   }
   return no;
 }
+/* „Zehe(n)“, „Dose/n“, „Ei(er)“: Mehrzahl nur, wenn es mehrere sind */
+const mehrzahl = t =>
+  t.replace(/(\p{Ll}+)(?:\((n|en|er|e|s|se)\)|\/(n|en|er|e))(?=[\s,)-]|$)/gu, (m, a, b, c, x) => {
+    /* „1 Zwiebel(n)“, aber „1 kg Zwiebel(n)“ */
+    const [v, ...l] = t.slice(0, x).split(" ").slice(0, -1);
+    return /^(?:1|[½¼¾]|1\/\d|eine?)$/.test(v) && !l.some(w => einheit(w.replace(/[/(].*/, ""))) ? a : a + (b || c);
+  });
+/* „2 große Zwiebeln“, „1 gestr. TL Salz“, „3 frische Zweige Rosmarin“: Was zwischen Zahl und Produkt steht, wird zur Notiz */
+const ABKUERZUNG = {
+    "m.-große": "mittelgroß",
+    "m.-gr.": "mittelgroß",
+    "kl.": "klein",
+    "gr.": "groß",
+    "gestr.": "gestrichen",
+    "geh.": "gehäuft",
+  },
+  GROESSE = new RegExp(
+    "^" +
+      ZAHL_RE +
+      " ((?:(?:sehr |leicht )?(?:kl\\.|gr\\.|m\\.-gr\\.|(?:mittel|m\\.-)?(?:kleine|große)[rsn]?|mittlere[rsn]?|dicke[rsn]?|dünne[rsn]?) )+)(.+)$",
+    "i",
+  ),
+  ART_EINHEIT = new RegExp(
+    "^" +
+      ZAHL_RE +
+      " ((?:[a-zäöüß]+(?:e[rsn]?|\\.),? |gehäuft |gestrichen ){1,2})((?:" +
+      EINHEITEN.flat()
+        .concat("EL", "TL", "esslöffel", "teelöffel")
+        .map(w => w.replace(".", "\\."))
+        .join("|") +
+      ")\\.? \\S.*)$",
+  );
+function artTrennen(t) {
+  const v = mengenwoerter(t),
+    m = ART_EINHEIT.exec(v) || GROESSE.exec(v);
+  if (!m || einheit(m[2].split(" ")[0]) !== undefined) return null;
+  const r = mengeTrennen(m[1] + " " + m[3]);
+  return r.q ? { ...r, o: ABKUERZUNG[m[2].trim().toLowerCase()] || m[2].trim() } : null;
+}
+/* „Saft von 1 Zitrone“, „Schale einer halben Orange“: Gekauft wird die Frucht */
+const TEIL_VON =
+  /^(?:etwas |der |die |das )?((?:frisch gepresster |abgeriebene |geriebene )?(?:saft|schale|abrieb|zesten|mark)(?: (?:und|u\.|\+|&) (?:saft|schale|abrieb|zesten))?) (?:von (?=\S)|(?=eine[rs] |\d|½))(.+)$/i;
+const notizen = (...l) => [...new Set(l.filter(Boolean))].join(", ");
 /* Eingabe in Name, Menge und Notiz zerlegen */
 function parse(t) {
-  let { n, o } = notizTrennen(sorteSchreiben(t.trim().replace(/\s+/g, " "))),
+  t = mehrzahl(sorteSchreiben(t.trim().replace(/\s+/g, " ")));
+  if (bekannteNamen.has(clean(t).toLowerCase())) return { n: t, q: "", o: "" };
+  let m = TEIL_VON.exec(t);
+  if (m) {
+    const r = parse(m[2]);
+    return { ...r, o: notizen(m[1], r.o) };
+  }
+  /* „100 g + 2 EL Zucker“ */
+  m = /^([^+]*\d[^+]*?) ?\+ ?(?=\d)(.+)$/.exec(mengenwoerter(t));
+  if (m && mengeLesen(m[1])) {
+    const r = parse(m[2]);
+    if (r.q) return { ...r, q: mengenAddieren(m[1], r.q) };
+  }
+  let { n, o } = notizTrennen(t),
     q = "",
-    r = mengeTrennen(n);
+    r = artTrennen(n) || mengeTrennen(n);
   if (!r.q) {
     const m = /^(.*?)([?!]+)$/.exec(n),
       x = m && mengeTrennen(m[1]);
@@ -398,8 +548,19 @@ function parse(t) {
   }
   n = r.n;
   q = r.q;
-  if (!o && q) ({ n, o } = notizTrennen(n));
-  return { n, q, o };
+  /* „Butter (100 g)“ */
+  if (!q && o && mengeLesen(o)) {
+    const a = mengeLesen(o);
+    return { n, q: mengeSchreiben(a.v, a.u), o: "" };
+  }
+  const art = r.o || "";
+  /* Dahinter kann noch eine Notiz stehen: „1 Dose (400 g) Tomaten, gehackt (Bio)“ */
+  if (q || o.length) {
+    const x = notizTrennen(n);
+    n = x.n;
+    o = notizen(o, x.o);
+  }
+  return { n: n.replace(/\s+[-–]$/, ""), q, o: notizen(art, o) };
 }
 const GRUNDEINHEIT = { kg: ["g", 1000], l: ["ml", 1000], cl: ["ml", 10] };
 const inGrundeinheit = a => (GRUNDEINHEIT[a.u] ? { v: a.v * GRUNDEINHEIT[a.u][1], u: GRUNDEINHEIT[a.u][0] } : a);
@@ -450,44 +611,25 @@ function mengeSchritt(q, d) {
   if (v <= 0 || (v === 1 && !a.u)) return v <= 0 && !a.u ? q : "";
   return mengeSchreiben(v, a.u);
 }
-/* Eingabe an Kommas trennen, aber nicht in Zahlen wie 1,5 */
-const kommazahlSchuetzen = v => v.replace(/(\d),(?=\d)/g, "$1\u0001");
+/* Eingabe an Kommas trennen, aber nicht in Zahlen wie 1,5 und nicht in Klammern: „Dill (frisch, TK oder getrocknet)“ */
+const trennerSchuetzen = v =>
+  v
+    .replace(/\((?:[^()\n]|\([^()\n]*\))*\)/g, k => k.replace(/,/g, "\u0001").replace(/;/g, "\u0002"))
+    .replace(/(\d),(?=\d)/g, "$1\u0001");
 const aufteilen = v =>
-  kommazahlSchuetzen(v)
+  trennerSchuetzen(v)
     .split(/[,;\n]/)
-    .map(s => s.replace(/\u0001/g, ",").trim())
+    .map(s =>
+      s
+        .replace(/\u0001/g, ",")
+        .replace(/\u0002/g, ";")
+        .trim(),
+    )
     .filter(Boolean);
 const letzterTeilAb = v => {
-  const p = kommazahlSchuetzen(v);
+  const p = trennerSchuetzen(v);
   return Math.max(p.lastIndexOf(","), p.lastIndexOf(";"), p.lastIndexOf("\n")) + 1;
 };
-/* Eingefügter Text mit mehreren Zeilen, etwa Zutaten oder eine Nachricht: je Zeile ein oder mehrere Produkte */
-function zeilen(text) {
-  const out = [];
-  for (let z of String(text || "")
-    .split(/\r?\n/)
-    .slice(0, GRENZEN.zeilenLesen)) {
-    z = z
-      .replace(/^\s*(?:[-–—•*·▢☐☑✓✔]+|\[[ xX]?\]|\d{1,2}[.)](?=\s+\D))\s*/u, "")
-      .replace(/^\[[ xX]?\]\s*/, "")
-      .trim();
-    if (!/\p{L}/u.test(z) || /:$/.test(z) || /https?:\/\//.test(z)) continue;
-    let last = null;
-    aufteilen(z).forEach(s => {
-      /* „500 g Tomaten, gehackt“: klein geschriebener Zusatz nach einer Menge ist eine Notiz */
-      if (last && last.q && /^\p{Ll}/u.test(s) && !/\d/.test(s)) {
-        last.o = last.o ? last.o + ", " + s : s;
-        return;
-      }
-      const p = parse(s);
-      if (p.n) {
-        last = p;
-        out.push(p);
-      }
-    });
-  }
-  return out.slice(0, GRENZEN.zeilenNehmen);
-}
 /* ---- Wieder einkaufen ----
    kauf = {Produkt klein geschrieben: [Name, Geschäft, Zeit, Zeit, …]}, die letzten Einkäufe je Produkt. Bleibt auf diesem Gerät. */
 /* Was innerhalb von zwölf Stunden noch einmal abgehakt wird, zählt als derselbe Einkauf */

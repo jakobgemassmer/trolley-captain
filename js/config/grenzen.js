@@ -14,6 +14,7 @@ const GRENZEN = fest({
   vorschlaege: 6, // über dem Eingabefeld und in „Wieder einkaufen“
   oft: 12, // „Oft“ über dem leeren Eingabefeld
   zeilenLesen: 200, // so viele Zeilen eines eingefügten Textes ansehen
+  zeileLesen: 1000,
   zeilenNehmen: 60, // und höchstens so viele Produkte daraus vorschlagen
   /* Zeichen */
   name: 100,

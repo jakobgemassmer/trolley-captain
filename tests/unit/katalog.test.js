@@ -154,7 +154,8 @@ test("Standard-Gang: Zusammengesetztes landet richtig", () => {
     "Vegane Nuggets": "tk",
     /* Marken nur als ganzes Wort */
     "Milka Daim": "sn",
-    Marsala: "",
+    Marsala: "ge",
+    Marsmond: "",
     "Nimm 2": "sn",
   };
   const gang = n => ((ctx.n = n), vm.runInContext("katalogGang(parse(n).n)", ctx));

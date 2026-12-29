@@ -1,7 +1,7 @@
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   vm = require("vm");
-const ctx = require("./umgebung").umgebung("js/kern.js", "js/qr.js");
+const ctx = require("./umgebung").umgebung("js/kern.js", "js/katalog.js", "js/rezept.js", "js/qr.js");
 const K = vm.runInContext(
   "({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,kaufMerken,rhythmus,rhythmusText,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,zeit,qrMatrix,qrSvg})",
   ctx,
@@ -418,7 +418,15 @@ test("Mehrere Zeilen: Zutaten und Nachrichten lesen", () => {
     "Butter||",
     "Gurken|2|",
   ]);
-  assert.equal(K.zeilen("Milch\n".repeat(500)).length, 60);
+  assert.equal(
+    K.zeilen(
+      Array.from(
+        { length: 500 },
+        (_, x) => "Produkt " + "abcdefghij"[x % 10] + "abcdefghijklmnopqrst"[x % 20] + "x".repeat(x % 7),
+      ).join("\n"),
+    ).length,
+    60,
+  );
   same(K.zeilen(""), []);
 });
 test("Laufweg: Vorschlag erst nach drei eindeutigen Einkäufen", () => {

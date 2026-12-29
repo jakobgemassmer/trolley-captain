@@ -12,7 +12,7 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, so
 - Steht ein Produkt schon drauf, erhöht sich die Menge
 - Zusätze werden zur Notiz: „Brot viel“, „Sahne für Kuchen“, „Butter falls im Angebot“
 - Vorschläge für oft gekaufte Produkte, gemerkt ohne Zusätze und Sonderzeichen wie „?“
-- Zutaten oder eine Nachricht mit mehreren Zeilen einfügen: Die App zeigt erst, was sie erkannt hat
+- Ein Rezept oder eine Nachricht mit mehreren Zeilen einfügen: Die App zeigt erst, was sie erkannt hat. Zubereitung („fein gehackt“) und Alternativen („oder Margarine“) werden zur Notiz, „Käse (Gouda)“ wird zu „Gouda“, Eigelb zu Eiern, Leitungswasser fällt weg.
 - Nach links wischen löscht, mit „Rückgängig“
 - Ist alles abgehakt, räumt „Einkauf abschließen“ auf. Vergessenes im Wagen verschwindet nach sieben Tagen.
 - „Wieder einkaufen?“ schlägt vor, was du regelmäßig kaufst und bald wieder brauchst. Die App erkennt das nach drei Einkäufen selbst.
@@ -53,6 +53,7 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | `js/protokoll.js` | Fehlerprotokoll auf dem Gerät |
 | `js/kern.js`, `js/qr.js` | Reine Funktionen: Mengen und Notizen lesen, Daten prüfen, Laufweg und Rhythmus berechnen, QR-Code erzeugen |
 | `js/katalog.js` | Produkte, Gänge und Geschäfte, gelernte Gänge, Vorschläge |
+| `js/rezept.js` | Eingefügte Rezepte und Nachrichten in Produkte zerlegen |
 | `js/speicher.js`, `js/krypto.js`, `js/abgleich.js` | Daten auf dem Gerät, Verschlüsselung, Abgleich mit Supabase |
 | `js/listen.js`, `js/produkte.js` | Was man mit Listen und Produkten tun kann |
 | `js/umzug.js` | Umzug auf ein neues Gerät |
