@@ -12,18 +12,18 @@ const kurz = t => Array.from(lesen(t), p => [p.n, p.q, p.o].join("|").replace(/\
 const KOPF = "1 EL Senf\n2 TL Paprikapulver\n3 EL Kapern\n";
 const rezept = z => kurz(KOPF + z).slice(3);
 
-test("Ein ganzes Rezept: Gurkensalat", () => {
+test("Ein ganzes Rezept, erfunden", () => {
   assert.deepEqual(
     kurz(
-      "2 Gurken\n\n6 EL Essig (Kräuteressig oder weißer Balsamicoessig)\n4 EL Olivenöl\n1 TL Salz\n1 Prise Zucker\n1 EL Dill (frisch, TK oder getrocknet)",
+      "3 Paprikaschoten\n\n5 EL Joghurt (griechischer oder fettarmer Naturjoghurt)\n2 EL Rapsöl\n1 TL Honig\n1 Prise Zimt\n2 EL Minze (frisch, TK oder gerebelt)",
     ),
     [
-      "Gurken|2",
-      "Essig|6 EL|Kräuteressig oder weißer Balsamicoessig",
-      "Olivenöl|4 EL",
-      "Salz|1 TL",
-      "Zucker|1 Prise",
-      "Dill|1 EL|frisch, TK oder getrocknet",
+      "Paprikaschoten|3",
+      "Joghurt|5 EL|griechischer oder fettarmer Naturjoghurt",
+      "Rapsöl|2 EL",
+      "Honig|1 TL",
+      "Zimt|1 Prise",
+      "Minze|2 EL|frisch, TK oder gerebelt",
     ],
   );
 });

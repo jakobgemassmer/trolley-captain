@@ -611,7 +611,7 @@ function mengeSchritt(q, d) {
   if (v <= 0 || (v === 1 && !a.u)) return v <= 0 && !a.u ? q : "";
   return mengeSchreiben(v, a.u);
 }
-/* Eingabe an Kommas trennen, aber nicht in Zahlen wie 1,5 und nicht in Klammern: „Dill (frisch, TK oder getrocknet)“ */
+/* Eingabe an Kommas trennen, aber nicht in Zahlen wie 1,5 und nicht in Klammern: „Minze (frisch, TK oder gerebelt)“ */
 const trennerSchuetzen = v =>
   v
     .replace(/\((?:[^()\n]|\([^()\n]*\))*\)/g, k => k.replace(/,/g, "\u0001").replace(/;/g, "\u0002"))
