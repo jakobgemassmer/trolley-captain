@@ -216,14 +216,29 @@ function renameAisle(a, tx) {
   if (auto && p.length > 2) setSign(a, p.slice(0, 3), tx);
   else a.name = (em ? em + " " : "") + tx;
 }
-/* Vorschläge für einen neuen Gang: was mit dem Getippten beginnt, ohne die vorhandenen */
+/* Vorschläge für einen neuen Gang: was zum Getippten passt, ohne die vorhandenen. Die Standard-Gänge zuerst, dann was so beginnt. */
+const passt = (t, k) => words(t).some(w => w.startsWith(k));
 function aisleIdeas(q, s) {
   const have = new Set(s.aisles.map(a => vergleichsform(splitName(a.name)[1]))),
     k = q.trim().toLowerCase(),
-    fit = t => words(t).some(w => w.startsWith(k));
-  const l = katalogIndex.idee.filter(x => !have.has(vergleichsform(x[0]))),
-    top = l.filter(x => x[0].toLowerCase().startsWith(k));
-  return k ? [...top, ...l.filter(x => !top.includes(x) && (fit(x[0]) || fit(x[1])))].slice(0, 5) : l.slice(0, 8);
+    l = katalogIndex.idee.filter(x => !have.has(vergleichsform(x[0])));
+  if (!k) return l.slice(0, 8);
+  const rang = x => (katalog.a.some(a => a[2] === x[0]) ? 0 : x[0].toLowerCase().startsWith(k) ? 1 : 2);
+  return l
+    .filter(x => x[0].toLowerCase().startsWith(k) || passt(x[0], k) || passt(x[1], k))
+    .sort((a, b) => rang(a) - rang(b))
+    .slice(0, 5);
+}
+/* Vorhandene Gänge, die zum Getippten passen */
+function aislesWith(q, s) {
+  const k = q.trim().toLowerCase();
+  return s.aisles
+    .filter(a => {
+      const n = splitName(a.name)[1],
+        idee = katalogIndex.idee.find(x => vergleichsform(x[0]) === vergleichsform(n));
+      return k && (n.toLowerCase().startsWith(k) || passt(n, k) || (idee && passt(idee[1], k)));
+    })
+    .slice(0, 3);
 }
 /* Ersatz, solange noch keine Geschäfte gewählt sind (z. B. ohne Internet beim ersten Start) */
 const platzhalterGeschaeft = () => [{ id: "sm", name: "Supermarkt", s: 0, aisles: [], t: 0, nt: 0, at: 0 }];

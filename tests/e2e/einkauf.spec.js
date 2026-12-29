@@ -362,7 +362,12 @@ test("Geschäfte und Gänge: anlegen, umbenennen, verschieben ohne Ziehen, neuer
   await phone.$("#ann").fill("kaffee & kekse");
   await phone.$("#ann").press("Enter");
   await expect(phone.$("#ts")).toContainText("gibt es schon");
-  await phone.$("#anx").click();
+  /* Vorhandene Gänge stehen oben, ein Tipp führt hin */
+  await phone.$("#ann").fill("Käse");
+  await expect(phone.$("#ans .lt b")).toHaveText(["Milch & Käse", "Käsetheke", "„Käse“ hinzufügen"]);
+  await expect(phone.$("#ans .lt small")).toHaveText(["Gibt es bei REWE schon"]);
+  await phone.$("#ans .lr").first().click();
+  await expect(gang(phone, "Milch & Käse").getByRole("button", { name: "Nach oben" })).toBeInViewport();
   await gang(phone, "Kaffee & Kekse").locator("[data-h]").click();
   await phone.$("#sh").getByRole("button", { name: "Gang löschen" }).click();
   expect((await names(phone)).at(-1)).toBe("Zeitschriften & Bücher");

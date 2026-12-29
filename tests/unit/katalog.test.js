@@ -96,6 +96,22 @@ test("Emojis passend zum Namen eines Gangs", () => {
   assert.deepEqual(name({ id: "x", name: "🧀 Käsetheke", e: "🧀 🐄 🔪" }, "Fischtheke"), ["🐟 Fischtheke", "🐟 🦐 🍋"]);
   assert.deepEqual(name({ id: "x", name: "🐐 Käsetheke", e: "🐐 🧀 🍇" }, "Fischtheke"), ["🐐 Fischtheke", "🐐 🧀 🍇"]);
 });
+test("Neuer Gang: Standard-Gänge zuerst, vorhandene getrennt", () => {
+  const ctx = umgebung("js/kern.js", "js/katalog.js");
+  ctx.K = K;
+  vm.runInContext("katalogSetzen(K)", ctx);
+  const namen = (f, q, s) => {
+    Object.assign(ctx, { q, s });
+    return [...vm.runInContext(`${f}(q, ${s}).map(x => x.name || x[0])`, ctx)];
+  };
+  const leer = "{ aisles: [] }",
+    alle = "{ aisles: standardGaenge() }";
+  assert.deepEqual(namen("aisleIdeas", "Käse", leer), ["Milch & Käse", "Käsetheke"]);
+  assert.deepEqual(namen("aisleIdeas", "Käse", alle), ["Käsetheke"]);
+  assert.deepEqual(namen("aislesWith", "Käse", alle), ["🧀 Milch & Käse"]);
+  assert.deepEqual(namen("aislesWith", "Wein", alle), ["🥤 Getränke"]);
+  assert.deepEqual(namen("aislesWith", "", alle), []);
+});
 test("Standard-Gang: Zusammengesetztes landet richtig", () => {
   const ctx = umgebung("js/kern.js", "js/katalog.js");
   ctx.K = K;

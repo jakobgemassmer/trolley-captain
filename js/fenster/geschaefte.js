@@ -185,17 +185,34 @@ function newAisleSheet() {
 }
 function aisleSug(q) {
   q = alsText(q, GRENZEN.gangtext);
-  const l = aisleIdeas(q, geschaeftMit(offenesGeschaeft)),
+  const s = geschaeftMit(offenesGeschaeft),
+    da = aislesWith(q, s),
+    l = aisleIdeas(q, s),
     b = (n, e, own) =>
       `<button class="lr" data-an="${esc(n)}"><span class="le">${signHtml(e)}</span><span class="lt"><b>${esc(own ? "„" + n + "“ hinzufügen" : n)}</b></span></button>`;
-  const eigen = q && !l.some(x => vergleichsform(x[0]) === vergleichsform(q)),
+  const namen = [...l.map(x => x[0]), ...s.aisles.map(a => splitName(a.name)[1])],
+    eigen = q && !namen.some(n => vergleichsform(n) === vergleichsform(q)),
     p = emoPool(q);
   return (
+    da
+      .map(
+        a =>
+          `<button class="lr" data-ad="${esc(a.id)}"><span class="le">${signHtml(signOf(a))}</span><span class="lt"><b>${esc(splitName(a.name)[1])}</b><small>Gibt es bei ${esc(s.name)} schon</small></span></button>`,
+      )
+      .join("") +
     l.map(x => b(x[0], x[2].split(" ").slice(0, 3))).join("") +
     (eigen
-      ? (l.length ? `<p class="fl">Oder eigener Name</p>` : "") + b(q, p.length > 2 ? p.slice(0, 3) : ["🛒"], true)
+      ? (l.length || da.length ? `<p class="fl">Oder eigener Name</p>` : "") +
+        b(q, p.length > 2 ? p.slice(0, 3) : ["🛒"], true)
       : "")
   );
+}
+/* Zu einem vorhandenen Gang springen, mit offenen Knöpfen zum Verschieben */
+function aisleShow(id) {
+  knoepfeOffen = id;
+  aisleSheet(offenesGeschaeft);
+  const z = [...$("gl").children].find(x => x.dataset.a === id);
+  if (z) z.scrollIntoView({ block: "center" });
 }
 function aisleAdd(n) {
   const s = geschaeftMit(offenesGeschaeft),
@@ -451,6 +468,7 @@ Object.assign(TIPP, {
     aisleSheet(offenesGeschaeft);
   },
   ".an": aisleAdd,
+  ".ad": aisleShow,
   back() {
     emojisOffen = knoepfeOffen = null;
     geschaefteSheet();
