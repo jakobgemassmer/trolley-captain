@@ -6,13 +6,14 @@ module.exports = defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 4 : 3,
-  timeout: 30_000,
+  /* Der Rechner von GitHub ist mal schnell, mal nur halb so schnell. Jede einzelne Prüfung hat trotzdem nur fünf Sekunden. */
+  timeout: process.env.CI ? 60_000 : 30_000,
   reporter: process.env.CI ? [["list"], ["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${PORT}/`,
     locale: "de-DE",
     serviceWorkers: "block",
-    trace: "retain-on-failure",
+    trace: process.env.CI ? "on-first-retry" : "retain-on-failure" /* Aufzeichnen kostet viel Zeit */,
     launchOptions: {},
   },
   projects: [

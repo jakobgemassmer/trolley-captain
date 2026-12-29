@@ -176,26 +176,23 @@ test("Bricht das Löschen mittendrin ab, wird es später beendet", async ({ phon
   empty(await content(phone, server, sec));
 });
 
-test("Ungesendetes geht nicht verloren, wenn der Zugang erneuert oder die Liste gelöscht wird", async ({
-  phone,
-  newPhone,
-}) => {
+const weg = r => r.abort();
+/* Noch ein Handy, das der Liste von phone beigetreten ist */
+const dabei = async (phone, newPhone) => {
+  const p = await newPhone();
+  await p.open("#secret=" + (await phone.secret()));
+  await p.$("#nms").click();
+  await p.closed();
+  await p.has(...(await phone.items()));
+  await p.synced();
+  return p;
+};
+test("Ungesendetes geht nicht verloren, wenn der Zugang erneuert wird", async ({ phone, newPhone }) => {
   await phone.start(["REWE", "dm"]);
   await phone.add("Milch, Brot");
   await phone.synced();
-  const weg = r => r.abort();
-  const dabei = async () => {
-    const p = await newPhone();
-    await p.open("#secret=" + (await phone.secret()));
-    await p.$("#nms").click();
-    await p.closed();
-    await p.has(...(await phone.items()));
-    await p.synced();
-    return p;
-  };
-  const anna = await dabei(),
-    ben = await dabei(),
-    cleo = await dabei();
+  const anna = await dabei(phone, newPhone),
+    ben = await dabei(phone, newPhone);
   await anna.page.context().route(/supabase\.co/, weg);
   await anna.add("Tee 2, Honig (bio)");
   await anna.row("Brot").locator(".ck").click();
@@ -241,8 +238,15 @@ test("Ungesendetes geht nicht verloren, wenn der Zugang erneuert oder die Liste 
   ).toEqual([1, "bio", null]);
   await anna.synced();
   await phone.has("Honig", "Tee|2", "Milch", "Brot");
+});
+
+test("Ungesendetes geht nicht verloren, wenn die Liste gelöscht wird", async ({ phone, newPhone }) => {
+  await phone.start(["REWE", "dm"]);
+  await phone.add("Milch, Brot");
+  await phone.synced();
+  const cleo = await dabei(phone, newPhone);
   /* Liste nicht geöffnet, während sie gelöscht wird. Verwerfen räumt alles weg. */
-  const dora = await dabei();
+  const dora = await dabei(phone, newPhone);
   await dora.page.context().route(/supabase\.co/, weg);
   await dora.add("Salz");
   await dora.cut();
@@ -280,8 +284,7 @@ test("Gerettetes in neue Liste, auch bei vollem Speicher. Bestehende Geschäfte 
   await phone.start(["REWE", "dm"]);
   await phone.add("Milch");
   await phone.synced();
-  const anna = await newPhone(),
-    weg = r => r.abort();
+  const anna = await newPhone();
   await anna.start(["dm", "Lidl"]);
   await anna.page.evaluate(() => {
     verzeichnisAendern(x => (x.l[0].n = "🏠 WG"));
