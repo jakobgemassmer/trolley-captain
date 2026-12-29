@@ -1,96 +1,319 @@
 /* Produkte eintragen, abhaken und löschen, Laufweg lernen */
 /* Platz schaffen: Löschvermerke, die der Server schon hat, müssen nicht hier liegen */
-function room(){if(S.items.length>=LIM.items){const x=S.items.findIndex(i=>i.x&&SY.k["i"+i.id]>=i.t);if(x>=0)S.items.splice(x,1)}}
-const same=(a,b)=>(clean(a)||a).toLowerCase()===(clean(b)||b).toLowerCase();
-const add=txt=>addAll(segs(txt).map(parse));
-function addAll(list){
-  const unk=[],dup=[],s=st(S.sel);let full=false;
-  list.forEach(({n,q,o})=>{
-    n=cstr(n[0].toUpperCase()+n.slice(1),LIM.name);o=cstr(o,LIM.note);if(!n)return;
-    const old=S.items.find(i=>!i.x&&!i.d&&sid(i)===S.sel&&same(i.n,n));
-    if(!old&&S.items.filter(i=>!i.x).length>=LIM.items){full=true;return}
-    hbump(S.hist,n);
-    if(old){
-      dup.push({i:old,q:old.q||"",o:old.o||"",u:undoer([old])});
-      /* Nur eine Notiz dazu, etwa „Brot viel“: Menge bleibt, Notiz kommt dazu */
-      const add=o&&!(old.o||"").toLowerCase().includes(o.toLowerCase());
-      if(add){old.o=cstr(old.o?old.o+", "+o:o,LIM.note);touch(old)}
-      const nq=add&&!q?old.q||"":qSum(old.q||"",q);if(nq!==(old.q||"")){old.q=nq;touch(old)}
+function platzSchaffen({ inhalt, gedaechtnis }) {
+  if (inhalt.items.length >= GRENZEN.items) {
+    const x = inhalt.items.findIndex(i => i.x && gedaechtnis.k["i" + i.id] >= i.t);
+    if (x >= 0) inhalt.items.splice(x, 1);
+  }
+}
+const same = (a, b) => (clean(a) || a).toLowerCase() === (clean(b) || b).toLowerCase();
+const add = txt => addAll(aufteilen(txt).map(parse).map(alsKonserve));
+/* Produkte eintragen. l = [{n, q, o}] aus parse(), wohin = Kennung des Geschäfts */
+function addAll(l, wohin = inhalt.sel) {
+  const unklar = [],
+    schonDa = [];
+  let voll = false;
+  l.forEach(({ n, q, o }) => {
+    n = alsText(n[0].toUpperCase() + n.slice(1), GRENZEN.name);
+    o = alsText(o, GRENZEN.note);
+    if (!n) return;
+    const da = inhalt.items.find(i => !i.x && !i.d && geschaeftVon(i) === wohin && same(i.n, n));
+    if (!da && inhalt.items.filter(i => !i.x).length >= GRENZEN.items) {
+      voll = true;
       return;
     }
-    /* Liegt es noch vom letzten Einkauf im Wagen, diesen Eintrag wieder öffnen statt einen neuen anzulegen */
-    let it=S.items.find(i=>!i.x&&i.d&&!HOLD.has(i.id)&&sid(i)===S.sel&&same(i.n,n)&&i.t<now()-CFG.frist.wiederholt);
-    if(it){it.n=n;it.d=false;if(!s||!has(s,it.a))it.a=guess(n,S.sel);delete it.q;delete it.o;touch(it)}
-    else{room();it={id:uid()+uid(),n,a:guess(n,S.sel),s:S.sel,d:false,t:now()};S.items.push(it)}
-    if(q)it.q=q;if(o)it.o=o;
-    if(s&&s.s&&s.aisles.length&&!it.a)unk.push(it.id);
+    merken(inhalt.hist, n);
+    if (da) {
+      schonDa.push(ergaenzen(da, q, o));
+      return;
+    }
+    const i = neuerEintrag(n, q, o, wohin),
+      s = geschaeftMit(wohin);
+    if (s && s.s && s.aisles.length && !i.a) unklar.push(i.id);
   });
-  if(full)toast("Die Liste ist voll. Leere erst erledigte Produkte.",LANG);
-  else if(dup.length){
-    const d=dup[dup.length-1],ch=dup.filter(x=>(x.i.q||"")!==x.q||(x.i.o||"")!==x.o);FL=d.i.id;
-    if(dup.length>1)toast(dup.length+" Produkte waren schon vorhanden. Angaben ergänzt",LANG,ch.length?{t:"Rückgängig",f:()=>ch.slice().reverse().forEach(x=>x.u())}:null);
-    else if(ch.length)toast("Produkt war schon vorhanden. "+((d.i.q||"")!==d.q?"Neue Menge: "+d.i.q:"Notiz: "+d.i.o),0,{t:"Rückgängig",f:d.u});
-    else toast("Produkt war schon vorhanden. Menge: "+d.q);
-    setTimeout(()=>{FL=null;const r=rowEl(d.i.id);if(r)r.firstElementChild.nextElementSibling.classList.remove("hi")},1800);
+  save();
+  if (voll) toast("Die Liste ist voll. Leere erst erledigte Produkte.", LANG);
+  else if (schonDa.length) schonDaMelden(schonDa);
+  render();
+  const zeile = hervorgehoben && rowEl(hervorgehoben);
+  if (zeile) zeile.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (unklar.length) {
+    gangFragen = gangFragen.concat(unklar);
+    gangFragenStellen();
   }
-  save();render();
-  if(FL){const r=rowEl(FL);if(r)r.scrollIntoView({block:"center",behavior:"smooth"})}
-  if(unk.length){AQ=AQ.concat(unk);if(!document.body.classList.contains("so"))askNext()}
 }
-const kill=i=>{i.x=1;touch(i)};
+/* Steht schon auf der Liste: Menge und Notiz ergänzen. Nur eine Notiz dazu, etwa „Brot viel“, lässt die Menge, wie sie ist. */
+function ergaenzen(i, q, o) {
+  const vorher = { i, q: i.q || "", o: i.o || "", zurueck: rueckgaengig([i]) },
+    notiz = o && !vorher.o.toLowerCase().includes(o.toLowerCase()),
+    menge = notiz && !q ? vorher.q : mengenAddieren(vorher.q, q);
+  if (notiz) i.o = alsText(vorher.o ? vorher.o + ", " + o : o, GRENZEN.note);
+  if (menge) i.q = menge;
+  vorher.neu = (i.q || "") !== vorher.q || (i.o || "") !== vorher.o;
+  if (vorher.neu) edited(i);
+  return vorher;
+}
+/* Neu eintragen. Liegt das Produkt noch vom letzten Einkauf im Wagen, wird dieser Eintrag wieder geöffnet. */
+function neuerEintrag(n, q, o, wohin) {
+  const s = geschaeftMit(wohin);
+  let i = inhalt.items.find(
+    i =>
+      !i.x &&
+      i.d &&
+      !geradeAbgehakt.has(i.id) &&
+      geschaeftVon(i) === wohin &&
+      same(i.n, n) &&
+      i.t < now() - FRIST.wiederholt,
+  );
+  if (i) {
+    i.n = n;
+    i.d = false;
+    if (!s || !hatGang(s, i.a)) i.a = gangVermuten(n, wohin);
+    delete i.q;
+    delete i.o;
+    edited(i);
+    i.dt = i.t;
+  } else {
+    platzSchaffen({ inhalt, gedaechtnis });
+    const t = now();
+    i = { id: uid() + uid(), n, a: gangVermuten(n, wohin), s: wohin, d: false, t, ct: t, dt: t };
+    inhalt.items.push(i);
+  }
+  if (q) i.q = q;
+  if (o) i.o = o;
+  return i;
+}
+/* Meldung zu Produkten, die schon auf der Liste standen, und das letzte davon kurz hervorheben */
+function schonDaMelden(l) {
+  const { i, q } = l[l.length - 1],
+    neu = l.filter(x => x.neu),
+    zurueck = neu.length ? { t: "Rückgängig", f: () => neu.reverse().forEach(x => x.zurueck()) } : null;
+  if (l.length > 1) toast(l.length + " Produkte waren schon vorhanden. Angaben ergänzt", LANG, zurueck);
+  else if (zurueck)
+    toast(
+      "Produkt war schon vorhanden. " + ((i.q || "") !== q ? "Neue Menge: " + i.q : "Notiz: " + i.o),
+      LANG,
+      zurueck,
+    );
+  else toast("Produkt war schon vorhanden. Menge: " + q);
+  hervorgehoben = i.id;
+  setTimeout(() => {
+    hervorgehoben = null;
+    const r = rowEl(i.id);
+    if (r) r.querySelector(".it").classList.remove("hi");
+  }, TAKT.hervor);
+}
+const alsGeloescht = i => {
+  i.x = 1;
+  touch(i);
+};
 /* Löschen mit Rückgängig */
-function del(l,msg){
-  if(!l.length)return;
-  const u=undoer(l);l.forEach(kill);EX=null;save();render();
-  toast(msg||(l.length>1?l.length+" Produkte entfernt":l[0].n+" gelöscht"),0,{t:"Rückgängig",f:u});
+function loeschen(l, msg) {
+  if (!l.length) return;
+  const u = rueckgaengig(l, true);
+  l.forEach(alsGeloescht);
+  aufgeklappt = null;
+  save();
+  render();
+  toast(msg || (l.length > 1 ? l.length + " Produkte entfernt" : l[0].n + " gelöscht"), 0, { t: "Rückgängig", f: u });
 }
-/* Merkt sich den Zustand von Einträgen und gibt eine Funktion zurück, die ihn wiederherstellt */
-function undoer(items){
-  const c=L,b=items.map(i=>({...i}));
-  return()=>{
-    if(L!==c)return;
-    b.forEach(o=>{const x=S.items.find(y=>y.id===o.id);if(!x)return;const t=newer(x.t);Object.keys(x).forEach(k=>delete x[k]);Object.assign(x,o,{t})});
-    save();render();
+/* Merkt sich Einträge und gibt eine Funktion zurück, die sie wiederherstellt. Der Haken bleibt, wie er dann ist: Den kann
+   inzwischen jemand anderes gesetzt haben. Nach dem Löschen (nurX) gilt das auch für Menge und Notiz. */
+function rueckgaengig(items, nurX) {
+  const c = liste,
+    b = items.map(i => ({ ...i }));
+  return () => {
+    if (liste !== c) return;
+    b.forEach(o => {
+      const x = inhalt.items.find(y => y.id === o.id);
+      if (!x) return;
+      if (o.x) x.x = 1;
+      else delete x.x;
+      touch(x);
+      if (nurX) return;
+      ["n", "a", "s", "q", "o"].forEach(k => {
+        if (o[k] === undefined) delete x[k];
+        else x[k] = o[k];
+      });
+      x.ct = x.t;
+    });
+    save();
+    render();
   };
 }
 /* Abhaken: bleibt drei Sekunden an seinem Platz, dann rutscht alles gemeinsam nach unten */
-let ht;
+let hakenTimer;
 /* ---- Laufweg lernen ----
-   S.way je Geschäft, nur auf diesem Gerät: c = Gänge des laufenden Einkaufs in der Reihenfolge des Abhakens, ct = letzter Haken,
+   inhalt.way je Geschäft, nur auf diesem Gerät: c = Gänge des laufenden Einkaufs in der Reihenfolge des Abhakens, ct = letzter Haken,
    l = die letzten Einkäufe, no = abgelehnter Vorschlag */
-const wayOf=s=>S.way[s.id]||(S.way[s.id]={c:[],ct:0,l:[],no:""});
-function wayTick(i){
-  const s=st(sid(i));if(!s.s||!has(s,i.a))return;
-  const w=wayOf(s);if(w.c.length&&now()-w.ct>CFG.frist.einkauf)wayEnd(s);
-  if(!w.c.includes(i.a))w.c.push(i.a);w.ct=now();
+const laufwegVon = s => inhalt.way[s.id] || (inhalt.way[s.id] = { c: [], ct: 0, l: [], no: "" });
+function laufwegMerken(i) {
+  const s = geschaeftMit(geschaeftVon(i)),
+    g = gangVon(i);
+  if (!g) return;
+  const w = laufwegVon(s);
+  if (w.c.length && now() - w.ct > FRIST.einkauf) einkaufBeenden(s);
+  if (!w.c.includes(g)) w.c.push(g);
+  w.ct = now();
 }
 /* Einkauf zu Ende: Er zählt ab drei verschiedenen Gängen */
-function wayEnd(s){const w=S.way[s.id];if(!w)return;if(w.c.length>2)w.l=[...w.l,w.c].slice(-5);w.c=[]}
-function wayTip(s){const w=s.s&&S.way[s.id],r=w&&w.l.length>2&&laufweg(s.aisles.map(a=>a.id),w.l);return r&&r.neu.join()!==w.no?r:null}
-function wayGo(yes){
-  const s=S.stores.find(x=>(S.view==="all"||S.view===x.id)&&wayTip(x));if(!s)return;
-  const w=wayOf(s),r=wayTip(s),old=s.aisles.slice(),c=L;w.l=[];
-  if(!yes){w.no=r.neu.join();save(true);render();return}
-  s.aisles=r.neu.map(id=>old.find(a=>a.id===id));touch(s);save();render();
-  toast(s.name+" ist neu sortiert",0,{t:"Rückgängig",f:()=>{if(L!==c||st(s.id)!==s)return;s.aisles=old;w.no=r.neu.join();touch(s);save();render()}});
+function einkaufBeenden(s) {
+  const w = inhalt.way[s.id];
+  if (!w) return;
+  if (w.c.length >= LAUFWEG.gaenge) w.l = [...w.l, w.c].slice(-LAUFWEG.einkaeufe);
+  w.c = [];
 }
-function tick(i){
-  i.d=!i.d;touch(i);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
-  if(i.d){HOLD.add(i.id);WK.go();wayTick(i)}else HOLD.delete(i.id);
-  save();render();clearTimeout(ht);ht=setTimeout(settle,CFG.takt.abgehakt);
+function laufwegVorschlag(s) {
+  const w = s.s && inhalt.way[s.id],
+    r =
+      w &&
+      w.l.length >= LAUFWEG.gleich &&
+      laufweg(
+        s.aisles.map(a => a.id),
+        w.l,
+      );
+  return r && r.neu.join() !== w.no ? r : null;
 }
-function settle(){
-  if(!HOLD.size)return;
-  if(SW&&SW.on){ht=setTimeout(settle,600);return}
-  HOLD.forEach(id=>{const r=rowEl(id);if(r&&EX!==id)r.classList.add("lv")});
-  setTimeout(()=>{HOLD.clear();S.stores.forEach(s=>{if(!S.items.some(i=>!i.x&&!i.d&&sid(i)===s.id))wayEnd(s)});save(true);render();if(!vis().some(i=>!i.d))WK.end()},260);
+function laufwegAntwort(yes) {
+  const s = inhalt.stores.find(x => (inhalt.view === "all" || inhalt.view === x.id) && laufwegVorschlag(x));
+  if (!s) return;
+  const w = laufwegVon(s),
+    r = laufwegVorschlag(s),
+    old = s.aisles.slice(),
+    c = liste;
+  w.l = [];
+  if (!yes) {
+    w.no = r.neu.join();
+    save(true);
+    render();
+    return;
+  }
+  s.aisles = r.neu.map(id => old.find(a => a.id === id));
+  sorted(s);
+  save();
+  render();
+  toast(s.name + " ist neu sortiert", 0, {
+    t: "Rückgängig",
+    f: () => {
+      if (liste !== c || geschaeftMit(s.id) !== s) return;
+      s.aisles = old;
+      w.no = r.neu.join();
+      sorted(s);
+      save();
+      render();
+    },
+  });
 }
-/* Bildschirm beim Einkaufen anlassen: ab dem ersten Haken, bis alles abgehakt ist oder 20 Minuten nichts passiert */
-const WK={s:null,on:false,tm:0,
-  go(){WK.on=true;clearTimeout(WK.tm);WK.tm=setTimeout(WK.end,CFG.takt.bildschirm);WK.req()},
-  async req(){
-    if(!WK.on||WK.s||document.hidden||!navigator.wakeLock)return;
-    try{const l=await navigator.wakeLock.request("screen");if(!WK.on||WK.s){l.release();return}WK.s=l;l.addEventListener("release",()=>{if(WK.s===l){WK.s=null;stat()}});stat()}catch(e){}
+/* ---- Wieder einkaufen ----
+   Merkt sich, was im Wagen liegt, egal wer es abgehakt hat. Läuft vor jedem Speichern, Bekanntes zählt nicht noch einmal. */
+function kaeufeMerken(j) {
+  j.items
+    .filter(i => i.d)
+    .sort((a, b) => a.dt - b.dt)
+    .forEach(i => kaufMerken(j.kauf, i.n, geschaeftVon(i, j), i.dt));
+}
+/* Haken wieder weg: Das war kein Einkauf */
+function kaufVergessen(i) {
+  const k = clean(i.n).toLowerCase(),
+    e = inhalt.kauf[k];
+  if (!Array.isArray(e) || e.at(-1) !== i.dt) return;
+  e.pop();
+  if (e.length < 3) delete inhalt.kauf[k];
+}
+/* Regelmäßig Gekauftes, das wieder fällig ist und nicht auf der Liste steht, das Überfälligste zuerst. Es zählen ganze Tage,
+   sonst entschiede die Reihenfolge beim Abhaken. Nicht während des Einkaufs. */
+function wiederEinkaufen() {
+  const jetzt = now(),
+    da = new Set(inhalt.items.filter(i => !i.x && !i.d).map(i => clean(i.n).toLowerCase()));
+  if (jetzt - inhalt.kaufZu < FRIST.ausgeblendet) return [];
+  if (sichtbare().some(i => i.d && jetzt - i.dt < FRIST.einkauf)) return [];
+  return Object.entries(inhalt.kauf)
+    .map(([k, [n, s, ...z]]) => {
+      const tage = da.has(k) ? 0 : rhythmus(z, jetzt);
+      return {
+        k,
+        n,
+        s: geschaeftMit(s) ? s : inhalt.sel,
+        tage,
+        faellig: tage && Math.round((jetzt - z.at(-1)) / TAG) / tage,
+      };
+    })
+    .filter(x => x.tage && (inhalt.view === "all" || inhalt.view === x.s))
+    .sort((a, b) => b.faellig - a.faellig || a.n.localeCompare(b.n, "de"))
+    .slice(0, GRENZEN.vorschlaege);
+}
+function tick(i) {
+  if (i.d) kaufVergessen(i);
+  i.d = !i.d;
+  ticked(i);
+  try {
+    navigator.vibrate && navigator.vibrate(10);
+  } catch (_) {}
+  if (i.d) {
+    geradeAbgehakt.add(i.id);
+    bildschirm.go();
+    laufwegMerken(i);
+  } else geradeAbgehakt.delete(i.id);
+  save();
+  render();
+  clearTimeout(hakenTimer);
+  hakenTimer = setTimeout(settle, TAKT.abgehakt);
+}
+function settle() {
+  if (!geradeAbgehakt.size) return;
+  if (wischen && wischen.on) {
+    hakenTimer = setTimeout(settle, 600);
+    return;
+  }
+  geradeAbgehakt.forEach(id => {
+    const r = rowEl(id);
+    if (r && aufgeklappt !== id) r.classList.add("lv");
+  });
+  setTimeout(() => {
+    geradeAbgehakt.clear();
+    inhalt.stores.forEach(s => {
+      if (!inhalt.items.some(i => !i.x && !i.d && geschaeftVon(i) === s.id)) einkaufBeenden(s);
+    });
+    save(true);
+    render();
+    if (!sichtbare().some(i => !i.d)) bildschirm.end();
+  }, 260);
+}
+/* Bildschirm beim Einkaufen anlassen: ab dem ersten Haken, bis alles abgehakt ist oder lange nichts passiert (TAKT.bildschirm) */
+const bildschirm = {
+  s: null,
+  on: false,
+  tm: 0,
+  go() {
+    bildschirm.on = true;
+    clearTimeout(bildschirm.tm);
+    bildschirm.tm = setTimeout(bildschirm.end, TAKT.bildschirm);
+    bildschirm.req();
   },
-  end(){WK.on=false;clearTimeout(WK.tm);const l=WK.s;WK.s=null;if(l)l.release().catch(()=>{});stat()}
+  async req() {
+    if (!bildschirm.on || bildschirm.s || document.hidden || !navigator.wakeLock) return;
+    try {
+      const l = await navigator.wakeLock.request("screen");
+      if (!bildschirm.on || bildschirm.s) {
+        l.release();
+        return;
+      }
+      bildschirm.s = l;
+      l.addEventListener("release", () => {
+        if (bildschirm.s === l) {
+          bildschirm.s = null;
+          standZeigen();
+        }
+      });
+      standZeigen();
+    } catch (e) {}
+  },
+  end() {
+    bildschirm.on = false;
+    clearTimeout(bildschirm.tm);
+    const l = bildschirm.s;
+    bildschirm.s = null;
+    if (l) l.release().catch(() => {});
+    standZeigen();
+  },
 };

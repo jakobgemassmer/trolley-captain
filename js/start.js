@@ -1,39 +1,137 @@
 /* Start der App und Ereignisse des Browsers. Wird als Letztes geladen */
-$("start").onclick=e=>{
-  const b=e.target.closest("button");if(!b)return;
-  if(b.id==="mk"){CNEW=true;openList(newSec(),{S:fin({ob:1})});return}
-  if(b.id==="opn"){scanSheet();return}
-  if(b.id==="abs"){aboutSheet();return}
+$("start").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.id === "mk") {
+    CNEW = true;
+    openList(neuerSchluessel(), { inhalt: aufbereiten({ ob: 1 }) });
+    return;
+  }
+  if (b.id === "opn") {
+    scanSheet();
+    return;
+  }
+  if (b.id === "abs") {
+    aboutSheet();
+    return;
+  }
 };
-addEventListener("hashchange",()=>{const s=parseSecret(location.hash);if(!s||(L&&s===L.sec))return;closeSheet();openLink(location.hash)});
-addEventListener("storage",e=>{if(e.key===SK.listen)LX=lxRead()});
-/* Regelmäßig nachsehen. Steht die Echtzeit-Verbindung, genügt das viel seltener. */
-setInterval(()=>{if(L&&!document.hidden&&!(RT.ok&&net==="ok"&&now()-OKT<CFG.takt.mitEchtzeit))sync()},CFG.takt.nachsehen);
-document.addEventListener("visibilitychange",()=>{
-  if(document.hidden){if(qrOn)closeSheet();RT.close()}else if(L){sync();RT.open();WK.req()}});
-addEventListener("offline",()=>{if(L){net="off";stat()}});
-addEventListener("online",()=>{catLoad();if(L){sync();RT.open()}flushOthers()});
-render();catLoad();
-(async()=>{
-  LS.del("einkauf-gh","tc-cat"); /* Reste früherer Versionen */
-  const h0=location.hash;let hs=parseSecret(h0);
-  if(!hs&&/secret=/.test(h0))toast("Der Link ist ungültig oder der Schlüssel zu kurz",LANG);
-  /* Installierte App auf dem iPhone: Die Startadresse bleibt immer gleich, ihre Listen nur einmal übernehmen */
-  if(IOS&&STANDALONE&&hs){
-    if(LS.get(SK.uebernommen)===h0)hs="";
-    else{
-      addLists(parseSecrets(h0));
-      LS.set(SK.uebernommen,h0);
+addEventListener("hashchange", () => {
+  const s = parseSecret(location.hash);
+  if (!parseUmzug(location.hash) && (!s || (liste && s === liste.sec))) return;
+  closeSheet();
+  openLink(location.hash);
+});
+/* Ein anderer Tab hat etwas gespeichert */
+addEventListener("storage", e => {
+  if (e.key === SPEICHERNAMEN.farben) farbenZeigen();
+  if (e.key === SPEICHERNAMEN.uhr) uhrUmstellen(Number(e.newValue) || 0, false);
+  if (e.key === SPEICHERNAMEN.listen) {
+    verzeichnis = verzeichnisLesen();
+    if (aktuell !== null && !entry(aktuell)) dropList(aktuell);
+  }
+  if (aktuell !== null && e.key === speicherListe(aktuell)) {
+    const mehr = tabHolen();
+    if (mehr !== null) {
+      if (mehr) save(true);
+      render();
     }
   }
-  const e0=entry(CK);
-  if(hs)await openLink(h0);
-  else if(e0)await openList(e0.sec);
-  else document.body.classList.add("st");
-  ibShow();setTimeout(()=>{flushOthers();sweep()},4000);
+});
+/* Regelmäßig nachsehen. Steht die Echtzeit-Verbindung, genügt das viel seltener. */
+setInterval(() => {
+  if (liste && !document.hidden && !(echtzeit.ok && netz === "ok" && dauer() - letzterAbgleich < TAKT.mitEchtzeit))
+    sync();
+}, TAKT.nachsehen);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (qrOn) closeSheet();
+    echtzeit.close();
+  } else if (liste) {
+    render(); /* „Wieder einkaufen“ hängt vom Tag ab */
+    sync();
+    echtzeit.open();
+    bildschirm.req();
+  }
+});
+addEventListener("offline", () => {
+  if (liste) {
+    netz = "off";
+    standZeigen();
+  }
+});
+addEventListener("online", () => {
+  katalogLaden();
+  if (liste) {
+    sync();
+    echtzeit.open();
+  }
+  flushOthers();
+});
+render();
+katalogLaden();
+(async () => {
+  speicher.del("einkauf-gh", "tc-cat", "tc-del"); /* Reste früherer Versionen */
+  const h0 = location.hash;
+  let hs = parseSecret(h0) || parseUmzug(h0);
+  if (!hs && /secret=/.test(h0)) toast("Der Link ist ungültig oder der Schlüssel zu kurz", LANG);
+  /* Installierte App auf dem iPhone: Die Startadresse bleibt immer gleich, ihre Listen nur einmal übernehmen */
+  const eigene = IOS && STANDALONE;
+  if (eigene && speicher.get(SPEICHERNAMEN.uebernommen) === h0) hs = "";
+  const e0 = entry(aktuell);
+  if (!e0 && (!hs || parseUmzug(h0))) document.body.classList.add("st");
+  const offen = hs ? await openLink(h0, eigene) : false;
+  if (offen === true && eigene) speicher.set(SPEICHERNAMEN.uebernommen, h0);
+  if (offen === false && !liste) {
+    if (e0) await openList(e0.sec);
+    else document.body.classList.add("st");
+  }
+  bannerZeigen();
+  setTimeout(flushOthers, TAKT.andere);
+  setTimeout(restSheet, TAKT.rest);
 })();
-try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-/* Offline-Speicher. Bleibt die App lange offen, sucht sie höchstens stündlich nach einer neuen Version. */
-if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{
-  let t=now();document.addEventListener("visibilitychange",()=>{if(!document.hidden&&now()-t>CFG.takt.version){t=now();r.update().catch(()=>{})}});
-}).catch(()=>{}));
+try {
+  navigator.storage && navigator.storage.persist && navigator.storage.persist();
+} catch (e) {}
+/* ---- Offline-Speicher und neue Versionen ----
+   Eine neue Version lädt im Hintergrund. Sie übernimmt beim nächsten Start, oder wenn man nach einer Pause zurückkommt und gerade
+   nichts offen ist. Bleibt die App lange offen, sucht sie höchstens stündlich danach. */
+const nichtsOffen = () =>
+  !document.body.classList.contains("so") &&
+  !$("in").value.trim() &&
+  !aufgeklappt &&
+  !(document.activeElement && document.activeElement.tagName === "INPUT") &&
+  !ungesichert.has(gedaechtnis);
+if ("serviceWorker" in navigator) {
+  const sw = navigator.serviceWorker,
+    /* Fehlt etwas im Offline-Speicher, lädt sw.js es nach */
+    pruefen = () => sw.controller && sw.controller.postMessage("pruefen");
+  let neueVersion = false,
+    weg = 0,
+    gesucht = Date.now();
+  if (sw.controller)
+    sw.addEventListener("controllerchange", () => {
+      neueVersion = true;
+    });
+  addEventListener("load", () =>
+    sw
+      .register("sw.js")
+      .then(pruefen)
+      .catch(e => fehlerMerken("Offline-Speicher", e)),
+  );
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) {
+      weg = Date.now();
+      return;
+    }
+    if (neueVersion && Date.now() - weg > TAKT.pause && nichtsOffen()) {
+      location.reload();
+      return;
+    }
+    pruefen();
+    if (Date.now() - gesucht < TAKT.version) return;
+    gesucht = Date.now();
+    const r = await sw.getRegistration().catch(() => null);
+    if (r) r.update().catch(() => {});
+  });
+}

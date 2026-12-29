@@ -11,7 +11,8 @@ create or replace function pg_temp.scheitert(was text,q text,grund text) returns
 alter table public.items disable trigger items_guard_trg;
 insert into public.items select repeat('a',64),'i'||n,repeat('x',40),false,now(),1 from generate_series(1,3000) n;
 insert into public.items values(repeat('b',64),'i1',repeat('x',40),false,now()-interval '25 months',1),(repeat('b',64),'i2',repeat('x',40),true,now()-interval '25 months',1),
-  (repeat('c',64),'i1',repeat('x',40),false,now()-interval '25 months',1),(repeat('c',64),'p1',repeat('x',40),false,now()-interval '1 month',1),(repeat('c',64),'i2',repeat('x',40),true,now()-interval '31 days',1);
+  (repeat('c',64),'i1',repeat('x',40),false,now()-interval '25 months',1),(repeat('c',64),'p1',repeat('x',40),false,now()-interval '1 month',1),(repeat('c',64),'i2',repeat('x',40),true,now()-interval '31 days',1),
+  (repeat('f',64),'u0',repeat('x',16000),true,now()-interval '31 days',1);
 alter table public.items enable trigger items_guard_trg;
 set role anon;
 /* Ohne Kopf und mit fremdem Kopf sieht man nichts */
@@ -28,20 +29,47 @@ select pg_temp.gleich('neuere Änderung',(select t from public.items where data=
 select pg_temp.scheitert('Produkt zu groß','insert into public.items(list_id,id,data) values(repeat(''d'',64),''i2'',repeat(''x'',4097))','items_data_len');
 select pg_temp.scheitert('Name zu groß','insert into public.items(list_id,id,data) values(repeat(''d'',64),''mname'',repeat(''x'',1025))','items_data_len');
 insert into public.items(list_id,id,data) values(repeat('d',64),'s1',repeat('x',16384));
+/* Umzug auf ein neues Gerät: Das Paket trägt von Anfang an den Löschvermerk und wird nach dem Abholen geleert (Liste d ist die neue Liste) */
+insert into public.items(list_id,id,data,deleted,t) values(repeat('d',64),'u0',repeat('x',16000),true,1);
+select pg_temp.gleich('Paket lesbar',(select count(*) from public.items where id='u0' and length(data)=16000),1);
+insert into public.items(list_id,id,data,deleted,t) values(repeat('d',64),'u0',repeat('x',40),true,2) on conflict(list_id,id) do update set data=excluded.data,deleted=excluded.deleted,t=excluded.t;
+select pg_temp.gleich('Paket geleert',(select count(*) from public.items where id='u0' and length(data)=40),1);
 /* Volle Liste: Neues scheitert, Ändern und Löschen gehen */
 select pg_temp.liste('a');
 select pg_temp.scheitert('volle Liste','insert into public.items(list_id,id,data) values(repeat(''a'',64),''i3001'',repeat(''x'',40))','voll');
 insert into public.items(list_id,id,data,deleted,t) values(repeat('a',64),'i1',repeat('x',40),true,2) on conflict(list_id,id) do update set data=excluded.data,deleted=excluded.deleted,t=excluded.t;
 select pg_temp.gleich('Löschvermerk in voller Liste',(select count(*) from public.items where deleted),1);
-/* Löschen darf man nur alte Löschvermerke */
-select pg_temp.liste('c');
-delete from public.items;
-select pg_temp.gleich('nur alter Löschvermerk weg',(select count(*) from public.items),2);
-/* Aufräumen entfernt nur die Liste, die 24 Monate niemand benutzt hat */
+/* Höchstens 100 große Zeilen je Liste, auch wenn eine kleine Zeile später wächst. Kleine Zeilen gehen weiter. */
+select pg_temp.liste('d');
+insert into public.items(list_id,id,data) select repeat('d',64),'s'||n,repeat('x',5000) from generate_series(2,100) n;
+select pg_temp.scheitert('101. große Zeile','insert into public.items(list_id,id,data) values(repeat(''d'',64),''s101'',repeat(''x'',5000))','grosse Zeilen');
+insert into public.items(list_id,id,data,t) values(repeat('d',64),'s102',repeat('x',40),1);
+select pg_temp.scheitert('kleine Zeile wächst','update public.items set data=repeat(''x'',5000),t=2 where id=''s102''','grosse Zeilen');
+update public.items set data=repeat('z',6000),t=2 where id='s100';
+select pg_temp.gleich('große Zeile bleibt änderbar',(select count(*) from public.items where data=repeat('z',6000)),1);
+/* Die App selbst darf nichts löschen und den Zähler nicht lesen */
+select pg_temp.scheitert('löschen','delete from public.items','permission denied');
+select pg_temp.scheitert('Zähler lesen','select * from public.neue_listen','permission denied');
+/* Höchstens 100 neue Listen je Stunde. Eine Liste zählt einmal, auch mit vielen Zeilen. Bestehende Listen laufen weiter. */
+reset role;
+select pg_temp.gleich('neue Listen gezählt',(select sum(anzahl) from public.neue_listen),1);
+update public.neue_listen set anzahl=100;
+set role anon;
+select pg_temp.liste('e');
+select pg_temp.scheitert('101. neue Liste','insert into public.items(list_id,id,data) values(repeat(''e'',64),''i1'',repeat(''x'',40))','keine neuen Listen');
+select pg_temp.liste('d');
+insert into public.items(list_id,id,data) values(repeat('d',64),'i5',repeat('x',40));
+reset role;
+insert into public.neue_listen values(now()-interval '2 days',7);
+set role anon;
+/* Aufräumen entfernt alte Löschvermerke, alte Zähler und die Liste, die 24 Monate niemand benutzt hat */
 select public.aufraeumen();
 reset role;
 select pg_temp.gleich('verwaiste Liste',(select count(*) from public.items where list_id=repeat('b',64)),0);
 select pg_temp.gleich('benutzte Liste',(select count(*) from public.items where list_id=repeat('c',64)),2);
-select pg_temp.gleich('andere Listen',(select count(*) from public.items),3004);
+select pg_temp.gleich('nicht abgeholtes Paket',(select count(*) from public.items where list_id=repeat('f',64)),0);
+select pg_temp.gleich('frische Löschvermerke bleiben',(select count(*) from public.items where deleted),2);
+select pg_temp.gleich('alter Zähler weg',(select count(*) from public.neue_listen),1);
+select pg_temp.gleich('alle Zeilen',(select count(*) from public.items),3000+2+104);
 \o
 \echo Datenbank: alle Prüfungen bestanden

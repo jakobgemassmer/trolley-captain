@@ -2,16 +2,23 @@
   "name": "trolley-captain",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "Gemeinsame Einkaufslisten fürs Handy. Die App selbst braucht keinen Build, dieses Paket dient nur den Tests.",
+  "description": "Gemeinsame Einkaufslisten fürs Handy. Die App selbst braucht keinen Build, dieses Paket dient nur den Tests und der Prüfung des Codes.",
   "scripts": {
     "start": "node tests/server.js",
-    "test": "npm run test:unit && npm run test:e2e",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "npm run lint && npm run test:unit && npm run test:e2e",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "1.63.0",
-    "axe-core": "^4.14.1"
+    "axe-core": "^4.14.1",
+    "eslint": "^10.17.0",
+    "espree": "^11.2.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
   },
   "engines": {
     "node": ">=22"

@@ -6,8 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f3f5f1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1411" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f5f1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Trolley Captain">
@@ -17,6 +16,13 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 <title>Trolley Captain</title>
+<script src="js/config/grund.js"></script>
+<script src="js/config/server.js"></script>
+<script src="js/config/zeiten.js"></script>
+<script src="js/config/grenzen.js"></script>
+<script src="js/config/bedienung.js"></script>
+<script src="js/config/namen.js"></script>
+<script src="js/farben.js"></script>
 </head>
 <body>
 <header><div class="hl"><h1><button id="ln" aria-haspopup="dialog"><span id="lnt">Einkaufsliste</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></h1><div id="sub"><span id="sb1"></span><b id="sb2"></b><button id="wk" hidden aria-label="Der Bildschirm bleibt an"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button><button id="cl" hidden><span aria-hidden="true">☁️</span><svg viewBox="0 0 12 12" aria-hidden="true"><path class="hf" d="M2.5 2.5l7 7M9.5 2.5l-7 7"/><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></div></div><div class="hb"><button class="gear" id="shr" aria-label="Personen und Teilen"></button><button class="gear" id="gear" aria-label="Einstellungen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div>
@@ -24,20 +30,23 @@
 <div class="pr"><div id="prog"></div></div>
 <nav id="tabs" aria-label="Geschäfte"></nav>
 <aside id="ib" aria-label="Als App installieren" hidden><img src="icons/icon-192.png" width="46" height="46" alt=""><span id="ibt"><b>Als App nutzen</b>Auch ohne Netz</span><button id="ibi">Installieren</button><button id="ibx" aria-label="Hinweis schließen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></aside>
+<aside id="sik" class="cd" aria-labelledby="sikh" hidden><h2 id="sikh">Liste sichern</h2><p id="sikt"></p><div><button id="siki">Als App installieren</button><button id="sikl" class="no">Link an mich senden</button></div><button id="sikx" aria-label="Später erinnern"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></aside>
 <main id="list"></main>
-<div class="bar" role="region" aria-label="Eintragen"><div class="bub in" id="cq" role="note" hidden><b>Menge gleich mitschreiben</b><p>Zum Beispiel „Hackfleisch 500 g“ oder „6 Eier“. Mehrere Produkte trennst du mit Komma. Später genügt ein Tipp auf die Menge, um sie zu ändern.</p><button id="cqk">OK</button></div><div id="tg" class="tg"></div><div id="sg" class="sg"></div><div class="ir"><input id="in" placeholder="Produkt hinzufügen…" aria-label="Produkt hinzufügen" enterkeyhint="done" autocapitalize="sentences" autocomplete="off"><button id="add" aria-label="Hinzufügen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div></div>
+<div class="bar" role="region" aria-label="Eintragen"><div class="bub in" id="cq" role="note" hidden><b>Menge gleich mitschreiben</b><p>Zum Beispiel „Hackfleisch 500 g“ oder „6 Eier“. Mehrere Produkte trennst du mit Komma. Später genügt ein Tipp auf die Menge, um sie zu ändern.</p><button id="cqk">OK</button></div><div id="tg" class="tg" role="group" aria-label="Geschäft wählen" hidden></div><div id="sg" class="sg"></div><div class="ir"><div class="inw"><button id="tb" aria-controls="tg" aria-expanded="false" hidden><span id="tbn"></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><input id="in" placeholder="Produkt hinzufügen…" aria-label="Produkt hinzufügen" enterkeyhint="done" autocapitalize="sentences" autocomplete="off"></div><button id="add" aria-label="Hinzufügen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div></div>
 <main id="start"><div class="hero"><svg class="ic big" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.7a1.5 1.5 0 0 0 1.5-1.1L21 7H6"/></svg><h1>Trolley Captain</h1><p>Eine gemeinsame Einkaufsliste ohne Konto. Die Einträge werden auf deinem Gerät verschlüsselt, bevor sie gespeichert werden.</p></div><button class="fin" id="mk">Neue Liste erstellen</button><button class="add2" id="opn">Geteilte Liste öffnen</button><p class="hint">Mit dem QR-Code oder Link einer anderen Person</p><button class="skip ul" id="abs">Über &amp; Datenschutz</button></main>
 <div id="ov"></div>
 <div id="sh" role="dialog" aria-modal="true" aria-label="Fenster" tabindex="-1"></div>
 <div id="ts" role="status" aria-live="polite"></div>
-<script src="js/config.js"></script>
+<script src="js/protokoll.js"></script>
 <script src="js/kern.js"></script>
 <script src="js/qr.js"></script>
 <script src="js/katalog.js"></script>
+<script src="js/rezept.js"></script>
 <script src="js/speicher.js"></script>
 <script src="js/krypto.js"></script>
 <script src="js/abgleich.js"></script>
 <script src="js/listen.js"></script>
+<script src="js/umzug.js"></script>
 <script src="js/produkte.js"></script>
 <script src="js/ansicht.js"></script>
 <script src="js/fenster.js"></script>
