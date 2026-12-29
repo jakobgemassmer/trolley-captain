@@ -8,7 +8,7 @@ const ctx = vm.createContext({ TextEncoder });
 for (const f of ["config.js", "kern.js", "qr.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../../js", f), "utf8"), ctx);
 const K = vm.runInContext(
-  "({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,zeit,qrMatrix,qrSvg})",
+  "({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,kaufMerken,rhythmus,rhythmusText,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,zeit,qrMatrix,qrSvg})",
   ctx,
 );
 const known = names => {
@@ -453,4 +453,40 @@ test("Link mit mehreren Listen lesen", () => {
   same(K.parseSecrets(`https://x.example/#secret=${a}&also=${b}.${c}.kurz.${b}`), [a, b, c]);
   same(K.parseSecrets(a), [a]);
   same(K.parseSecrets("#also=" + b), []);
+});
+
+test("Wieder dran: Rhythmus aus den letzten Einkäufen", () => {
+  const T = 864e5,
+    tage = (...l) => l.map(x => x * T);
+  for (const [z, jetzt, r] of [
+    [tage(0, 7, 14), 21, 7],
+    [tage(0, 7, 14), 20, 7],
+    [tage(0, 7, 14), 17, 0] /* noch nicht fällig */,
+    [tage(0, 7, 14), 40, 0] /* zu lange her, wird wohl nicht mehr gekauft */,
+    [tage(0, 7), 14, 0] /* zu wenige Einkäufe */,
+    [tage(0, 6, 14, 20, 28), 35, 8],
+    [tage(0, 7, 60, 67, 74), 81, 7] /* einmal Urlaub */,
+    [tage(0, 1, 40, 43, 90), 120, 0] /* unregelmäßig */,
+    [tage(0, 1, 2, 3), 4, 0] /* täglich braucht keine Erinnerung */,
+    [tage(0, 60, 120), 180, 0],
+  ])
+    assert.equal(K.rhythmus(z, jetzt * T), r, z.map(x => x / T) + " am Tag " + jetzt);
+  assert.equal(K.rhythmusText(7), "etwa jede Woche");
+  assert.equal(K.rhythmusText(14), "etwa alle zwei Wochen");
+  const kauf = {};
+  for (const [n, t] of [
+    ["Milch?", 1],
+    ["milch", 1.2],
+    ["Milch", 8],
+    ["Milch", 3],
+    ["???", 1],
+    ["constructor", 1],
+  ])
+    K.kaufMerken(kauf, n, "s1", t * T);
+  same(kauf, { milch: ["Milch", "s1", T, 8 * T] }, "zwölf Stunden zählen einmal, Älteres nicht nachträglich");
+  for (let n = 9; n < 20; n++) K.kaufMerken(kauf, "Milch", "s2", n * T);
+  assert.equal(kauf.milch.length, 8);
+  for (let n = 0; n < 400; n++) K.kaufMerken(kauf, "Produkt " + n, "s1", (30 + n) * T);
+  assert.equal(Object.keys(kauf).length, 300);
+  assert.ok(!kauf.milch && kauf["produkt 399"], "das am längsten nicht Gekaufte fällt weg");
 });

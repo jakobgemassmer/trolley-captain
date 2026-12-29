@@ -11,19 +11,19 @@ async function anfrage(l, q, o = {}) {
   uhrStellen(Date.parse(r.headers.get("Date")), t, Date.now());
   return r;
 }
-/* Geht die Uhr dieses Geräts falsch, rechnet die App mit der Zeit des Servers. Er nennt sie auf die Sekunde genau.
-   Lief die Uhr voraus, bekommen Änderungen, die noch nicht gesendet sind, die richtige Zeit. Sonst würden sie später
-   jede Änderung der anderen schlagen. */
+/* Geht die Uhr dieses Geräts falsch, rechnet die App mit der Zeit des Servers. Er nennt sie auf die Sekunde genau. */
 function uhrStellen(server, von, bis) {
   if (!server) return;
-  const ab = Math.round(server + 500 - (von + bis) / 2),
-    alt = uhrFehler;
+  const ab = Math.round(server + 500 - (von + bis) / 2);
   uhrFehler = Math.abs(ab) > CFG.takt.uhr ? ab : 0;
-  if (uhrFehler - alt > -CFG.takt.uhr || !liste) return;
+}
+/* Lief die Uhr voraus, bekommen Änderungen, die noch nicht gesendet sind, die richtige Zeit. Sonst würden sie später
+   jede Änderung der anderen schlagen. */
+function zeitenRichten({ inhalt, gedaechtnis }) {
   const t = now(),
     zurueck = (o, k, ...teile) => {
       const da = gedaechtnis.k[k];
-      if (!(o.t > t) || da >= o.t) return;
+      if (!(o.t > t + CFG.takt.uhr) || da >= o.t) return;
       o.t = Math.max(t, (da || 0) + 1);
       teile.forEach(x => {
         o[x] = Math.min(o[x], o.t);
@@ -53,16 +53,25 @@ async function zeilenLaden(l, q) {
   } while (n === P && all.length < CFG.server.zeilen);
   return all;
 }
-/* Sync arbeitet immer auf einem festen Satz c={liste,inhalt,gedaechtnis}. Wird währenddessen die Liste gewechselt, bricht er ab. */
-const nochOffen = c => {
-  if (liste !== c.liste) throw { status: 0 };
+/* Der Abgleich arbeitet immer auf einem festen Satz c = {liste, inhalt, gedaechtnis}: der geöffneten Liste oder einer anderen, frisch
+   aus dem Speicher gelesenen. Für beide gilt derselbe Ablauf, siehe abgleichen(). Wird währenddessen eine Liste geöffnet, geschlossen
+   oder verlassen, bricht er ab. */
+const istOffen = c => liste === c.liste;
+const nochGueltig = c => {
+  if (!istOffen(c) && (!c.nebenbei || aktuell === c.liste.k || !entry(c.liste.k))) throw { status: 0 };
 };
+/* Stand nach dem Einarbeiten auf dem Gerät ablegen */
+function behalten(c) {
+  if (istOffen(c)) save(true);
+  else c.text = ablegen(c.liste.k, c.inhalt, c.gedaechtnis, c.text) || c.text;
+}
 const seit = y => {
   const ms = Date.parse(y.cur);
   return ms ? "&updated_at=gt." + encodeURIComponent(new Date(ms - CFG.takt.ueberlappung).toISOString()) : "";
 };
 /* Zeilen vom Server prüfen und entschlüsseln. Unlesbares wird übergangen. */
 async function* entschluesseln(rows, l) {
+  let fehler;
   for (const r of rows) {
     if (!isObj(r) || typeof r.id !== "string" || typeof r.data !== "string" || r.data.length > CFG.server.zeichen)
       continue;
@@ -70,20 +79,22 @@ async function* entschluesseln(rows, l) {
     try {
       o = await unseal(r.id, r.data, l);
     } catch (e) {
+      fehler = e;
       continue;
     }
     if (isObj(o)) yield { rid: r.id, k: r.id[0], id: r.id.slice(1), o, t: alsZeit(o.t), r };
   }
+  if (fehler) fehlerMerken("Zeile unlesbar", fehler);
 }
 /* Entfernt hier, was auf dem Server nicht mehr steht. Eigene Änderungen, die er noch nicht kennt, bleiben. */
-function mitServerVergleichen(ids, y) {
+function mitServerVergleichen(ids, { inhalt, gedaechtnis: y }) {
   if (!ids.has("mlist")) {
     y.k = {};
     return;
   } /* Liste fehlt dort ganz: alles wieder hochladen */
   const lost = (rid, t) => !ids.has(rid) && rid in y.k && t <= y.k[rid];
   inhalt.items = inhalt.items.filter(i => !lost("i" + i.id, i.t));
-  inhalt.stores.filter(s => lost("s" + s.id, s.t || 0)).forEach(s => cutStore(s.id));
+  inhalt.stores.filter(s => lost("s" + s.id, s.t || 0)).forEach(s => cutStore(s.id, inhalt));
   Object.keys(y.k).forEach(k => {
     if (!ids.has(k)) delete y.k[k];
   });
@@ -93,34 +104,36 @@ function mitServerVergleichen(ids, y) {
 async function zeilenPruefen(all, l) {
   const p = { items: [], stores: [], gone: [], ppl: [], learn: [], name: null, gesehen: [], bis: 0 };
   for await (const { rid, k, id, o, t, r } of entschluesseln(all, l)) {
-    if (!KENNUNG.test(id) || (!"islp".includes(k) && rid !== "mname" && rid !== "mlist")) continue;
-    if (rid === "mlist") {
-      if (o.x) throw { gone: { x: o.x, zugang: !!o.r } };
-      continue;
-    }
-    if (t !== Number(r.t)) continue;
-    if (k === "i") {
-      const i = produkt(id, o);
-      if (i) p.items.push({ ...i, ohneMenge: typeof o.q !== "string" });
-    } else if (k === "s") {
-      if (o.x) p.gone.push([id, t]);
-      else if (Array.isArray(o.al)) {
-        const s = geschaeft(id, {
-          ...o,
-          s: o.f,
-          aisles: o.al.map(a => (Array.isArray(a) ? { id: a[0], name: a[1], e: a[2] } : null)),
-        });
-        if (s) p.stores.push(s);
-      }
-    } else if (k === "l") {
-      if (!o.x) p.learn.push([id, o.l, t]);
-    } else if (k === "p") p.ppl.push({ id, n: alsText(o.n, GRENZEN.pname), t, ...(o.x ? { x: 1 } : {}) });
-    else p.name = { n: alsText(o.n, GRENZEN.lname), t };
+    if (rid === "mlist" && o.x) throw { gone: { x: o.x, zugang: !!o.r } };
+    if (rid === "mlist" || !KENNUNG.test(id) || !(rid === "mname" || ZEILE[k]) || t !== Number(r.t)) continue;
+    if (rid === "mname") p.name = { n: alsText(o.n, GRENZEN.lname), t };
+    else ZEILE[k](p, id, o, t);
     p.gesehen.push([rid, t]);
     p.bis = Math.max(p.bis, Date.parse(r.updated_at) || 0);
   }
   return p;
 }
+/* Je Art einer Zeile: i = Produkt, s = Geschäft, l = gelernte Gänge, p = Person */
+const ZEILE = {
+  i(p, id, o) {
+    const i = produkt(id, o);
+    if (i) p.items.push({ ...i, ohneMenge: typeof o.q !== "string" });
+  },
+  s(p, id, o, t) {
+    if (o.x) p.gone.push([id, t]);
+    if (o.x || !Array.isArray(o.al)) return;
+    const aisles = o.al.map(a => (Array.isArray(a) ? { id: a[0], name: a[1], e: a[2] } : null)),
+      s = geschaeft(id, { ...o, s: o.f, aisles });
+    if (s) p.stores.push(s);
+  },
+  l(p, id, o, t) {
+    if (!o.x) p.learn.push([id, o.l, t]);
+  },
+  p(p, id, o, t) {
+    p.ppl.push({ id, n: alsText(o.n, GRENZEN.pname), t, ...(o.x ? { x: 1 } : {}) });
+  },
+};
+/* Neues vom Server laden und einarbeiten */
 async function holen(c) {
   /* Der Server vergisst Löschvermerke nach 30 Tagen. Nach so langer Pause deshalb alles laden und vergleichen.
      Ebenso einmal nach dem Update auf v 2, weil ältere Versionen die gelernten Gänge übergangen haben. */
@@ -132,9 +145,26 @@ async function holen(c) {
       "select=id,data,deleted,t,updated_at" + (full ? "" : seit(y)) + "&order=updated_at.asc,id.asc",
     ),
     p = await zeilenPruefen(all, c.liste);
-  nochOffen(c);
-  if (full) mitServerVergleichen(new Set(all.map(r => r.id)), y);
-  const e = entry(c.liste.k);
+  nochGueltig(c);
+  zeitenRichten(c);
+  if (full) mitServerVergleichen(new Set(all.map(r => r.id)), c);
+  const neu = einarbeiten(c, p, first);
+  if (full || p.gesehen.length) behalten(c);
+  p.gesehen.forEach(([rid, t]) => {
+    y.k[rid] = Math.max(y.k[rid] || 0, t);
+  });
+  const bis = Math.max(p.bis, Date.parse(y.cur) || 0);
+  if (bis) y.cur = new Date(bis).toISOString();
+  y.v = 2;
+  saveSY(c);
+  if (!istOffen(c)) return;
+  if (full || p.gesehen.length) render();
+  if (neu.length) joined(neu);
+}
+/* Geprüfte Zeilen in die Liste übernehmen. Gibt die Namen der Personen zurück, die neu dabei sind. */
+function einarbeiten(c, p, first) {
+  const { inhalt } = c,
+    e = entry(c.liste.k);
   if (p.name && e && p.name.n && p.name.t > e.nt)
     verzeichnisAendern(x => {
       const a = x.l.find(z => z.k === e.k);
@@ -143,27 +173,16 @@ async function holen(c) {
         a.nt = p.name.t;
       }
     });
-  const neu = personenUebernehmen(p.ppl, e, first);
-  if (p.items.length || p.stores.length || p.gone.length) uebernehmen(p);
-  p.learn.forEach(x => gelerntUebernehmen(...x));
+  const neu = personenUebernehmen(inhalt, p.ppl, e, first);
+  if (p.items.length || p.stores.length || p.gone.length) uebernehmen(c, p);
+  p.learn.forEach(x => gelerntUebernehmen(inhalt, ...x));
   /* Platzhalter-Geschäft einer frisch geteilten Liste entfernen, wenn die Liste eigene Geschäfte hat */
-  const sm = first && inhalt.stores.length > 1 && geschaeftMit("sm");
-  if (sm && !sm.t && !p.stores.some(s => s.id === "sm")) dropStore("sm");
-  if (full || p.gesehen.length) {
-    save(true);
-    render();
-  }
-  p.gesehen.forEach(([rid, t]) => {
-    y.k[rid] = Math.max(y.k[rid] || 0, t);
-  });
-  const bis = Math.max(p.bis, Date.parse(y.cur) || 0);
-  if (bis) y.cur = new Date(bis).toISOString();
-  y.v = 2;
-  saveSY(c);
-  if (neu.length) joined(neu);
+  const sm = first && inhalt.stores.length > 1 && geschaeftMit("sm", inhalt);
+  if (sm && !sm.t && !p.stores.some(s => s.id === "sm")) dropStore("sm", inhalt);
+  return neu;
 }
 /* Personen übernehmen. Gibt die Namen derer zurück, die neu dabei sind. */
-function personenUebernehmen(l, e, first) {
+function personenUebernehmen(inhalt, l, e, first) {
   const neu = [];
   l.forEach(({ id, ...p }) => {
     const o = inhalt.ppl[id];
@@ -175,20 +194,25 @@ function personenUebernehmen(l, e, first) {
   return neu;
 }
 /* Geprüfte Produkte und Geschäfte vom Server übernehmen */
-function uebernehmen(p) {
+function uebernehmen(c, p) {
+  geschaefteUebernehmen(c, p);
+  produkteUebernehmen(c, p.items);
+  doppelteVereinen(c.inhalt, new Set(p.items.filter(i => !i.x && !i.d).map(i => i.id)));
+}
+function geschaefteUebernehmen({ inhalt, gedaechtnis }, p) {
   const kopie = s => ({ ...s, aisles: s.aisles.map(a => ({ ...a })) });
   /* erst neue Geschäfte übernehmen, dann gelöschte entfernen */
   p.stores.forEach(s => {
-    if (!geschaeftMit(s.id) && !(inhalt.gone[s.id] >= s.t) && inhalt.stores.length < GRENZEN.stores)
+    if (!geschaeftMit(s.id, inhalt) && !(inhalt.gone[s.id] >= s.t) && inhalt.stores.length < GRENZEN.stores)
       inhalt.stores.push(kopie(s));
   });
   p.gone.forEach(([id, t]) => {
     if (!(inhalt.gone[id] >= t)) inhalt.gone[id] = t;
-    const s = geschaeftMit(id);
-    if (s && t >= (s.t || 0)) cutStore(id);
+    const s = geschaeftMit(id, inhalt);
+    if (s && t >= (s.t || 0)) cutStore(id, inhalt);
   });
   p.stores.forEach(r => {
-    const s = geschaeftMit(r.id);
+    const s = geschaeftMit(r.id, inhalt);
     if (!s) return;
     /* Hat jemand einen Gang angelegt, während hier derselbe Laden sortiert wurde, bleibt er erhalten. Nur aus Zeilen, die dieses
        Gerät noch nicht kannte: Sonst käme ein gerade gelöschter Gang gleich wieder. */
@@ -201,14 +225,17 @@ function uebernehmen(p) {
         if (g) s.aisles.push({ ...g });
       });
   });
-  const by = new Map(inhalt.items.map(i => [i.id, i]));
-  p.items.forEach(({ ohneMenge, ...r }) => {
+}
+function produkteUebernehmen(c, l) {
+  const { inhalt } = c,
+    by = new Map(inhalt.items.map(i => [i.id, i]));
+  l.forEach(({ ohneMenge, ...r }) => {
     const o = by.get(r.id);
     if (o) {
       produktMischen(o, { ...r, v: ohneMenge });
       return;
     }
-    platzSchaffen();
+    platzSchaffen(c);
     if (inhalt.items.length >= GRENZEN.items) return;
     inhalt.items.push(r);
     by.set(r.id, r);
@@ -216,22 +243,21 @@ function uebernehmen(p) {
   });
   /* Produkte gelöschter Geschäfte umziehen. Erst jetzt, sonst würde der Umzug neuere Angaben der anderen überschreiben. */
   inhalt.items.forEach(i => {
-    if (!i.x && inhalt.gone[i.s] && !geschaeftMit(i.s)) {
+    if (!i.x && inhalt.gone[i.s] && !geschaeftMit(i.s, inhalt)) {
       i.s = inhalt.stores[0].id;
-      i.a = gangVermuten(i.n, i.s);
+      i.a = gangVermuten(i.n, i.s, inhalt);
       edited(i);
     }
   });
-  doppelteVereinen(new Set(p.items.filter(i => !i.x && !i.d).map(i => i.id)));
 }
 /* Gleiches Produkt gleichzeitig auf zwei Geräten eingetragen: Alle Geräte behalten denselben Eintrag (kleinste Kennung) */
-function doppelteVereinen(neu) {
+function doppelteVereinen(inhalt, neu) {
   const keep = new Map();
   inhalt.items
     .filter(i => !i.x && !i.d)
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .forEach(i => {
-      const k = geschaeftVon(i) + "|" + (clean(i.n) || i.n).toLowerCase(),
+      const k = geschaeftVon(i, inhalt) + "|" + (clean(i.n) || i.n).toLowerCase(),
         o = keep.get(k);
       if (!o) {
         keep.set(k, i);
@@ -348,13 +374,12 @@ function melden(inhalt, e) {
 }
 /* Vergessenes im Wagen verschwindet nach sieben Tagen. Der Zeitstempel rückt nur um eins vor: So gewinnt jede echte
    Änderung, die ein anderes Handy inzwischen gemacht hat. */
-function wagenAufraeumen() {
+function wagenAufraeumen(inhalt) {
   const l = inhalt.items.filter(i => !i.x && i.d && !geradeAbgehakt.has(i.id) && i.t < now() - CFG.frist.erledigt);
   l.forEach(i => {
     i.x = 1;
     i.t++;
   });
-  if (l.length) render();
   return l.length > 0;
 }
 /* Abgleich-Gedächtnis klein halten: Zeilen, die es hier nicht mehr gibt, braucht es nicht */
@@ -364,10 +389,35 @@ function vergessen({ inhalt, gedaechtnis }) {
     if (k[0] === "i" && !ids.has(k)) delete gedaechtnis.k[k];
   });
 }
+/* ---- Ein Durchgang ----
+   Holen, einarbeiten, aufräumen, senden. Für die geöffnete Liste und alle anderen gleich. Gibt zurück, wie viele Zeilen gesendet wurden. */
+async function abgleichen(c) {
+  await holen(c);
+  const e = entry(c.liste.k),
+    dabei = c.inhalt.ppl[e && e.me],
+    alt = wagenAufraeumen(c.inhalt);
+  /* In einer nicht geöffneten Liste meldet sich nur, wer dort schon dabei ist und jetzt anders heißt */
+  const neu = e && (istOffen(c) || (dabei && !dabei.x && dabei.n !== (meinName || ""))) && melden(c.inhalt, e);
+  if (alt || neu) behalten(c);
+  if (alt && istOffen(c)) render();
+  /* Eine Liste, die der Server nicht kennt, legt nur das Öffnen an */
+  if (c.nebenbei && !c.gedaechtnis.cur) return 0;
+  const n = await senden(c);
+  nochGueltig(c);
+  vergessen(c);
+  return n;
+}
+/* Was der Kopf der Liste anzeigt, wenn der Abgleich scheitert */
+function fehlerArt(e) {
+  const s = e && e.status;
+  if (e && e.full) return "full";
+  if (e && e.neu) return "neu";
+  if (s === 401 || s === 403) return "deny";
+  return s === -1 || (s >= 400 && s < 500 && s !== 408 && s !== 429) ? "bad" : "off";
+}
+/* Die geöffnete Liste abgleichen */
 async function sync() {
-  if (!liste) {
-    return;
-  }
+  if (!liste) return;
   if (laeuft) {
     nochmal = true;
     return;
@@ -377,70 +427,57 @@ async function sync() {
   nochmal = false;
   standZeigen();
   try {
-    await holen(c);
-    const e = entry(c.liste.k),
-      old = wagenAufraeumen();
-    if ((e && melden(inhalt, e)) || old) save(true);
-    const n = await senden(c);
-    nochOffen(c);
+    if (await abgleichen(c)) echtzeit.ping();
     netz = "ok";
     letzterAbgleich = dauer();
-    vergessen(c);
-    if (n) echtzeit.ping();
     if (beigetreten) {
       beigetreten = false;
       toast("„" + lname(entry(aktuell)) + "“ ist jetzt bei deinen Listen", MITTEL);
+      restSheet(); /* erst jetzt steht fest, wie die Liste heißt */
     }
   } catch (e) {
-    if (liste !== c.liste) return;
+    if (!istOffen(c)) return;
     if (e && e.gone) {
       await finishDelete(c.liste, e.gone);
       return;
     }
-    const s = e && e.status;
-    netz =
-      e && e.full
-        ? "full"
-        : e && e.neu
-          ? "neu"
-          : s === 401 || s === 403
-            ? "deny"
-            : s === -1 || (s >= 400 && s < 500 && s !== 408 && s !== 429)
-              ? "bad"
-              : "off";
+    fehlerMerken("Abgleich", e);
+    netz = fehlerArt(e);
   }
   laeuft = false;
   standZeigen();
   if (nochmal && liste) setTimeout(sync, 300);
 }
+/* Eine nicht geöffnete Liste abgleichen. immer = auch dann, wenn hier nichts auf das Senden wartet. Klappt es nicht, bleibt alles
+   liegen und der nächste Versuch holt es nach. */
+const unterwegs = new Set();
+async function nebenbeiAbgleichen(e, immer) {
+  if (unterwegs.has(e.k)) return;
+  unterwegs.add(e.k);
+  try {
+    const text = speicher.get(speicherListe(e.k)) || "",
+      c = { liste: { k: e.k, sec: e.sec }, inhalt: ausText(text), gedaechtnis: loadSY(e.k), text, nebenbei: true },
+      m = c.inhalt.ppl[e.me],
+      umbenannt = m && !m.x && m.n !== (meinName || "");
+    if (!immer && (!c.gedaechtnis.cur || !(umbenannt || outbox(c).length))) return;
+    try {
+      const d = await derive(e.sec);
+      c.liste = { ...c.liste, id: d.id, key: d.key };
+      await abgleichen(c);
+    } catch (x) {
+      if (!x || !x.gone) fehlerMerken("Abgleich nebenbei", x);
+      else if (entry(e.k) && aktuell !== e.k) await finishDelete(c.liste, x.gone);
+    }
+  } finally {
+    unterwegs.delete(e.k);
+  }
+}
 /* Nicht geöffnete Listen: noch nicht gesendete Änderungen nachreichen */
 async function flushOthers() {
   for (const e of verzeichnis.l.slice()) {
-    if (e.k === aktuell) continue;
-    if (e.rm) {
-      await retire(e);
-      continue;
-    }
-    try {
-      const s = load(e.k),
-        y = loadSY(e.k),
-        m = s.ppl[e.me];
-      if (m && !m.x && m.n !== (meinName || "")) {
-        melden(s, e);
-        speicher.set(speicherListe(e.k), s);
-      }
-      const c = { liste: { k: e.k, sec: e.sec }, inhalt: s, gedaechtnis: y };
-      if (!y.cur || !outbox(c).length) continue;
-      const d = await derive(e.sec);
-      if (e.k === aktuell) continue;
-      c.liste = { k: e.k, sec: e.sec, id: d.id, key: d.key };
-      const g = await loeschvermerk(c.liste);
-      if (g) {
-        await finishDelete(c.liste, g);
-        continue;
-      }
-      await senden(c);
-    } catch (x) {}
+    if (e.k === aktuell || !entry(e.k)) continue;
+    if (e.rm) await retire(e);
+    else await nebenbeiAbgleichen(e);
   }
 }
 /* Echtzeit: Supabase Realtime Broadcast (Kanal = list_id). Es wird nur "es gab eine Änderung" gemeldet, keine Daten. */

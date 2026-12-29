@@ -199,7 +199,45 @@ const EINHEIT_NACH_WORT = new Map([
 EINHEITEN.forEach(u => u.forEach(w => EINHEIT_NACH_WORT.set(w.toLowerCase().replace(/\.$/, ""), u[0])));
 const ZAHL_RE = "(\\d+(?:[.,]\\d+)?|[½¼¾])",
   EINHEIT_RE = "([a-zäöüß×]+\\.?)";
-/* Deutsche Mengenwörter in Zahlen umschreiben: „halbes Brot“, „1/2 Brot“, „ein Pfund“, „Dutzend“, „10er Pack Eier“, „anderthalb“ */
+/* ---- Sorten, keine Mengen ----
+   „405er Mehl“, „Mehl 405“ und „Mehl T 405“ heißen einheitlich „Mehl Typ 405“, „50er Sonnencreme“ heißt „Sonnencreme LSF 50“ */
+const MEHL = "([a-zäöüß-]*mehl)",
+  MEHLTYP = "(405|550|630|812|997|1050|1150|1370|1600|1700|1740|1800)",
+  SONNE = "(sonnen(?:creme|milch|spray|schutz|öl|gel|lotion)|after ?sun)",
+  LSF = "(6|10|15|20|25|30|50)\\+?";
+const SORTEN = [
+  [new RegExp("(^|\\s)" + MEHLTYP + "(?:er)? " + MEHL + "(?=\\s|$)", "i"), "$1$3 Typ $2"],
+  [
+    new RegExp("(^|\\s)" + MEHL + " \\(?(?:t|typ|type)?\\.? ?" + MEHLTYP + "(?:er)?\\)?(?=[\\s?!]|$)", "i"),
+    "$1$2 Typ $3",
+  ],
+  [new RegExp("(^|\\s)" + LSF + "er " + SONNE + "(?=\\s|$)", "i"), "$1$3 LSF $2"],
+  [new RegExp("(^|\\s)" + SONNE + " " + LSF + "(?:er)?(?=\\s|$)", "i"), "$1$2 LSF $3"],
+];
+const sorteSchreiben = t => SORTEN.reduce((x, [von, zu]) => x.replace(von, zu), t);
+/* „10er“ ist nur bei einer Packung eine Menge: „6er Träger Cola“ oder bei Produkten, die man so kauft. „60er Glühbirne“ bleibt ein Name. */
+const PACK_WORT = "[- ]?(?:pack|packung|träger|karton|kasten|kiste|box|set)",
+  PACK_PRODUKT =
+    "(?:[a-zäöüß-]*(?:eier|batterien?|akkus?|brötchen|semmeln|schrippen|brezeln|croissants?|würstchen|wiener|bier|radler|wasser|cola|joghurts?|kapseln|pads|tabs|windeln|teelichter|servietten|taschentücher|tempos?|riegel|duplo|müllbeutel|papier|küchenrollen?))",
+  /* Schleifpapier zählt nach Körnung */
+  PACK_VORN = new RegExp(
+    "^(\\d{1,3})er(?:" + PACK_WORT + " (?=\\S)| (?!schleif|sand)(?=" + PACK_PRODUKT + "(?:\\s|$)))",
+    "i",
+  ),
+  PACK_HINTEN = new RegExp(
+    "^((?:.* )?(?:(?!schleif|sand)" + PACK_PRODUKT + ") )(\\d{1,3})er$|^(.+ )(\\d{1,3})er" + PACK_WORT + "$",
+    "i",
+  );
+/* „2 10er Eier“ sind 20 */
+const MEHRERE_PACKS = new RegExp("^(\\d{1,2})(?: ?[x×])? " + PACK_VORN.source.slice(1), "i");
+/* Zahlwörter. „ein“ fehlt mit Absicht: „ein Brot“ bleibt, wie es ist. */
+const ZAHLWORT = ["zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"],
+  ZAHLWORT_RE = new RegExp("^(" + ZAHLWORT.join("|") + ")(einhalb)? (?=\\S)", "i"),
+  zahlwort = (m, w, h) => ZAHLWORT.indexOf(w.toLowerCase()) + 2 + (h ? ",5 " : " ");
+/* Namen, die mit einer Zahl beginnen */
+const ZAHL_IM_NAMEN =
+  /^(7 ?up|(3|drei) wetter taft|5 gum|(4|vier) käse|\d+ minuten|(3|drei) glocken|8 ?x ?4)(?=[\s-]|$)/i;
+/* Deutsche Mengenwörter in Zahlen umschreiben: „halbes Brot“, „1/2 Brot“, „ein Pfund“, „Dutzend“, „10er Pack Eier“, „zwei Gurken“ */
 const BRUCH = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
 const EINHEIT_WORTE = EINHEITEN.flatMap(u => u.map(w => w.toLowerCase().replace(".", "\\.")))
   .concat("pfund", "pfd\\.?", "kilo", "kg", "liter", "dutzend")
@@ -211,16 +249,20 @@ const mengenwoerter = t =>
       (m, v, g, b) => v + (g ? String(Number(g) + zahl(BRUCH[b])).replace(".", ",") : BRUCH[b]),
     )
     .replace(/^(?:eine?n? )?halbe[rsn]? (?=\S)/i, "½ ")
+    .replace(/^drei ?viertel (?=\S)/i, "¾ ")
+    .replace(/^(?:eine?n? )?viertel (?=\S)/i, "¼ ")
     .replace(/^(?:anderthalb|eineinhalb) (?=\S)/i, "1,5 ")
+    .replace(ZAHLWORT_RE, zahlwort)
     .replace(new RegExp("^eine?n? (?=(?:" + EINHEIT_WORTE + ") \\S)", "i"), "1 ")
     .replace(/^(?=(?:pfund|dutzend) \S)/i, "1 ")
-    .replace(/^(\d{1,3})er(?:[- ]?(?:pack|packung|träger|karton|kasten|kiste))? (?=\S)/i, "$1 ")
-    .replace(/ (\d{1,3})er(?:[- ]?(?:pack|packung|träger|karton|kasten|kiste))?$/i, " $1");
+    .replace(MEHRERE_PACKS, (m, a, b) => a * b + " ")
+    .replace(PACK_VORN, "$1 ")
+    .replace(PACK_HINTEN, (m, a, b, c, d) => (a || c) + (b || d));
 /* Umrechnen, was es im Laden so nicht gibt: Pfund in Gramm, Dutzend in Stück */
 const pfundUmrechnen = v => (v >= 2 ? { v: v / 2, u: "kg" } : { v: v * 500, u: "g" });
 const NUR_MENGE = new RegExp("^" + ZAHL_RE + "\\s*(?:" + EINHEIT_RE + ")?$", "i"),
   MENGE_EINHEIT_NAME = new RegExp("^" + ZAHL_RE + "\\s*" + EINHEIT_RE + "\\s+(.+)$", "i"),
-  MENGE_NAME = new RegExp("^" + ZAHL_RE + '\\s+([a-zäöüß„"(].*)$', "i"),
+  MENGE_NAME = new RegExp("^" + ZAHL_RE + '\\s+((?:\\d+er |[a-zäöüß„"(]).*)$', "i"),
   NAME_MENGE = new RegExp("^(.+?)\\s+" + ZAHL_RE + "\\s*(?:" + EINHEIT_RE + ")?$", "i");
 const einheit = u => EINHEIT_NACH_WORT.get((u || "").toLowerCase().replace(/\.$/, ""));
 const zahl = t =>
@@ -231,8 +273,20 @@ const mengeSchreiben = (v, u) => {
   const w = EINHEITEN.find(x => x[0] === u);
   return String(v).replace(".", ",") + (u ? " " + (w && v !== 1 ? w[1] : u) : "");
 };
+/* Mehrere gleiche Packungen: „6x1,5 l“. Die Packung zählt dabei als Einheit: {v: 6, u: "× 1,5 l"} */
+const MEHRFACH_RE = "(\\d{1,3}) ?[x×*] ?" + ZAHL_RE + " ?" + EINHEIT_RE,
+  NUR_MEHRFACH = new RegExp("^" + MEHRFACH_RE + "$", "i"),
+  MEHRFACH_NAME = new RegExp("^(" + MEHRFACH_RE + ") (.+)$", "i"),
+  NAME_MEHRFACH = new RegExp("^(.+?) (" + MEHRFACH_RE + ")$", "i");
+function mehrfachLesen(t) {
+  const m = NUR_MEHRFACH.exec(t),
+    eine = m && einheit(m[3]) && mengeLesen(m[2] + " " + m[3]);
+  return eine && Number(m[1]) > 0 ? { v: Number(m[1]), u: "× " + mengeSchreiben(eine.v, eine.u) } : null;
+}
 /* Text einer Menge lesen: {v,u} oder null */
 function mengeLesen(t) {
+  const mehrfach = mehrfachLesen(String(t || "").trim());
+  if (mehrfach) return mehrfach;
   const m = NUR_MENGE.exec(mengenwoerter(String(t || "").trim()));
   if (!m) return null;
   const u = m[2] ? einheit(m[2]) : "",
@@ -241,15 +295,18 @@ function mengeLesen(t) {
   return u === "Pfund" ? pfundUmrechnen(v) : u === "Dutzend" ? { v: v * 12, u: "" } : { v, u };
 }
 function mengeTrennen(t) {
-  t = t.trim().replace(/\s+/g, " ");
+  t = sorteSchreiben(t.trim().replace(/\s+/g, " "));
   const no = { n: t, q: "" };
-  if (bekannteNamen.has(t.toLowerCase()) || /^(7 ?up|3 wetter taft|5 gum)\b/i.test(t)) return no;
+  if (bekannteNamen.has(t.toLowerCase()) || ZAHL_IM_NAMEN.test(t)) return no;
   t = mengenwoerter(t);
   const ok = (n, v, u) => {
     const a = mengeLesen(v + " " + (u || ""));
     return a && /[a-zäöüß]/i.test(n) ? { n: n.trim(), q: mengeSchreiben(a.v, a.u) } : null;
   };
-  let m = MENGE_EINHEIT_NAME.exec(t);
+  let m = MEHRFACH_NAME.exec(t);
+  const mehrfach = m ? ok(m[5], m[1]) : (m = NAME_MEHRFACH.exec(t)) && ok(m[1], m[2]);
+  if (mehrfach) return mehrfach;
+  m = MENGE_EINHEIT_NAME.exec(t);
   if (m && einheit(m[2]) !== undefined) {
     const r = ok(m[3], m[1], m[2]);
     if (r) return r;
@@ -263,7 +320,7 @@ function mengeTrennen(t) {
   if (
     m &&
     (!m[3] || einheit(m[3]) !== undefined) &&
-    !/(^|\s)(typ|type|größe|gr\.?|lsf|nr\.?|stufe|omega|faktor|vitamin( \w+)?)$/i.test(m[1])
+    !/(^|\s)(typ|type|größe|gr\.?|lsf|nr\.?|stufe|omega|faktor|vitamin( \w+)?|\w*(schleif|sand)papier)$/i.test(m[1])
   ) {
     const r = ok(m[1], m[2], m[3]);
     if (r) return r;
@@ -326,7 +383,7 @@ function notizTrennen(t) {
 }
 /* Eingabe in Name, Menge und Notiz zerlegen */
 function parse(t) {
-  let { n, o } = notizTrennen(t),
+  let { n, o } = notizTrennen(sorteSchreiben(t.trim().replace(/\s+/g, " "))),
     q = "",
     r = mengeTrennen(n);
   if (!r.q) {
@@ -426,6 +483,38 @@ function zeilen(text) {
   }
   return out.slice(0, 60);
 }
+/* ---- Wieder dran ----
+   kauf = {Produkt klein geschrieben: [Name, Geschäft, Zeit, Zeit, …]}, die letzten Einkäufe je Produkt. Bleibt auf diesem Gerät. */
+const KAEUFE = 6;
+/* Was innerhalb von zwölf Stunden noch einmal abgehakt wird, zählt als derselbe Einkauf */
+function kaufMerken(kauf, name, s, t) {
+  const n = clean(name),
+    k = n.toLowerCase();
+  if (!k || k in {}) return; /* „constructor“ hat jedes Objekt schon */
+  const [, , ...z] = kauf[k] || [];
+  if (z.length && t < z.at(-1) + CFG.frist.wiederholt) return;
+  kauf[k] = [n, s, ...[...z, t].slice(-KAEUFE)];
+  const alle = Object.keys(kauf);
+  if (alle.length > GRENZEN.kauf) delete kauf[alle.reduce((a, b) => (kauf[a].at(-1) <= kauf[b].at(-1) ? a : b))];
+}
+/* Üblicher Abstand in Tagen, wenn das Produkt regelmäßig gekauft wird und jetzt wieder fällig ist, sonst 0. Ab drei Einkäufen.
+   Wer dreimal ausgesetzt hat, kauft es wohl nicht mehr. */
+function rhythmus(zeiten, jetzt) {
+  const weit = zeiten.slice(1).map((t, x) => (t - zeiten[x]) / TAG),
+    mitte = weit.slice().sort((a, b) => a - b)[weit.length >> 1],
+    seit = (jetzt - zeiten.at(-1)) / TAG;
+  if (weit.length < 2 || mitte < 2 || mitte > 45) return 0;
+  const passt = weit.filter(w => w >= mitte / 2 && w <= mitte * 2).length;
+  return passt * 3 >= weit.length * 2 && seit >= mitte * 0.8 && seit <= mitte * 3 ? mitte : 0;
+}
+const rhythmusText = tage =>
+  tage < 5
+    ? "mehrmals pro Woche"
+    : tage < 10
+      ? "etwa jede Woche"
+      : tage < 20
+        ? "etwa alle zwei Wochen"
+        : "etwa jeden Monat";
 /* ---- Laufweg ----
    touren = Gänge in der Reihenfolge, in der bei den letzten Einkäufen abgehakt wurde. Vorschlag, sobald ein Gang
    dreimal vor einem anderen kam, der in der Liste vor ihm steht (und höchstens in einem Viertel der Fälle andersherum). */

@@ -134,14 +134,14 @@ test("Offline eintragen, Liste wechseln, später nachreichen", async ({ phone, n
   await phone.synced();
   await phone.switchTo("Einkaufsliste");
   server.offline = true;
-  await phone.add("Schwamm");
+  await phone.add("Seife");
   await phone.switchTo("WG");
   server.offline = false;
   await phone.page.evaluate(() => dispatchEvent(new Event("online")));
   const anna = await newPhone();
   await anna.open("#secret=" + sec);
   await anna.$("#nms").click();
-  await anna.has("Milch", "Schwamm");
+  await anna.has("Milch", "Seife");
 });
 
 test("Gleichzeitig dasselbe eingetragen ergibt einen Eintrag", async ({ phone, newPhone, server }) => {

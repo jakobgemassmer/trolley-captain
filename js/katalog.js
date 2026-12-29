@@ -43,7 +43,9 @@ async function katalogLaden() {
     katalogSetzen(await r.json());
     render();
     ersteFrage();
-  } catch (e) {}
+  } catch (e) {
+    fehlerMerken("Katalog", e);
+  }
 }
 /* Standard-Gang laut Katalog (Kennung aus daten/katalog.json) oder "" */
 function katalogGang(n) {
@@ -205,12 +207,19 @@ function aisleIdeas(q, s) {
 /* Ersatz, solange noch keine Geschäfte gewählt sind (z. B. ohne Internet beim ersten Start) */
 const platzhalterGeschaeft = () => [{ id: "sm", name: "Supermarkt", s: 0, aisles: [], t: 0, nt: 0, at: 0 }];
 const storeCat = n => katalogIndex.st.get(vergleichsform(n)) || null;
+/* Neue Geschäfte sind gleich nach Gängen sortiert. In Baumarkt, Kleidung und Technik gibt es keine der Standard-Gänge, dort stünde
+   alles unter „Sonstiges“. */
+const OHNE_GAENGE = ["Baumarkt", "Kleidung", "Technik", "Buchhandlung", "Weitere Geschäfte"];
+const startGaenge = name => {
+  const e = storeCat(name);
+  return e && OHNE_GAENGE.includes(e[1]) ? [] : standardGaenge();
+};
 const hatGang = (s, id) => s.aisles.some(a => a.id === id);
-function gangVermuten(n, sd) {
-  const s = geschaeftMit(sd);
+function gangVermuten(n, sd, j = inhalt) {
+  const s = geschaeftMit(sd, j);
   if (!s || !s.s) return "";
   n = clean(n);
-  const l = inhalt.learn[sd + "|" + n.toLowerCase()];
+  const l = j.learn[sd + "|" + n.toLowerCase()];
   if (l && hatGang(s, l[0])) return l[0];
   return gangZuordnen(s, katalogGang(n));
 }
@@ -248,7 +257,7 @@ function gelerntZeile(inhalt, id) {
   return n ? o : null;
 }
 /* Gelerntes von anderen Handys übernehmen: je Produkt gilt das Neueste. Weiß dieses Handy mehr, schickt es den gemeinsamen Stand. */
-function gelerntUebernehmen(id, l, t) {
+function gelerntUebernehmen(inhalt, id, l, t) {
   if (!isObj(l)) return;
   const nw = (a, b) => !b || a[1] > b[1] || (a[1] === b[1] && a[0] > b[0]);
   Object.keys(l)

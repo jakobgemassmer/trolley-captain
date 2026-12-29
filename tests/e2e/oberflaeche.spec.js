@@ -53,7 +53,7 @@ test("Gang-Namen sind beim Bearbeiten ganz lesbar", async ({ phone }) => {
   await phone.start();
   await phone.$("#gear").click();
   await phone.$("#ms").click();
-  await phone.$(".sr [data-g]").first().click();
+  await phone.$(".sr [data-e]").first().click();
   await expect(phone.$(".gg input").first()).toBeVisible();
   expect(
     await phone.$(".gg input").evaluateAll(l => l.filter(i => i.scrollWidth > i.clientWidth + 1).map(i => i.value)),
@@ -333,7 +333,8 @@ test("Ohne Kamera-Erlaubnis bleibt das Einfügen des Links", async ({ phone }) =
 test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, kein Zoom auf dem iPhone", async ({ newPhone }) => {
   const p = await newPhone({ viewport: { width: 390, height: 800 } });
   await p.start(["REWE", "dm"]);
-  await p.$("#ibx").click();
+  /* Auf dem iPhone steht dort die Karte „Liste sichern“ statt des Banners */
+  await p.$("#ibx:visible, #sikx:visible").click();
   await p.add("Bananen, Äpfel, Trauben, Brot, Brötchen, Tomaten, Gurke, Paprika, Zwiebeln, Kartoffeln, Milch, Butter");
   await expect(p.$("#list .sw")).toHaveCount(12);
   await p.page.evaluate(() => scrollTo(0, 0));
@@ -342,7 +343,8 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, kein Zoom auf dem 
       const y = document.querySelector(".bar").getBoundingClientRect().top;
       return [...document.querySelectorAll("#list .sw")].filter(e => e.getBoundingClientRect().bottom <= y).length;
     });
-  await expect.poll(visible).toBeGreaterThanOrEqual(9);
+  /* Mit den Namen der Gänge passt etwas weniger ins Bild */
+  await expect.poll(visible).toBeGreaterThanOrEqual(8);
   for (const s of ["#list .it", "#list .mo", "#gear", "#shr", "#add"])
     expect((await p.$(s).first().boundingBox()).height, s).toBeGreaterThanOrEqual(44);
   const inputs = () =>
@@ -358,9 +360,15 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, kein Zoom auf dem 
   await p.$("#gear").click();
   await p.$("#ms").click();
   expect(await inputs()).toEqual([]);
-  await p.$(".sr [data-g]").first().click();
+  await p.$(".sr [data-e]").first().click();
   await expect(p.$(".gg input").first()).toBeVisible();
   expect(await inputs()).toEqual([]);
+  await p.$("#back").click();
+  await p.$(".sr [data-g]").first().click();
+  await p.$("#ok").click();
+  await p.closed();
+  await p.page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(visible).toBeGreaterThanOrEqual(9);
 });
 
 /* Automatische Prüfung mit axe: Kontrast, Beschriftung, Rollen, Reihenfolge der Überschriften */
@@ -416,10 +424,21 @@ for (const scheme of ["light", "dark"])
       render();
     });
     await check("Alles im Wagen");
+    await p.page.evaluate(() => {
+      for (const n of ["Tee", "Honig"])
+        [21, 14, 7].forEach(t => kaufMerken(inhalt.kauf, n, inhalt.stores[0].id, now() - t * 864e5));
+      inhalt.items.forEach(i => {
+        i.dt = now() - 864e5;
+      });
+      render();
+    });
+    await expect(p.$(".wd div button")).toHaveCount(2);
+    await check("Wieder dran");
     for (const f of [
       "menuSheet()",
       "aboutSheet()",
       "privacySheet()",
+      'fehlerMerken("Test",{status:500}),fehlerSheet()',
       "geschaefteSheet()",
       "aisleSheet(inhalt.stores[0].id)",
       'TIPP[".em"](0,$("gl").querySelector("[data-em]"))',

@@ -22,7 +22,7 @@ const empty = c => {
   expect(c.note.x).toBe(2);
   expect(c.rows.length).toBeGreaterThan(0);
   expect(c.rows.filter(r => !r.deleted)).toEqual([]);
-  expect(JSON.stringify(c.rows)).not.toMatch(/Milch|Seife|Schwamm|REWE|Obst|Jona|Anna|Zuhause/);
+  expect(JSON.stringify(c.rows)).not.toMatch(/Milch|Seife|Seife|REWE|Obst|Jona|Anna|Zuhause/);
 };
 
 test("Liste für alle löschen: Rückfrage, danach überall weg, andere Listen bleiben", async ({
@@ -117,7 +117,7 @@ test("Ein Gerät mit nicht gesendeten Änderungen belebt eine gelöschte Liste n
     window.fetch = () => Promise.reject(new TypeError("offline"));
     echtzeit.close();
   });
-  await anna.add("Schwamm");
+  await anna.add("Seife");
   await anna.$("#ln").click();
   await anna.$("#sh .lb").last().click();
   await anna.closed();
@@ -189,7 +189,7 @@ test("Ungesendetes geht nicht verloren, wenn der Zugang erneuert oder die Liste 
     await p.open("#secret=" + (await phone.secret()));
     await p.$("#nms").click();
     await p.closed();
-    await p.has("Milch", "Brot");
+    await p.has(...(await phone.items()));
     await p.synced();
     return p;
   };
@@ -210,27 +210,37 @@ test("Ungesendetes geht nicht verloren, wenn der Zugang erneuert oder die Liste 
   expect(await ben.sheetOpen()).toBe(false);
   await anna.page.context().unroute(/supabase\.co/, weg);
   await anna.page.evaluate(() => sync());
-  await expect(anna.$("#sh h2")).toHaveText("„Einkaufsliste“ hat einen neuen Zugang");
-  await expect(anna.$("#sh")).toContainText("2 Einträge hattest du noch nicht gesendet");
-  await expect(anna.$("#sh .lr b")).toHaveText(["Tee", "Honig"]);
-  /* Nur geschlossen: Beim nächsten Start fragt die App wieder */
-  await anna.page.keyboard.press("Escape");
+  await expect(anna.$("#sh h2")).toHaveText("Tee und Honig retten");
+  await expect(anna.$("#sh")).toContainText("„Einkaufsliste“ hat einen neuen Zugang. Beides war noch nicht gesendet.");
+  await expect(anna.$("#sh")).toContainText("Noch nicht neu eingeladen?");
+  await expect(anna.$('#sh [role="radio"]')).toHaveText(["＋Neue Liste"]);
+  /* „Später“: Beim nächsten Start fragt die App wieder */
+  await anna.$("#rss").click();
   await anna.closed();
-  await anna.page.waitForTimeout(500);
+  await anna.page.waitForTimeout(700);
   expect(await anna.sheetOpen()).toBe(false);
   await anna.page.reload();
   await expect(anna.$("#rsk")).toBeVisible();
+  await anna.$("#rss").click();
+  await anna.closed();
+  /* Ebenso, sobald man neu eingeladen ist. Die Liste mit demselben Namen ist dann schon gewählt. */
+  await anna.page.evaluate(s => openLink("#secret=" + s), await phone.secret());
+  await expect(anna.$("#rsk")).toBeVisible();
+  await expect(anna.$('#sh [role="radio"]')).toHaveText(["🛒Einkaufsliste", "＋Neue Liste"]);
+  await expect(anna.$('#sh [aria-checked="true"]')).toHaveText("🛒Einkaufsliste");
+  await anna.synced();
   await anna.$("#rsk").click();
-  await anna.has("Honig", "Tee|2");
-  await expect(anna.$("#lnt")).toHaveText("Einkaufsliste (gerettet)");
+  await anna.has("Honig", "Tee|2", "Milch", "Brot");
+  await expect(anna.$("#ts")).toContainText("2 Einträge übernommen");
   expect(
     await anna.page.evaluate(() => [
-      inhalt.stores.map(s => s.name),
+      lists().length,
       inhalt.items.find(i => i.n === "Honig").o,
       speicher.get(SPEICHERNAMEN.gerettet),
     ]),
-  ).toEqual([["REWE", "dm"], "bio", null]);
+  ).toEqual([1, "bio", null]);
   await anna.synced();
+  await phone.has("Honig", "Tee|2", "Milch", "Brot");
   /* Liste nicht geöffnet, während sie gelöscht wird. Verwerfen räumt alles weg. */
   const dora = await dabei();
   await dora.page.context().route(/supabase\.co/, weg);
@@ -244,8 +254,10 @@ test("Ungesendetes geht nicht verloren, wenn der Zugang erneuert oder die Liste 
   await expect(phone.$("#ts")).toContainText("ist für alle gelöscht");
   await dora.page.context().unroute(/supabase\.co/, weg);
   await dora.page.evaluate(() => flushOthers());
-  await expect(dora.$("#sh h2")).toHaveText("„Einkaufsliste“ gibt es nicht mehr");
-  await expect(dora.$("#sh")).toContainText("Einen Eintrag hattest du noch nicht gesendet");
+  await expect(dora.$("#sh h2")).toHaveText("Salz retten");
+  await expect(dora.$("#sh")).toContainText(
+    "„Einkaufsliste“ gibt es nicht mehr. Dieser Eintrag war noch nicht gesendet.",
+  );
   await expect(dora.$("#lnt")).toHaveText("Andere");
   await dora.$("#rsx").click();
   await dora.closed();
@@ -259,4 +271,68 @@ test("Ungesendetes geht nicht verloren, wenn der Zugang erneuert oder die Liste 
   ).toEqual([1, null, false]);
   await cleo.page.evaluate(() => sync());
   await expect(cleo.$("#mk")).toBeVisible();
+});
+
+test("Gerettetes in neue Liste, auch bei vollem Speicher. Bestehende Geschäfte zählen nach Namen", async ({
+  phone,
+  newPhone,
+}) => {
+  await phone.start(["REWE", "dm"]);
+  await phone.add("Milch");
+  await phone.synced();
+  const anna = await newPhone(),
+    weg = r => r.abort();
+  await anna.start(["dm", "Lidl"]);
+  await anna.page.evaluate(() => {
+    verzeichnisAendern(x => (x.l[0].n = "🏠 WG"));
+  });
+  const wg = await anna.page.evaluate(() => aktuell);
+  for (const [ziel, name] of [
+    ["", "Einkaufsliste"],
+    [wg, "🏠 WG"],
+  ]) {
+    await anna.page.evaluate(s => openLink("#secret=" + s), await phone.secret());
+    if (!ziel) await anna.$("#nms").click();
+    await anna.closed();
+    await anna.has("Milch");
+    await anna.synced();
+    await anna.page.context().route(/supabase\.co/, weg);
+    await anna.add("Salz 2, Tee (bio)");
+    await anna.page.evaluate(() => {
+      inhalt.sel = inhalt.stores.find(s => s.name === "dm").id;
+      add("Seife");
+    });
+    await anna.cut();
+    await phone.page.evaluate(() => renew());
+    await expect(phone.$("#ts")).toContainText("Zugang erneuert");
+    await phone.synced();
+    await anna.page.context().unroute(/supabase\.co/, weg);
+    /* Kein Platz mehr, solange die alte Liste noch da ist */
+    await anna.page.evaluate(() => {
+      const echt = speicher.set;
+      speicher.set = (k, v) =>
+        k === SPEICHERNAMEN.gerettet && localStorage.getItem(speicherListe(window.voll)) !== null ? false : echt(k, v);
+      window.voll = aktuell;
+      sync();
+    });
+    await expect(anna.$("#sh h2")).toHaveText("Salz, Tee und Seife retten");
+    await anna.$(`#sh [data-rz="${ziel}"]`).click();
+    await anna.$("#rsk").click();
+    await expect(anna.$("#lnt")).toHaveText(name);
+    await anna.has("Salz|2", "Seife", "Tee");
+    expect(
+      await anna.page.evaluate(() =>
+        inhalt.items
+          .map(i => [i.n, i.o || "", geschaeftMit(geschaeftVon(i)).name])
+          .sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+      ),
+    ).toEqual([
+      ["Salz", "", ziel ? "dm" : "REWE"],
+      ["Seife", "", "dm"],
+      ["Tee", "bio", ziel ? "dm" : "REWE"],
+    ]);
+    expect(await anna.page.evaluate(() => speicher.get(SPEICHERNAMEN.gerettet))).toBe(null);
+    await anna.synced();
+    await anna.page.reload();
+  }
 });

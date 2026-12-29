@@ -15,53 +15,27 @@ function listSheet() {
   coachDone("l");
   sheet(
     `<h2>Meine Listen</h2>${lists()
-      .map(e => {
-        const s = e.k === aktuell ? inhalt : load(e.k),
-          [em, tx] = splitName(lname(e));
-        return `<div class="lr${e.k === aktuell ? " on" : ""}"><button class="lb" data-lo="${esc(e.k)}"${e.k === aktuell ? ' aria-current="true"' : ""}><span class="le">${esc(em || "🛒")}</span><span class="lt"><b>${esc(tx || em)}</b><small data-lc="${esc(e.k)}">${esc(listenZusatz(e, s, offeneProdukte(s)))}</small></span></button><button class="lp" data-lr="${esc(e.k)}" aria-label="${esc(lname(e))} umbenennen">${ICONS.pen}</button></div>`;
-      })
+      .map(
+        e =>
+          `<div class="lr${e.k === aktuell ? " on" : ""}" data-lz="${esc(e.k)}">${listenKnopf(e)}<button class="lp" data-lr="${esc(e.k)}" aria-label="${esc(lname(e))} umbenennen">${ICONS.pen}</button></div>`,
+      )
       .join("")}` +
       `<button class="add2" id="nl">+ Neue Liste</button><button class="skip wi" id="sc">${ICONS.scan}Geteilte Liste öffnen</button>`,
   );
-  lists().forEach(e => {
-    if (e.k !== aktuell) peek(e);
+  /* Name und Zahlen der anderen Listen auffrischen */
+  lists().forEach(async ({ k }) => {
+    if (k === aktuell) return;
+    await nebenbeiAbgleichen(entry(k), true);
+    const el = [...$("sh").querySelectorAll("[data-lz]")].find(z => z.dataset.lz === k),
+      e = entry(k);
+    if (el && e) el.firstElementChild.outerHTML = listenKnopf(e);
+    else if (el) el.remove(); /* inzwischen für alle gelöscht */
   });
 }
-/* Zahl der offenen Produkte einer nicht geöffneten Liste nachladen, ohne sie zu öffnen */
-async function peek(e) {
-  try {
-    const s = load(e.k),
-      y = loadSY(e.k),
-      d = await derive(e.sec),
-      l = { id: d.id, key: d.key };
-    const all = await zeilenLaden(
-      l,
-      "select=id,data,deleted,t&or=(id.like.i*,id.eq.mname)" + seit(y) + "&order=id.asc",
-    );
-    const by = new Map(s.items.map(i => [i.id, i]));
-    for await (const { rid, k, id, o, t } of entschluesseln(all, l)) {
-      if (rid === "mname" && t > e.nt)
-        verzeichnisAendern(x => {
-          const a = x.l.find(z => z.k === e.k),
-            n = alsText(o.n, GRENZEN.lname);
-          if (a && n) {
-            a.n = n;
-            a.nt = t;
-          }
-        });
-      if (k === "i") {
-        const a = by.get(id);
-        if (!a || t > a.t) by.set(id, { x: o.x, d: o.d });
-      }
-    }
-    const el = [...$("sh").querySelectorAll("[data-lc]")].find(z => z.dataset.lc === e.k);
-    if (!el) return;
-    el.textContent = listenZusatz(e, s, offeneProdukte({ items: [...by.values()] }));
-    const [em, tx] = splitName(lname(entry(e.k) || e)),
-      b = el.closest(".lb");
-    b.querySelector(".le").textContent = em || "🛒";
-    b.querySelector("b").textContent = tx || em;
-  } catch (z) {}
+function listenKnopf(e) {
+  const s = e.k === aktuell ? inhalt : load(e.k),
+    [em, tx] = splitName(lname(e));
+  return `<button class="lb" data-lo="${esc(e.k)}"${e.k === aktuell ? ' aria-current="true"' : ""}><span class="le">${esc(em || "🛒")}</span><span class="lt"><b>${esc(tx || em)}</b><small>${esc(listenZusatz(e, s, offeneProdukte(s)))}</small></span></button>`;
 }
 let listenEmoji = "🛒",
   geschaefteMitnehmen = true;
@@ -96,44 +70,77 @@ function neueListeAnlegen() {
   openList(neuerSchluessel(), { inhalt: s, name: splitName(n)[0] ? n : listenEmoji + " " + n });
 }
 /* ---- Ungesendete Einträge einer Liste, die es nicht mehr gibt ----
-   restZeigen = es gibt etwas, das noch nicht gezeigt wurde. Wer das Fenster nur schließt, wird beim nächsten Start wieder gefragt. */
-let restZeigen = true;
+   restZeigen = es gibt etwas, das noch nicht gezeigt wurde. Nach „Später“ fragt die App beim nächsten Start wieder, oder sobald
+   eine Liste dazukommt. restZiel = Kennung der gewählten Liste, "" = neue Liste */
+let restZeigen = true,
+  restZiel = "";
+const restInhalt = r => aufbereiten(isObj(r.inhalt) ? r.inhalt : {}),
+  restName = r => alsText(r.n, GRENZEN.lname) || CFG.texte.liste;
 function restSheet() {
   const r = restLesen()[0];
-  if (!r || !restZeigen || document.body.classList.contains("so")) return;
+  if (!r || !restZeigen || beigetreten || document.body.classList.contains("so")) return;
   restZeigen = false;
-  const l = aufbereiten(isObj(r.inhalt) ? r.inhalt : {}).items,
+  const l = restInhalt(r).items,
     n = l.length,
-    name = esc(alsText(r.n, GRENZEN.lname) || CFG.texte.liste);
+    namen = l.map(i => i.n + (i.q ? " (" + i.q + ")" : "")),
+    kurz = n < 4;
+  /* Nach einer neuen Einladung heißt die Liste wie vorher */
+  const gleich = lists().find(e => lname(e) === restName(r));
+  restZiel = gleich ? gleich.k : "";
+  const wahl = (k, em, tx) =>
+    `<button class="lr sel${restZiel === k ? " on" : ""}" role="radio" aria-checked="${restZiel === k}" data-rz="${esc(k)}"><span class="le">${esc(em)}</span><span class="lt"><b>${esc(tx)}</b></span></button>`;
   sheet(
-    `<h2>„${name}“ ${r.zugang ? "hat einen neuen Zugang" : "gibt es nicht mehr"}</h2><p class="hint">${r.zugang ? "Lass dich neu einladen. " : ""}${n === 1 ? "Einen Eintrag" : n + " Einträge"} hattest du noch nicht gesendet:</p>` +
-      l
-        .map(
-          i =>
-            `<div class="lr"><span class="lt"><b>${esc(i.n)}</b>${i.o ? `<small>${esc(i.o)}</small>` : ""}</span>${i.q ? `<span class="pq">${esc(i.q)}</span>` : ""}</div>`,
-        )
-        .join("") +
-      `<button class="fin" id="rsk">In neue Liste übernehmen</button><button class="skip" id="rsx">Verwerfen</button>`,
+    `<h2>${kurz ? esc(und(l.map(i => i.n))) : n + " Einträge"} retten</h2><p class="hint">„${esc(restName(r))}“ ${r.zugang ? "hat einen neuen Zugang" : "gibt es nicht mehr"}. ${kurz ? "" : esc(und(namen)) + ": "}${n === 1 ? "Dieser Eintrag" : n === 2 ? "Beides" : "Alles"} war noch nicht gesendet. Wohin damit?</p>` +
+      `<div role="radiogroup" aria-label="Liste wählen">${lists()
+        .map(e => {
+          const [em, tx] = splitName(lname(e));
+          return wahl(e.k, em || "🛒", tx || em);
+        })
+        .join("")}${wahl("", "＋", "Neue Liste")}</div>` +
+      (r.zugang && !gleich ? `<p class="hint sm">Noch nicht neu eingeladen? Dann wähle „Später“.</p>` : "") +
+      `<button class="fin" id="rsk">Übernehmen</button><button class="add2" id="rss">Später</button><button class="skip" id="rsx">Verwerfen</button>`,
   );
 }
-const restVerwerfen = () => {
+/* Den gezeigten Rest vergessen */
+function restErledigt() {
   const l = restLesen().slice(1);
   if (l.length) speicher.set(SPEICHERNAMEN.gerettet, l);
   else speicher.del(SPEICHERNAMEN.gerettet);
   restZeigen = l.length > 0;
+}
+const restVerwerfen = () => {
+  restErledigt();
   closeSheet();
 };
-function restUebernehmen() {
-  const r = restLesen()[0];
+async function restUebernehmen() {
+  const r = restLesen()[0],
+    ziel = entry(restZiel);
   if (!r) return closeSheet();
-  if (verzeichnis.l.length >= GRENZEN.lists)
+  if (!ziel && verzeichnis.l.length >= GRENZEN.lists)
     return toast("Höchstens " + GRENZEN.lists + " Listen. Verlasse erst eine andere.", LANG);
-  const s = aufbereiten(isObj(r.inhalt) ? r.inhalt : {});
-  restVerwerfen();
-  openList(neuerSchluessel(), {
-    inhalt: copyStores(s, s.items),
-    name: alsText(r.n, GRENZEN.lname - 11) + " (gerettet)",
+  const alt = restInhalt(r);
+  closeSheet();
+  if (!ziel) {
+    restErledigt();
+    openList(neuerSchluessel(), { inhalt: copyStores(alt, alt.items), name: restName(r) });
+    return;
+  }
+  if (!(await openList(ziel.sec)) || aktuell !== ziel.k) return;
+  if (inhalt.items.filter(i => !i.x).length + alt.items.length > GRENZEN.items)
+    return toast("Die Liste ist voll. Leere erst erledigte Produkte.", LANG);
+  /* Jedes Produkt ins Geschäft mit demselben Namen, sonst ins gerade gewählte */
+  alt.stores.forEach(s => {
+    const l = alt.items.filter(i => geschaeftVon(i, alt) === s.id),
+      hier = inhalt.stores.find(x => vergleichsform(x.name) === vergleichsform(s.name));
+    if (l.length)
+      addAll(
+        l.map(i => ({ n: i.n, q: i.q || "", o: i.o || "" })),
+        hier ? hier.id : inhalt.sel,
+      );
   });
+  restErledigt();
+  const n = alt.items.length;
+  toast(n + (n === 1 ? " Eintrag" : " Einträge") + " übernommen", MITTEL);
 }
 let umbenennenK = "";
 function umbenennenSheet(k) {
@@ -190,6 +197,14 @@ Object.assign(TIPP, {
   nlk: neueListeAnlegen,
   rsk: restUebernehmen,
   rsx: restVerwerfen,
+  rss: closeSheet,
+  ".rz": (k, b) => {
+    restZiel = k;
+    b.parentNode.querySelectorAll("button").forEach(x => {
+      x.classList.toggle("on", x === b);
+      x.setAttribute("aria-checked", x === b);
+    });
+  },
   rnk: umbenennen,
   sc() {
     scanSheet();

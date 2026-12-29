@@ -12,7 +12,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   unit:
-    name: Prüfung und Unit-Tests
+    # Den Namen verlangt die Regel für main. Heißt der Job anders, bleibt jeder Pull Request gesperrt.
+    name: Unit-Tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

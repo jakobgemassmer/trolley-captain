@@ -147,3 +147,19 @@ test("Nur der Server aus config.js ist in der Inhaltsrichtlinie erlaubt", () => 
     csp = read("index.html").match(/connect-src ([^;]+);/)[1];
   assert.deepEqual(csp.split(" "), ["'self'", "https://" + host, "wss://" + host]);
 });
+/* Alle Apps unter derselben github.io-Adresse teilen sich im Browser einen Speicher */
+test("Getrennt von anderen Apps: nur eigene Namen, nie alles löschen", () => {
+  const skripte = [...read("index.html").matchAll(/src="(js\/[^"]+)"/g)].map(m => m[1]),
+    ctx = vm.createContext({});
+  vm.runInContext(read("js/config.js"), ctx);
+  for (const n of Object.values(vm.runInContext("CFG.speicher", ctx))) assert.match(n, /^tc-/);
+  for (const f of [...skripte, "sw.js"]) {
+    const t = read(f);
+    assert.doesNotMatch(t, /Storage\.clear\(|getRegistrations|deleteDatabase|document\.cookie|BroadcastChannel/, f);
+    if (!["js/speicher.js", "js/protokoll.js"].includes(f)) assert.doesNotMatch(t, /localStorage|sessionStorage/, f);
+  }
+  const sw = read("sw.js");
+  assert.match(sw, /const C = "trolley-captain-" \+ V/);
+  assert.match(sw, /filter\(x => x\.startsWith\("trolley-captain-"\) && x !== C\)/);
+  assert.match(sw, /startsWith\(self\.registration\.scope\)/);
+});

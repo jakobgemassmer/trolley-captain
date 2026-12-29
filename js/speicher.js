@@ -31,8 +31,9 @@ const edited = i => {
     s.t = s.at = newer(s.t);
   };
 const newStoreRow = name => {
-  const t = now();
-  return { id: uid(), name, s: 0, aisles: [], t, nt: t, at: t };
+  const t = now(),
+    aisles = startGaenge(name);
+  return { id: uid(), name, s: aisles.length ? 1 : 0, aisles, t, nt: t, at: t };
 };
 /* Speicher des Browsers. Ist er voll oder gesperrt, läuft die App trotzdem weiter. */
 const speicher = {
@@ -55,6 +56,7 @@ const speicher = {
       localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
       return true;
     } catch (e) {
+      fehlerMerken("Speichern", e);
       return false;
     }
   },
@@ -70,7 +72,7 @@ const SPEICHERNAMEN = CFG.speicher;
 function merken(h, n, c = 1) {
   n = clean(n);
   const k = n.toLowerCase();
-  if (!k || k === "__proto__") return;
+  if (!k || k in {}) return;
   h[k] = [n, (h[k] ? h[k][1] : 0) + c];
   const ks = Object.keys(h).filter(x => x !== k);
   if (ks.length > GRENZEN.hist) {
@@ -81,7 +83,7 @@ function merken(h, n, c = 1) {
 /* inhalt = Daten der offenen Liste. Kurze Feldnamen, weil sie so gespeichert und verschickt werden:
      items = Produkte, siehe produkt() in kern.js   stores = Geschäfte, siehe geschaeft() in kern.js   gone = gelöschte Geschäfte mit Zeit
      learn = gelernte Gänge {Geschäft|Produkt: [Gang, Zeit]}   lt = letzte Zeit gelernter Gänge je Geschäft
-     hist = früher eingetragen, für Vorschläge   ppl = Personen   way = Laufweg   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
+     hist = früher eingetragen, für Vorschläge   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder dran“, siehe kaufMerken()   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
    liste = Schlüssel und Kennung der offenen Liste, gedaechtnis = was der Server schon hat, aktuell = ihre Kennung im Verzeichnis */
 let inhalt = aufbereiten({}),
   offenesGeschaeft = null,
@@ -101,6 +103,7 @@ function ausText(text) {
   try {
     return aufbereiten(migrate(isObj(j) ? j : {}));
   } catch (e) {
+    fehlerMerken("Lesen", e);
     return aufbereiten({});
   }
 }
@@ -125,7 +128,20 @@ function migrate(j) {
   return j;
 }
 function aufbereiten(j) {
-  const R = { v: 4, items: [], stores: [], learn: {}, lt: {}, hist: {}, gone: {}, ppl: {}, way: {}, ob: j.ob ? 1 : 0 },
+  const R = {
+      v: 4,
+      items: [],
+      stores: [],
+      learn: {},
+      lt: {},
+      hist: {},
+      gone: {},
+      ppl: {},
+      way: {},
+      kauf: {},
+      kaufZu: alsZeit(j.kaufZu),
+      ob: j.ob ? 1 : 0,
+    },
     seenS = new Set();
   if (isObj(j.ppl))
     Object.keys(j.ppl)
@@ -199,6 +215,15 @@ function aufbereiten(j) {
           no: alsText(w.no, 1200),
         };
     });
+  if (isObj(j.kauf))
+    Object.keys(j.kauf)
+      .slice(0, GRENZEN.kauf)
+      .forEach(k => {
+        const e = j.kauf[k],
+          n = !(k in {}) && Array.isArray(e) && alsText(e[0], GRENZEN.name),
+          z = n ? e.slice(2).map(alsZeit).filter(Boolean).slice(-KAEUFE) : [];
+        if (z.length) R.kauf[k] = [n, alsKennung(e[1]), ...z];
+      });
   const sd = R.stores.some(s => s.id === j.sel);
   R.sel = sd ? j.sel : R.stores[0] ? R.stores[0].id : "";
   R.view = j.view === "all" || R.stores.some(s => s.id === j.view) ? j.view : "all";
@@ -298,17 +323,32 @@ if (meinName !== null) meinName = alsText(meinName, GRENZEN.pname);
     gespeichert = speicher.get(speicherListe(aktuell)) || "";
   }
 }
+/* Das Gedächtnis darf nie mehr behaupten, als wirklich auf dem Gerät liegt: Passte der Inhalt zuletzt nicht in den Speicher
+   (ungesichert), bleibt es beim alten Stand und die App lädt das Fehlende beim nächsten Start noch einmal. */
+const ungesichert = new WeakSet();
 const saveSY = c => {
-  if (entry(c.liste.k)) speicher.set(speicherAbgleich(c.liste.k), c.gedaechtnis);
+  if (entry(c.liste.k) && !ungesichert.has(c.gedaechtnis)) speicher.set(speicherAbgleich(c.liste.k), c.gedaechtnis);
 };
-function save(clean) {
-  if (aktuell === null || !entry(aktuell)) return;
-  tabHolen();
+/* Eine Liste auf dem Gerät ablegen. bekannt = Text, wie ihn dieser Tab zuletzt gelesen oder geschrieben hat: Hat ein anderer Tab
+   inzwischen gespeichert, kommt sein Stand erst dazu. Gibt den neuen Text zurück oder "", wenn der Speicher voll oder gesperrt ist. */
+function ablegen(k, j, y, bekannt) {
+  const da = speicher.get(speicherListe(k));
+  if (da && da !== bekannt) vereinen(j, ausText(da));
+  kaeufeMerken(j);
   /* Löschvermerke nach 30 Tagen vergessen, aber erst wenn der Server sie hat */
   const lim = now() - CFG.frist.geloescht;
-  inhalt.items = inhalt.items.filter(i => !i.x || i.t > lim || !(gedaechtnis.k["i" + i.id] >= i.t));
-  const text = JSON.stringify(inhalt);
-  if (speicher.set(speicherListe(aktuell), text)) gespeichert = text;
+  j.items = j.items.filter(i => !i.x || i.t > lim || !(y.k["i" + i.id] >= i.t));
+  const text = JSON.stringify(j);
+  const ok = speicher.set(speicherListe(k), text);
+  if (ok) ungesichert.delete(y);
+  else ungesichert.add(y);
+  return ok ? text : "";
+}
+/* Die geöffnete Liste speichern und, wenn sich etwas geändert hat, gleich senden (clean = nichts zu senden) */
+function save(clean) {
+  if (aktuell === null || !entry(aktuell)) return;
+  const text = ablegen(aktuell, inhalt, gedaechtnis, gespeichert);
+  if (text) gespeichert = text;
   else toast("Speichern nicht möglich");
   if (!clean) {
     nochmal = true;
@@ -320,14 +360,15 @@ function save(clean) {
 }
 /* ---- Zwei Tabs mit derselben Liste ----
    Jeder Tab hält die Liste im Kopf und speichert sie als Ganzes. Hat ein anderer Tab inzwischen gespeichert, wird sein Stand
-   erst übernommen. Gibt zurück, ob dieser Tab etwas weiß, das im Speicher noch fehlt, oder null, wenn dort nichts Neues steht. */
+   übernommen. Gibt zurück, ob dieser Tab etwas weiß, das im Speicher noch fehlt, oder null, wenn dort nichts Neues steht. */
 function tabHolen() {
   const text = speicher.get(speicherListe(aktuell));
   if (!text || text === gespeichert) return null;
   gespeichert = text;
-  return vereinen(ausText(text));
+  return vereinen(inhalt, ausText(text));
 }
-function vereinen(o) {
+/* Nimmt den Stand o in inhalt auf */
+function vereinen(inhalt, o) {
   const mehr = (meine, seine) => {
     const t = new Map(seine.map(x => [x.id, x.t]));
     return meine.some(x => !(t.get(x.id) >= x.t));
@@ -342,12 +383,13 @@ function vereinen(o) {
     if (!(inhalt.gone[id] >= o.gone[id])) inhalt.gone[id] = o.gone[id];
   });
   o.stores.forEach(s => {
-    const da = geschaeftMit(s.id);
+    const da = geschaeftMit(s.id, inhalt);
     if (da) geschaeftMischen(da, s);
     else if (!(inhalt.gone[s.id] >= s.t) && s.t) inhalt.stores.push(s);
   });
-  inhalt.stores.filter(s => inhalt.gone[s.id] >= s.t).forEach(s => cutStore(s.id));
-  if (inhalt.stores.length > 1 && geschaeftMit("sm") && !geschaeftMit("sm").t) cutStore("sm"); /* Platzhalter */
+  inhalt.stores.filter(s => inhalt.gone[s.id] >= s.t).forEach(s => cutStore(s.id, inhalt));
+  if (inhalt.stores.length > 1 && geschaeftMit("sm", inhalt) && !geschaeftMit("sm", inhalt).t)
+    cutStore("sm", inhalt); /* Platzhalter */
   Object.keys(o.ppl).forEach(id => {
     if (!inhalt.ppl[id] || o.ppl[id].t > inhalt.ppl[id].t) inhalt.ppl[id] = o.ppl[id];
   });
@@ -363,9 +405,13 @@ function vereinen(o) {
   Object.keys(o.way).forEach(id => {
     if (!inhalt.way[id] || o.way[id].ct > inhalt.way[id].ct) inhalt.way[id] = o.way[id];
   });
+  Object.keys(o.kauf).forEach(k => {
+    if (!inhalt.kauf[k] || o.kauf[k].at(-1) > inhalt.kauf[k].at(-1)) inhalt.kauf[k] = o.kauf[k];
+  });
+  inhalt.kaufZu = Math.max(inhalt.kaufZu, o.kaufZu);
   if (!o.ob) inhalt.ob = 0;
   return mehr(inhalt.items, o.items) || mehr(inhalt.stores, o.stores);
 }
-const geschaeftMit = id => inhalt.stores.find(s => s.id === id);
-const geschaeftVon = i => (geschaeftMit(i.s) ? i.s : inhalt.stores[0] ? inhalt.stores[0].id : "");
+const geschaeftMit = (id, j = inhalt) => j.stores.find(s => s.id === id);
+const geschaeftVon = (i, j = inhalt) => (geschaeftMit(i.s, j) ? i.s : j.stores[0] ? j.stores[0].id : "");
 const sichtbare = () => inhalt.items.filter(i => !i.x && (inhalt.view === "all" || geschaeftVon(i) === inhalt.view));

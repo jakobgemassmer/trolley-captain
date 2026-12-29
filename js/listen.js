@@ -49,6 +49,7 @@ async function openList(sec, o = {}) {
   clearTimeout(syncTimer);
   toastOff();
   const k = add ? uid() + uid() : e.k;
+  if (add) restZeigen = true;
   verzeichnisAendern(x => {
     if (add) x.l.push({ k, sec, n: o.name || "", nt: o.name ? now() : 0, me: uid() + uid() });
     x.cur = k;
@@ -81,6 +82,7 @@ async function openList(sec, o = {}) {
   ersteFrage();
   coachList();
   if (namensfrage) nameSheet(closeSheet, true);
+  if (add) setTimeout(restSheet, CFG.takt.rest);
   return true;
 }
 /* Link oder Code öffnen: die erste Liste zeigen, weitere nur ergänzen */
@@ -100,7 +102,12 @@ function addLists(secs) {
     .slice(0, Math.max(0, GRENZEN.lists - verzeichnis.l.length));
   if (neu.length)
     verzeichnisAendern(x => neu.forEach(sec => x.l.push({ k: uid() + uid(), sec, n: "", nt: 0, me: uid() + uid() })));
-  neu.forEach(sec => peek(verzeichnis.l.find(e => e.sec === sec)));
+  neu.forEach(sec =>
+    nebenbeiAbgleichen(
+      verzeichnis.l.find(e => e.sec === sec),
+      true,
+    ),
+  );
   return neu.length;
 }
 function joinGo(t) {
@@ -130,16 +137,23 @@ function copyStores(inhalt, items) {
       lt[id] = t;
     }
   });
-  const way = {};
+  const way = {},
+    kauf = {};
   Object.keys(inhalt.way).forEach(id => {
     if (m[id]) way[m[id]] = inhalt.way[id];
   });
+  if (items)
+    Object.keys(inhalt.kauf).forEach(k => {
+      const [n, s, ...z] = inhalt.kauf[k];
+      kauf[k] = [n, m[s] || "", ...z];
+    });
   return aufbereiten({
     v: 4,
     stores,
     learn,
     lt,
     way,
+    kauf,
     sel: m[inhalt.sel],
     view: m[inhalt.view] || "all",
     hist: items ? inhalt.hist : {},
@@ -284,10 +298,17 @@ function retten(l, e, zugang) {
     alle = restLesen();
   const items = von.items.filter(i => !i.x && !i.d && !(y.k["i" + i.id] >= i.t));
   if (!items.length || alle.some(r => r.k === e.k)) return items.length;
-  speicher.set(SPEICHERNAMEN.gerettet, [
-    ...alle,
-    { k: e.k, n: lname(e), zugang: zugang ? 1 : 0, inhalt: { ...von, items, hist: {}, ppl: {} } },
-  ]);
+  const rest = {
+    k: e.k,
+    n: lname(e),
+    zugang: zugang ? 1 : 0,
+    inhalt: { ...von, items, hist: {}, ppl: {}, way: {}, kauf: {} },
+  };
+  /* Ist der Speicher voll, macht die Liste selbst Platz: Sie wird gleich ohnehin entfernt */
+  if (!speicher.set(SPEICHERNAMEN.gerettet, [...alle, rest])) {
+    speicher.del(speicherListe(l.k));
+    speicher.set(SPEICHERNAMEN.gerettet, [...alle, rest]);
+  }
   restZeigen = true;
   return items.length;
 }

@@ -257,17 +257,19 @@ function ziehBewegen(d) {
   while ((x = d.el.nextElementSibling) && mid() + h * 0.4 >= half(x)) d.el.before(x);
   d.el.style.transform = "translateY(" + ziehAbstand(d) + "px)";
 }
-/* Am Rand des Fensters weiterrollen */
-function ziehRollen(d) {
+/* Am Rand des Fensters weiterrollen, auf jedem Bildschirm gleich schnell. zeit = Zeitpunkt des letzten Bildes */
+function ziehRollen(d, zeit = dauer()) {
   if (ziehen !== d) return;
+  const jetzt = dauer(),
+    weit = Math.min(jetzt - zeit, 100) * 0.5;
   const r = $("sh").getBoundingClientRect(),
-    v = d.y < r.top + 70 ? -8 : d.y > Math.min(r.bottom, innerHeight) - 70 ? 8 : 0,
+    v = d.y < r.top + 70 ? -1 : d.y > Math.min(r.bottom, innerHeight) - 70 ? 1 : 0,
     o = $("sh").scrollTop;
   if (v) {
-    $("sh").scrollTop += v;
+    $("sh").scrollTop += v * Math.max(1, Math.round(weit));
     if ($("sh").scrollTop !== o) ziehBewegen(d);
   }
-  requestAnimationFrame(() => ziehRollen(d));
+  requestAnimationFrame(() => ziehRollen(d, jetzt));
 }
 $("sh").addEventListener("pointerdown", e => {
   const h = e.target.closest(".hd");
@@ -319,24 +321,24 @@ $("sh").addEventListener("keydown", e => {
   }
 });
 /* Geschäft entfernen: Produkte wandern ins erste verbleibende Geschäft */
-function dropStore(id) {
-  if (!cutStore(id)) return;
-  const f = inhalt.stores[0].id;
-  inhalt.items.forEach(i => {
+function dropStore(id, j = inhalt) {
+  if (!cutStore(id, j)) return;
+  const f = j.stores[0].id;
+  j.items.forEach(i => {
     if (i.s === id) {
       i.s = f;
-      i.a = gangVermuten(i.n, f);
+      i.a = gangVermuten(i.n, f, j);
       edited(i);
     }
   });
 }
 /* Nur das Geschäft selbst entfernen, wenn es jemand anderes gelöscht hat */
-function cutStore(id) {
-  const x = inhalt.stores.findIndex(s => s.id === id);
-  if (x < 0 || inhalt.stores.length < 2) return false;
-  inhalt.stores.splice(x, 1);
-  if (!geschaeftMit(inhalt.sel)) inhalt.sel = inhalt.stores[0].id;
-  if (inhalt.view !== "all" && !geschaeftMit(inhalt.view)) inhalt.view = "all";
+function cutStore(id, j = inhalt) {
+  const x = j.stores.findIndex(s => s.id === id);
+  if (x < 0 || j.stores.length < 2) return false;
+  j.stores.splice(x, 1);
+  if (!geschaeftMit(j.sel, j)) j.sel = j.stores[0].id;
+  if (j.view !== "all" && !geschaeftMit(j.view, j)) j.view = "all";
   return true;
 }
 /* Sortierung nach Gängen ein und aus. Beim ersten Mal kommen die Standard-Gänge dazu. */
@@ -407,9 +409,16 @@ Object.assign(TIPP, {
   oba: geschaefteFrageEigenes,
   obk: geschaefteFrageFertig,
   obs() {
+    const s = geschaeftMit("sm");
+    if (s && !s.aisles.length) {
+      s.aisles = startGaenge(s.name);
+      s.s = 1;
+      sorted(s);
+    }
     inhalt.ob = 0;
     gewaehlteGeschaefte = [];
     save();
+    render();
     closeSheet();
     coachList();
   },

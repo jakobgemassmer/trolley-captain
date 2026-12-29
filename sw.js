@@ -1,5 +1,5 @@
 /* Offline-Speicher. Die App startet immer aus dem Speicher und damit auch bei schlechtem Empfang sofort.
-   Eine neue Version lädt im Hintergrund und gilt ab dem nächsten Start. Beim Veröffentlichen ersetzt die
+   Eine neue Version lädt im Hintergrund und gilt ab dem nächsten Start oder der nächsten Rückkehr nach einer Pause. Beim Veröffentlichen ersetzt die
    GitHub-Action „dev“ durch die Kennung des Commits. Bei „dev“ kommt alles frisch vom Rechner. */
 const V = "dev";
 const C = "trolley-captain-" + V;
@@ -7,6 +7,7 @@ const F = [
   "./",
   "index.html",
   "js/config.js",
+  "js/protokoll.js",
   "js/kern.js",
   "js/qr.js",
   "js/katalog.js",
@@ -36,23 +37,35 @@ const F = [
   "icons/icon-maskable-192.png",
   "icons/icon-maskable-512.png",
 ];
+const laden = c =>
+  Promise.all(
+    F.map(async u => {
+      const r = await fetch(new Request(u + "?v=" + V, { cache: "reload" }));
+      if (!r.ok) throw new Error(u);
+      await c.put(u, r);
+    }),
+  );
 /* Ganz oder gar nicht: Fehlt eine Datei, bleibt die alte Version vollständig in Betrieb */
 self.addEventListener("install", e =>
   e.waitUntil(
     caches
       .open(C)
-      .then(c =>
-        Promise.all(
-          F.map(async u => {
-            const r = await fetch(new Request(u + "?v=" + V, { cache: "reload" }));
-            if (!r.ok) throw new Error(u);
-            await c.put(u, r);
-          }),
-        ),
-      )
+      .then(laden)
       .then(() => self.skipWaiting()),
   ),
 );
+/* Alle Apps unter derselben github.io-Adresse teilen sich im Browser einen Speicher. Räumt eine andere App dort auf, fehlen hier
+   Dateien. Die Seite fragt deshalb bei jedem Start nach, und die App lädt Fehlendes neu. Nur, solange online noch dieselbe Version
+   steht: Eine neue holt sich der Browser ohnehin vollständig. */
+async function reparieren() {
+  const c = await caches.open(C);
+  if ((await c.keys()).length >= F.length) return;
+  const r = await fetch("sw.js", { cache: "no-store" });
+  if (r.ok && (await r.text()).includes(`const V = "${V}"`)) await laden(c);
+}
+self.addEventListener("message", e => {
+  if (e.data === "pruefen") e.waitUntil(reparieren().catch(() => {}));
+});
 self.addEventListener("activate", e =>
   e.waitUntil(
     caches
@@ -62,7 +75,7 @@ self.addEventListener("activate", e =>
   ),
 );
 self.addEventListener("fetch", e => {
-  if (V === "dev" || e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  if (V === "dev" || e.request.method !== "GET" || !e.request.url.startsWith(self.registration.scope)) return;
   e.respondWith(
     caches
       .open(C)

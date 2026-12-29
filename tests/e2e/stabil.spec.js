@@ -603,8 +603,8 @@ test("Zwei Tabs mit derselben Liste: nichts wird überschrieben, beide zeigen da
   await expect.poll(() => zwei(tab)).toEqual(["Milch", "Tee"]);
   /* Meldung kommt nicht an, etwa weil der Tab eingefroren war: Beim Speichern holt er den fremden Stand trotzdem */
   await tab.evaluate(() => {
-    const echt = (window.echt = tabHolen);
-    window.tabHolen = () => (new Error().stack.includes("save") ? echt() : null);
+    window.echt = tabHolen;
+    window.tabHolen = () => null;
   });
   await Promise.all([
     phone.page.evaluate(() => {
@@ -759,4 +759,228 @@ test("Geschäft gleichzeitig umbenannt und umsortiert: beides bleibt", async ({ 
   await anna.synced();
   await phone.page.evaluate(() => sync());
   await expect.poll(() => stand(phone)).toEqual(["REWE Mitte", "br"]);
+});
+
+test("Andere Listen gleichen genauso ab wie die geöffnete: Uhr, Haken und Mengen", async ({ phone, newPhone }) => {
+  await phone.start();
+  await phone.add("Milch, Brot");
+  await phone.synced();
+  const anna = await newPhone(),
+    weg = r => r.abort();
+  /* Annas Uhr geht 30 Stunden vor */
+  await anna.page.addInitScript(() => {
+    const n = Date.now;
+    Date.now = () => n() + 30 * 36e5;
+  });
+  await anna.open("#secret=" + (await phone.secret()));
+  await anna.$("#nms").click();
+  await anna.closed();
+  await anna.synced();
+  const k = await anna.page.evaluate(() => aktuell);
+  /* Ohne Netz gestartet kennt die App den Fehler noch nicht. Danach ist eine andere Liste offen. */
+  await anna.page.context().route(/supabase\.co/, weg);
+  await anna.page.reload();
+  await anna.has("Milch", "Brot");
+  await anna.page.evaluate(() => {
+    const i = inhalt.items.find(i => i.n === "Milch");
+    i.q = "3";
+    edited(i);
+    save();
+    add("Tee");
+    openList(neuerSchluessel(), { inhalt: aufbereiten({}), name: "Andere" });
+  });
+  await expect(anna.$("#lnt")).toHaveText("Andere");
+  /* Inzwischen hakt jemand die Milch ab */
+  await phone.row("Milch").locator(".ck").click();
+  await phone.synced();
+  await anna.page.context().unroute(/supabase\.co/, weg);
+  await anna.page.evaluate(() => flushOthers());
+  await phone.page.evaluate(() => sync());
+  await phone.has("Milch|3|x", "Brot", "Tee");
+  /* Beide Seiten stehen auch auf Annas Gerät, mit richtigen Zeiten */
+  const dort = await anna.page.evaluate(k => load(k).items.map(i => [i.n, i.q || "", i.d, i.t]), k);
+  expect(dort.map(x => x.slice(0, 3))).toEqual(
+    expect.arrayContaining([
+      ["Milch", "3", true],
+      ["Tee", "", false],
+    ]),
+  );
+  expect(Math.max(...dort.map(x => x[3])) - Date.now()).toBeLessThan(5000);
+  /* „Meine Listen“ zeigt den neuen Stand, ohne die Liste zu öffnen */
+  await phone.add("Salz");
+  await phone.synced();
+  await anna.$("#ln").click();
+  await expect(anna.$(`#sh [data-lo="${k}"] small`)).toContainText("3 offen");
+  await anna.$(`#sh [data-lo="${k}"]`).click();
+  await anna.has("Milch|3|x", "Brot", "Tee", "Salz");
+});
+
+test("Passt der Stand nicht in den Speicher, fehlt nach dem Neustart trotzdem nichts", async ({ phone, newPhone }) => {
+  await phone.start();
+  await phone.synced();
+  const b = await newPhone();
+  await b.open("#secret=" + (await phone.secret()));
+  await b.$("#nms").click();
+  await b.closed();
+  await b.synced();
+  await phone.page.evaluate(() => {
+    const echt = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (/^tc-v1/.test(k)) throw new DOMException("voll", "QuotaExceededError");
+      return echt.call(this, k, v);
+    };
+  });
+  await b.add("Milch");
+  await b.synced();
+  await phone.page.evaluate(() => sync());
+  await phone.has("Milch");
+  await phone.page.reload();
+  await phone.has("Milch");
+});
+
+test("Neue Version übernimmt nach einer Pause von selbst, aber nie mitten in einer Eingabe @chromium", async ({
+  newPhone,
+}) => {
+  const web = { version: "eins" },
+    server = await start(0, web);
+  try {
+    const p = await newPhone({ baseURL: `http://localhost:${server.address().port}/`, serviceWorkers: "allow" });
+    await p.start();
+    await p.add("Milch");
+    await p.synced();
+    await expect.poll(() => p.page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    await p.page.reload();
+    await p.has("Milch");
+    /* true = noch dieselbe Seite */
+    const gleich = () => p.page.evaluate(() => !!window.alt).catch(() => true);
+    const pause = async lang => {
+      await p.page.evaluate(lang => {
+        const zeigen = hidden => {
+          Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        };
+        const n = Date.now;
+        zeigen(true);
+        if (lang) Date.now = () => n() + 5 * 6e4;
+        zeigen(false);
+        Date.now = n;
+      }, lang);
+      await p.page.waitForTimeout(400);
+    };
+    await p.page.evaluate(() => {
+      window.alt = true;
+    });
+    await pause(true);
+    expect(await gleich(), "ohne neue Version").toBe(true);
+    web.version = "zwei";
+    await p.page.evaluate(async () => {
+      const da = new Promise(f => navigator.serviceWorker.addEventListener("controllerchange", f, { once: true }));
+      await (await navigator.serviceWorker.getRegistration()).update();
+      await da;
+    });
+    await pause(false);
+    expect(await gleich(), "nur kurz weg").toBe(true);
+    await p.$("#in").fill("Halbfertig");
+    await pause(true);
+    expect(await gleich(), "Eingabe offen").toBe(true);
+    await expect(p.$("#in")).toHaveValue("Halbfertig");
+    await p.$("#in").fill("");
+    await p.$("#in").blur();
+    await p.$("#gear").click();
+    await pause(true);
+    expect(await gleich(), "Fenster offen").toBe(true);
+    await p.page.keyboard.press("Escape");
+    await p.closed();
+    await pause(true);
+    await expect.poll(gleich).toBe(false);
+    await p.has("Milch");
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("Räumt eine andere App unter derselben Adresse den Browserspeicher auf, startet die App weiter offline @chromium", async ({
+  newPhone,
+}) => {
+  const web = { version: "eins" },
+    server = await start(0, web);
+  try {
+    const p = await newPhone({ baseURL: `http://localhost:${server.address().port}/`, serviceWorkers: "allow" });
+    await p.start();
+    await p.add("Milch");
+    await p.synced();
+    const dateien = () =>
+      p.page.evaluate(async () =>
+        (await caches.has("trolley-captain-eins"))
+          ? (await (await caches.open("trolley-captain-eins")).keys()).length
+          : 0,
+      );
+    await expect.poll(dateien).toBe(offlineDateien().length);
+    await expect.poll(() => p.page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    /* Daten einer anderen App. Sie löscht beim Update alle Offline-Speicher, wie es manche Service Worker tun. */
+    await p.page.evaluate(async () => {
+      localStorage.setItem("andere-app", "bleibt");
+      await Promise.all((await caches.keys()).map(k => caches.delete(k)));
+    });
+    await p.page.reload();
+    await p.has("Milch");
+    await expect.poll(dateien).toBe(offlineDateien().length);
+    web.hang = true;
+    await p.page.reload({ waitUntil: "load" });
+    await p.has("Milch");
+    /* Umgekehrt fasst Trolley Captain nichts Fremdes an, auch nicht beim Verlassen der letzten Liste */
+    await p.page.evaluate(() => leaveList());
+    await expect(p.$("#mk")).toBeVisible();
+    expect(await p.page.evaluate(() => localStorage.getItem("andere-app"))).toBe("bleibt");
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("Fehlerprotokoll: ohne Eingaben, zum Kopieren und Leeren", async ({ newPhone, server }) => {
+  const p = await newPhone();
+  await p.start();
+  await p.page.evaluate(() => {
+    const kaputt = (wo, text) => {
+      try {
+        JSON.parse(text);
+      } catch (e) {
+        fehlerMerken(wo, e);
+      }
+    };
+    kaputt("Lesen", '{"n":"Geheime Pralinen"');
+    kaputt("Lesen", "Geheime Pralinen");
+    fehlerMerken("Netz", new TypeError("Failed to fetch"));
+    fehlerMerken("Link", new Error("https://x.de/#secret=" + liste.sec + " " + liste.sec));
+    for (let n = 0; n < 40; n++) fehlerMerken("Nummer " + n, { status: 500 });
+    fehlerMerken("Nummer 39", { status: 500 });
+  });
+  const l = await p.page.evaluate(() => [fehlerLesen(), localStorage.getItem("tc-log"), liste.sec]);
+  expect(l[0]).toHaveLength(30);
+  expect(l[0].at(-1)).toMatchObject({ n: 2, m: "Nummer 39 · Status 500" });
+  expect(l[1]).not.toMatch(/Pralinen|fetch/);
+  expect(l[1]).not.toContain(l[2]);
+  /* Ein Fehler des Servers landet darin, fehlendes Netz nicht */
+  await p.page.evaluate(() => speicher.del("tc-log"));
+  server.offline = true;
+  await p.page.evaluate(() => sync());
+  expect(await p.page.evaluate(() => fehlerLesen())).toEqual([]);
+  server.offline = false;
+  server.closed = true;
+  await p.page.evaluate(() => openList(neuerSchluessel(), { inhalt: aufbereiten({}), name: "Neu" }));
+  await expect.poll(() => p.page.evaluate(() => fehlerLesen().map(x => x.m))).toEqual(["Abgleich · Status 400"]);
+  await p.$("#gear").click();
+  await p.$("#ab").click();
+  await p.$("#abf").click();
+  await expect(p.$("#sh")).toContainText("Abgleich · Status 400");
+  await p.page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async t => void (window.kopiert = t) } });
+  });
+  await p.$("#fek").click();
+  await expect(p.$("#ts")).toContainText("Kopiert");
+  expect(await p.page.evaluate(() => window.kopiert)).toContain("Abgleich · Status 400");
+  await p.$("#fel").click();
+  await expect(p.$("#sh")).toContainText("Bisher ist nichts schiefgegangen.");
 });

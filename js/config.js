@@ -27,9 +27,11 @@ const CFG = Object.freeze({
     version: STUNDE, // so oft höchstens nach einer neuen Version suchen
     abgehakt: 3 * SEKUNDE, // Abgehaktes bleibt so lange an seinem Platz
     bildschirm: 20 * MINUTE, // Bildschirm anlassen ohne weiteren Haken
+    pause: MINUTE, // war die App so lange im Hintergrund, darf eine neue Version übernehmen
     uhr: 10 * SEKUNDE, // so ungenau darf die Uhr des Geräts sein, ohne dass die App sie ausgleicht
     ueberlappung: 5 * SEKUNDE, // beim Laden etwas zurückgreifen, falls sich zwei Änderungen überholt haben
     qr: MINUTE, // QR-Code ausblenden
+    rest: 600, // nach dem Öffnen kurz warten, dann nach Ungesendetem fragen
   },
   frist: {
     geloescht: 30 * TAG, // Löschvermerke vergessen, wie aufraeumen() in der Datenbank
@@ -39,7 +41,8 @@ const CFG = Object.freeze({
     sichern: 7 * TAG, // Karte „Liste sichern“ nach dem Schließen so lange ausblenden
     zukunft: 366 * TAG, // Zeiten, die weiter voraus liegen, gelten als Unsinn
     gesehen: 12 * STUNDE, // so oft höchstens „ist noch dabei“ melden
-    einkauf: 3 * STUNDE, // so lange Pause beendet einen Einkauf (Laufweg)
+    einkauf: 3 * STUNDE, // so lange Pause beendet einen Einkauf (Laufweg, „Wieder dran“)
+    ausgeblendet: 20 * STUNDE, // „Wieder dran“ nach dem Schließen so lange ausblenden
   },
   limits: {
     items: 2000,
@@ -50,6 +53,8 @@ const CFG = Object.freeze({
     aname: 60,
     learn: 3000,
     hist: 400,
+    kauf: 300, // Produkte mit gemerkten Einkäufen („Wieder dran“)
+    fehler: 30, // Einträge im Fehlerprotokoll
     gone: 200,
     lists: 30,
     lname: 40,
@@ -70,6 +75,7 @@ const CFG = Object.freeze({
     hinweis: "tc-h-",
     uebernommen: "tc-took",
     alt: "tc-secret",
+    fehler: "tc-log",
   },
   texte: { liste: "Einkaufsliste", rest: "🛒 Sonstiges" },
   kontakt: {

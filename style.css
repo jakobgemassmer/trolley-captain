@@ -782,6 +782,31 @@ h3 .tri {
   background: var(--card);
   color: var(--ink);
 }
+/* Wieder dran */
+.wd {
+  position: relative;
+}
+.wd h3 {
+  padding-right: 40px;
+}
+.wd p {
+  margin-bottom: 10px;
+}
+.wd div {
+  flex-wrap: wrap;
+}
+.wd div button {
+  flex: none;
+  min-height: 44px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 22px;
+  padding: 0 16px;
+  background: var(--card);
+  color: var(--ink);
+}
 #sik {
   position: relative;
   max-width: 612px;
@@ -802,7 +827,8 @@ h3 .tri {
   font-size: 0.95rem;
   line-height: 1.2;
 }
-#sik #sikx {
+#sik #sikx,
+.wd #wdx {
   position: absolute;
   top: 2px;
   right: 2px;

@@ -1,6 +1,6 @@
 /* Produkte eintragen, abhaken und löschen, Laufweg lernen */
 /* Platz schaffen: Löschvermerke, die der Server schon hat, müssen nicht hier liegen */
-function platzSchaffen() {
+function platzSchaffen({ inhalt, gedaechtnis }) {
   if (inhalt.items.length >= GRENZEN.items) {
     const x = inhalt.items.findIndex(i => i.x && gedaechtnis.k["i" + i.id] >= i.t);
     if (x >= 0) inhalt.items.splice(x, 1);
@@ -8,106 +8,100 @@ function platzSchaffen() {
 }
 const same = (a, b) => (clean(a) || a).toLowerCase() === (clean(b) || b).toLowerCase();
 const add = txt => addAll(aufteilen(txt).map(parse));
-function addAll(list) {
-  const unk = [],
-    dup = [],
-    s = geschaeftMit(inhalt.sel);
-  let full = false;
-  list.forEach(({ n, q, o }) => {
+/* Produkte eintragen. l = [{n, q, o}] aus parse(), wohin = Kennung des Geschäfts */
+function addAll(l, wohin = inhalt.sel) {
+  const unklar = [],
+    schonDa = [];
+  let voll = false;
+  l.forEach(({ n, q, o }) => {
     n = alsText(n[0].toUpperCase() + n.slice(1), GRENZEN.name);
     o = alsText(o, GRENZEN.note);
     if (!n) return;
-    const old = inhalt.items.find(i => !i.x && !i.d && geschaeftVon(i) === inhalt.sel && same(i.n, n));
-    if (!old && inhalt.items.filter(i => !i.x).length >= GRENZEN.items) {
-      full = true;
+    const da = inhalt.items.find(i => !i.x && !i.d && geschaeftVon(i) === wohin && same(i.n, n));
+    if (!da && inhalt.items.filter(i => !i.x).length >= GRENZEN.items) {
+      voll = true;
       return;
     }
     merken(inhalt.hist, n);
-    if (old) {
-      dup.push({ i: old, q: old.q || "", o: old.o || "", u: rueckgaengig([old]) });
-      /* Nur eine Notiz dazu, etwa „Brot viel“: Menge bleibt, Notiz kommt dazu */
-      const add = o && !(old.o || "").toLowerCase().includes(o.toLowerCase());
-      if (add) {
-        old.o = alsText(old.o ? old.o + ", " + o : o, GRENZEN.note);
-        edited(old);
-      }
-      const nq = add && !q ? old.q || "" : mengenAddieren(old.q || "", q);
-      if (nq !== (old.q || "")) {
-        old.q = nq;
-        edited(old);
-      }
+    if (da) {
+      schonDa.push(ergaenzen(da, q, o));
       return;
     }
-    /* Liegt es noch vom letzten Einkauf im Wagen, diesen Eintrag wieder öffnen statt einen neuen anzulegen */
-    let it = inhalt.items.find(
-      i =>
-        !i.x &&
-        i.d &&
-        !geradeAbgehakt.has(i.id) &&
-        geschaeftVon(i) === inhalt.sel &&
-        same(i.n, n) &&
-        i.t < now() - CFG.frist.wiederholt,
-    );
-    if (it) {
-      it.n = n;
-      it.d = false;
-      if (!s || !hatGang(s, it.a)) it.a = gangVermuten(n, inhalt.sel);
-      delete it.q;
-      delete it.o;
-      edited(it);
-      it.dt = it.t;
-    } else {
-      platzSchaffen();
-      const t = now();
-      it = { id: uid() + uid(), n, a: gangVermuten(n, inhalt.sel), s: inhalt.sel, d: false, t, ct: t, dt: t };
-      inhalt.items.push(it);
-    }
-    if (q) it.q = q;
-    if (o) it.o = o;
-    if (s && s.s && s.aisles.length && !it.a) unk.push(it.id);
+    const i = neuerEintrag(n, q, o, wohin),
+      s = geschaeftMit(wohin);
+    if (s && s.s && s.aisles.length && !i.a) unklar.push(i.id);
   });
-  if (full) toast("Die Liste ist voll. Leere erst erledigte Produkte.", LANG);
-  else if (dup.length) {
-    const d = dup[dup.length - 1],
-      ch = dup.filter(x => (x.i.q || "") !== x.q || (x.i.o || "") !== x.o);
-    hervorgehoben = d.i.id;
-    if (dup.length > 1)
-      toast(
-        dup.length + " Produkte waren schon vorhanden. Angaben ergänzt",
-        LANG,
-        ch.length
-          ? {
-              t: "Rückgängig",
-              f: () =>
-                ch
-                  .slice()
-                  .reverse()
-                  .forEach(x => x.u()),
-            }
-          : null,
-      );
-    else if (ch.length)
-      toast("Produkt war schon vorhanden. " + ((d.i.q || "") !== d.q ? "Neue Menge: " + d.i.q : "Notiz: " + d.i.o), 0, {
-        t: "Rückgängig",
-        f: d.u,
-      });
-    else toast("Produkt war schon vorhanden. Menge: " + d.q);
-    setTimeout(() => {
-      hervorgehoben = null;
-      const r = rowEl(d.i.id);
-      if (r) r.firstElementChild.nextElementSibling.classList.remove("hi");
-    }, 1800);
-  }
   save();
+  if (voll) toast("Die Liste ist voll. Leere erst erledigte Produkte.", LANG);
+  else if (schonDa.length) schonDaMelden(schonDa);
   render();
-  if (hervorgehoben) {
-    const r = rowEl(hervorgehoben);
-    if (r) r.scrollIntoView({ block: "center", behavior: "smooth" });
-  }
-  if (unk.length) {
-    gangFragen = gangFragen.concat(unk);
+  const zeile = hervorgehoben && rowEl(hervorgehoben);
+  if (zeile) zeile.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (unklar.length) {
+    gangFragen = gangFragen.concat(unklar);
     if (!document.body.classList.contains("so")) askNext();
   }
+}
+/* Steht schon auf der Liste: Menge und Notiz ergänzen. Nur eine Notiz dazu, etwa „Brot viel“, lässt die Menge, wie sie ist. */
+function ergaenzen(i, q, o) {
+  const vorher = { i, q: i.q || "", o: i.o || "", zurueck: rueckgaengig([i]) },
+    notiz = o && !vorher.o.toLowerCase().includes(o.toLowerCase()),
+    menge = notiz && !q ? vorher.q : mengenAddieren(vorher.q, q);
+  if (notiz) i.o = alsText(vorher.o ? vorher.o + ", " + o : o, GRENZEN.note);
+  if (menge) i.q = menge;
+  vorher.neu = (i.q || "") !== vorher.q || (i.o || "") !== vorher.o;
+  if (vorher.neu) edited(i);
+  return vorher;
+}
+/* Neu eintragen. Liegt das Produkt noch vom letzten Einkauf im Wagen, wird dieser Eintrag wieder geöffnet. */
+function neuerEintrag(n, q, o, wohin) {
+  const s = geschaeftMit(wohin);
+  let i = inhalt.items.find(
+    i =>
+      !i.x &&
+      i.d &&
+      !geradeAbgehakt.has(i.id) &&
+      geschaeftVon(i) === wohin &&
+      same(i.n, n) &&
+      i.t < now() - CFG.frist.wiederholt,
+  );
+  if (i) {
+    i.n = n;
+    i.d = false;
+    if (!s || !hatGang(s, i.a)) i.a = gangVermuten(n, wohin);
+    delete i.q;
+    delete i.o;
+    edited(i);
+    i.dt = i.t;
+  } else {
+    platzSchaffen({ inhalt, gedaechtnis });
+    const t = now();
+    i = { id: uid() + uid(), n, a: gangVermuten(n, wohin), s: wohin, d: false, t, ct: t, dt: t };
+    inhalt.items.push(i);
+  }
+  if (q) i.q = q;
+  if (o) i.o = o;
+  return i;
+}
+/* Meldung zu Produkten, die schon auf der Liste standen, und das letzte davon kurz hervorheben */
+function schonDaMelden(l) {
+  const { i, q } = l[l.length - 1],
+    neu = l.filter(x => x.neu),
+    zurueck = neu.length ? { t: "Rückgängig", f: () => neu.reverse().forEach(x => x.zurueck()) } : null;
+  if (l.length > 1) toast(l.length + " Produkte waren schon vorhanden. Angaben ergänzt", LANG, zurueck);
+  else if (zurueck)
+    toast(
+      "Produkt war schon vorhanden. " + ((i.q || "") !== q ? "Neue Menge: " + i.q : "Notiz: " + i.o),
+      LANG,
+      zurueck,
+    );
+  else toast("Produkt war schon vorhanden. Menge: " + q);
+  hervorgehoben = i.id;
+  setTimeout(() => {
+    hervorgehoben = null;
+    const r = rowEl(i.id);
+    if (r) r.querySelector(".it").classList.remove("hi");
+  }, 1800);
 }
 const alsGeloescht = i => {
   i.x = 1;
@@ -210,7 +204,39 @@ function laufwegAntwort(yes) {
     },
   });
 }
+/* ---- Wieder dran ----
+   Merkt sich, was im Wagen liegt, egal wer es abgehakt hat. Läuft vor jedem Speichern, Bekanntes zählt nicht noch einmal. */
+function kaeufeMerken(j) {
+  j.items
+    .filter(i => i.d)
+    .sort((a, b) => a.dt - b.dt)
+    .forEach(i => kaufMerken(j.kauf, i.n, geschaeftVon(i, j), i.dt));
+}
+/* Haken wieder weg: Das war kein Einkauf */
+function kaufVergessen(i) {
+  const k = clean(i.n).toLowerCase(),
+    e = inhalt.kauf[k];
+  if (!Array.isArray(e) || e.at(-1) !== i.dt) return;
+  e.pop();
+  if (e.length < 3) delete inhalt.kauf[k];
+}
+/* Regelmäßig Gekauftes, das wieder fällig ist und nicht auf der Liste steht, das Überfälligste zuerst. Nicht während des Einkaufs. */
+function wiederDran() {
+  const jetzt = now(),
+    da = new Set(inhalt.items.filter(i => !i.x && !i.d).map(i => clean(i.n).toLowerCase()));
+  if (jetzt - inhalt.kaufZu < CFG.frist.ausgeblendet) return [];
+  if (sichtbare().some(i => i.d && jetzt - i.dt < CFG.frist.einkauf)) return [];
+  return Object.entries(inhalt.kauf)
+    .map(([k, [n, s, ...z]]) => {
+      const tage = da.has(k) ? 0 : rhythmus(z, jetzt);
+      return { k, n, s: geschaeftMit(s) ? s : inhalt.sel, tage, faellig: tage && (jetzt - z.at(-1)) / tage };
+    })
+    .filter(x => x.tage && (inhalt.view === "all" || inhalt.view === x.s))
+    .sort((a, b) => b.faellig - a.faellig)
+    .slice(0, 6);
+}
 function tick(i) {
+  if (i.d) kaufVergessen(i);
   i.d = !i.d;
   ticked(i);
   try {

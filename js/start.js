@@ -86,24 +86,50 @@ katalogLaden();
   else document.body.classList.add("st");
   bannerZeigen();
   setTimeout(flushOthers, 4000);
-  setTimeout(restSheet, 600);
+  setTimeout(restSheet, CFG.takt.rest);
 })();
 try {
   navigator.storage && navigator.storage.persist && navigator.storage.persist();
 } catch (e) {}
-/* Offline-Speicher. Bleibt die App lange offen, sucht sie höchstens stündlich nach einer neuen Version. */
-if ("serviceWorker" in navigator)
+/* ---- Offline-Speicher und neue Versionen ----
+   Eine neue Version lädt im Hintergrund. Sie übernimmt beim nächsten Start, oder wenn man nach einer Pause zurückkommt und gerade
+   nichts offen ist. Bleibt die App lange offen, sucht sie höchstens stündlich danach. */
+const nichtsOffen = () =>
+  !document.body.classList.contains("so") &&
+  !$("in").value.trim() &&
+  !aufgeklappt &&
+  !(document.activeElement && document.activeElement.tagName === "INPUT") &&
+  !ungesichert.has(gedaechtnis);
+if ("serviceWorker" in navigator) {
+  const sw = navigator.serviceWorker,
+    /* Fehlt etwas im Offline-Speicher, lädt sw.js es nach */
+    pruefen = () => sw.controller && sw.controller.postMessage("pruefen");
+  let neueVersion = false,
+    weg = 0,
+    gesucht = Date.now();
+  if (sw.controller)
+    sw.addEventListener("controllerchange", () => {
+      neueVersion = true;
+    });
   addEventListener("load", () =>
-    navigator.serviceWorker
+    sw
       .register("sw.js")
-      .then(r => {
-        let t = dauer();
-        document.addEventListener("visibilitychange", () => {
-          if (!document.hidden && dauer() - t > CFG.takt.version) {
-            t = dauer();
-            r.update().catch(() => {});
-          }
-        });
-      })
-      .catch(() => {}),
+      .then(pruefen)
+      .catch(e => fehlerMerken("Offline-Speicher", e)),
   );
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) {
+      weg = Date.now();
+      return;
+    }
+    if (neueVersion && Date.now() - weg > CFG.takt.pause && nichtsOffen()) {
+      location.reload();
+      return;
+    }
+    pruefen();
+    if (Date.now() - gesucht < CFG.takt.version) return;
+    gesucht = Date.now();
+    const r = await sw.getRegistration().catch(() => null);
+    if (r) r.update().catch(() => {});
+  });
+}

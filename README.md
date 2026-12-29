@@ -1,26 +1,29 @@
 # Trolley Captain <img src="icons/favicon.svg" alt="" height="36" align="absmiddle">
 
-App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, auf Wunsch nach Gängen sortiert. Änderungen erscheinen sofort bei allen, die die Liste nutzen.
+App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, sortiert nach Gängen. Änderungen erscheinen sofort bei allen, die die Liste nutzen.
 
 **App öffnen:** https://jakobgemassmer.github.io/trolley-captain/
 
 ## Funktionen
 
 - Mehrere Listen, jede einzeln mit anderen Personen teilbar
-- Mengen gleich mitschreiben: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Apfelsaft“, „1 Pfund Kartoffeln“, „halbes Brot“, „10er Eier“. Mehrere Produkte trennt ein Komma.
+- Mengen gleich mitschreiben: „Hackfleisch 500 g“, „6 Eier“, „1,5 l Apfelsaft“, „1 Pfund Kartoffeln“, „halbes Brot“, „zwei Gurken“, „10er Eier“, „6x1,5 l Wasser“. Mehrere Produkte trennt ein Komma.
+- Sorten bleiben Sorten: „405er Mehl“ wird zu „Mehl Typ 405“, „60er Glühbirne“ bleibt, wie sie ist
 - Steht ein Produkt schon drauf, erhöht sich die Menge
 - Zusätze werden zur Notiz: „Brot viel“, „Sahne für Kuchen“, „Butter falls im Angebot“
 - Vorschläge für oft gekaufte Produkte, gemerkt ohne Zusätze und Sonderzeichen wie „?“
 - Zutaten oder eine Nachricht mit mehreren Zeilen einfügen: Die App zeigt erst, was sie erkannt hat
 - Nach links wischen löscht, mit „Rückgängig“
 - Ist alles abgehakt, räumt „Einkauf abschließen“ auf. Vergessenes im Wagen verschwindet nach sieben Tagen.
-- Mehrere Geschäfte, pro Geschäft auf Wunsch nach Gängen sortiert. Geschäfte, Gänge und die Zuordnung der Produkte lassen sich anpassen. Gelernte Zuordnungen gelten für alle.
+- „Wieder dran?“ schlägt vor, was du regelmäßig kaufst und bald wieder brauchst. Die App erkennt das nach drei Einkäufen selbst.
+- Mehrere Geschäfte, von Anfang an nach Gängen sortiert, für jedes Geschäft abschaltbar. Baumarkt, Kleidung und Technik starten ohne Sortierung. Geschäfte, Gänge und die Zuordnung der Produkte lassen sich anpassen. Gelernte Zuordnungen gelten für alle.
 - Drei kleine Emojis zeigen links, was zusammengehört, etwa 🍎🍌🍇 für Obst. Bei sortierten Geschäften steht der Name des Gangs darüber.
 - Gänge am Griff in die richtige Reihenfolge ziehen. Für neue Gänge schlägt die App beim Tippen Namen und drei passende Emojis vor, jedes lässt sich tauschen.
 - Nach drei Einkäufen schlägt die App eine Reihenfolge der Gänge vor, die zu deinem Laufweg passt
 - Der Bildschirm bleibt beim Einkaufen an, wenn das Gerät es unterstützt
-- Funktioniert auch ohne Netz und gleicht später ab. Oben steht, wie viele Änderungen noch warten. Löscht jemand die Liste oder erneuert den Zugang, fragt die App, ob du noch nicht Gesendetes behalten willst.
+- Funktioniert auch ohne Netz und gleicht später ab. Oben steht, wie viele Änderungen noch warten. Löscht jemand die Liste oder erneuert den Zugang, fragt die App, in welche Liste noch nicht Gesendetes soll.
 - Auf dem iPhone erinnert eine Karte daran, die Listen zu sichern, solange die App nicht installiert ist. Safari kann sie sonst löschen.
+- Neue Versionen kommen von selbst, wenn du nach einer Pause zurückkehrst und gerade nichts offen ist
 - Als App installierbar (Android über den Knopf im Banner, iPhone mit Anleitung)
 - Alle Listen auf einmal auf ein neues Handy mitnehmen (Einstellungen)
 
@@ -36,6 +39,8 @@ Einträge, Listennamen und Personennamen werden im Browser verschlüsselt, bevor
 
 Die Datenbank liegt bei Supabase (Irland), die App wird über GitHub Pages ausgeliefert. Die ganze Datenschutzerklärung steht in der App unter Einstellungen > „Über & Datenschutz“.
 
+Laufweg, Rhythmus für „Wieder dran?“ und das Fehlerprotokoll bleiben auf dem Gerät. Das Protokoll enthält keine Namen von Produkten, Listen oder Personen und wird nie gesendet.
+
 ## Entwicklung
 
 Die App ist reines HTML, CSS und JavaScript, ohne Build.
@@ -43,7 +48,8 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | Datei | Inhalt |
 | --- | --- |
 | `js/config.js` | Alle Einstellungen: Server, Zeiten, Fristen, Grenzen, Kontakt |
-| `js/kern.js`, `js/qr.js` | Reine Funktionen: Mengen und Notizen lesen, Daten prüfen, Laufweg berechnen, QR-Code erzeugen |
+| `js/protokoll.js` | Fehlerprotokoll auf dem Gerät |
+| `js/kern.js`, `js/qr.js` | Reine Funktionen: Mengen und Notizen lesen, Daten prüfen, Laufweg und Rhythmus berechnen, QR-Code erzeugen |
 | `js/katalog.js` | Produkte, Gänge und Geschäfte, gelernte Gänge, Vorschläge |
 | `js/speicher.js`, `js/krypto.js`, `js/abgleich.js` | Daten auf dem Gerät, Verschlüsselung, Abgleich mit Supabase |
 | `js/listen.js`, `js/produkte.js` | Was man mit Listen und Produkten tun kann |
@@ -51,7 +57,7 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | `js/start.js` | Start der App |
 | `daten/katalog.json` | Katalog der Produkte, Gänge, Geschäfte und Emojis. `gangideen` sind die Vorschläge für Gänge mit je zwei Sets aus drei Emojis. |
 | `datenbank/` | Aufbau der Datenbank und die tägliche Abfrage, die sie wach hält |
-| `sw.js` | Offline-Speicher: startet sofort, eine neue Version gilt ab dem nächsten Start |
+| `sw.js` | Offline-Speicher: startet sofort und lädt neue Versionen im Hintergrund |
 | `tests/` | Unit-Tests, Datenbank-Tests und Tests der ganzen App im Browser, auch mit mehreren Handys gleichzeitig |
 
 Die Skripte werden in der Reihenfolge aus `index.html` geladen. Eine neue Datei gehört dort und in die Liste in `sw.js`, ein Test prüft beides.
@@ -66,6 +72,10 @@ npm run format     # Format herstellen
 ```
 
 Die Skripte teilen sich ihre Namen, ohne Import. ESLint kennt sie alle und meldet Tippfehler. Die kurzen Feldnamen der gespeicherten und verschickten Daten sind bei `inhalt` in `js/speicher.js` und bei `produkt()` und `geschaeft()` in `js/kern.js` erklärt.
+
+### Andere Apps unter derselben Adresse
+
+Alle Seiten unter `jakobgemassmer.github.io` teilen sich im Browser einen Speicher. Trolley Captain benutzt darin nur Namen mit `tc-` und Offline-Speicher mit `trolley-captain-`, löscht nur diese und lädt den eigenen Offline-Speicher neu, falls eine andere App ihn entfernt hat. Ein Test achtet darauf. Andere Apps dürfen dort ebenfalls nur Eigenes löschen. Ganz getrennt sind sie nur mit einer eigenen Adresse.
 
 ### Datenbank
 

@@ -112,7 +112,7 @@ test("Alle Listen auf ein neues Handy mitnehmen", async ({ phone, newPhone }) =>
     await phone.$("#nlk").click();
     await expect(phone.$("#lnt")).toContainText(n);
     await phone.closed();
-    await phone.add(n + "-Sachen");
+    await phone.add(n + "-Milch");
     await phone.synced();
   }
   await phone.$("#gear").click();
@@ -122,14 +122,14 @@ test("Alle Listen auf ein neues Handy mitnehmen", async ({ phone, newPhone }) =>
   const url = await phone.page.evaluate(() => moveUrl()),
     b = await newPhone();
   await b.open(new URL(url).hash);
-  await b.has("Urlaub-Sachen");
+  await b.has("Urlaub-Milch");
   await expect(b.$("#ts")).toContainText("3 Listen übernommen");
   expect(b.page.url()).not.toContain("also=");
   await b.$("#ln").click();
   await expect(b.$("#sh .lb")).toHaveCount(3);
   await expect(b.$("#sh")).toContainText("WG");
   await b.$("#sh .lb").filter({ hasText: "WG" }).click();
-  await b.has("WG-Sachen");
+  await b.has("WG-Milch");
 });
 
 test("Zugang erneuern: Inhalt bleibt, der alte Schlüssel ist wertlos", async ({ phone, newPhone, server }) => {
@@ -434,14 +434,95 @@ test("Drei Emojis je Gang, sortiert auch mit Namen", async ({ phone }) => {
           ].join(" "),
         ),
       );
-  /* Unsortiert: Reihenfolge wie eingetragen */
+  /* Neue Geschäfte sind gleich sortiert */
+  await expect(phone.$("#list .gn")).toHaveText(["Obst", "Milch & Käse"]);
+  expect(await signs()).toEqual([expect.stringMatching(/^🍎🍌🍇 /), expect.stringMatching(/^🥛🧀🥚 /)]);
+  await expect(phone.$("#list .gs").first()).toHaveAccessibleName("Obst");
+  /* Ausgeschaltet: Reihenfolge wie eingetragen */
+  await phone.$("#gear").click();
+  await phone.$("#ms").click();
+  await phone.$(".sr [data-g]").click();
+  await phone.$("#ok").click();
+  await phone.closed();
   const order = await phone.page.evaluate(() => sichtbare().map(i => i.n));
   expect((await signs()).flatMap(s => s.split(" ").slice(1))).toEqual(order);
   await phone.$("#list .gs").first().click();
   await expect(phone.$("#ts")).toContainText(/Obst|Milch & Käse/);
   await expect(phone.$("#list .gn")).toHaveCount(0);
-  await aisles(phone);
-  await expect(phone.$("#list .gn")).toHaveText(["Obst", "Milch & Käse"]);
-  expect(await signs()).toEqual([expect.stringMatching(/^🍎🍌🍇 /), expect.stringMatching(/^🥛🧀🥚 /)]);
-  await expect(phone.$("#list .gs").first()).toHaveAccessibleName("Obst");
+  await phone.synced();
+  /* Baumarkt und Co. haben keine passenden Gänge und starten ohne */
+  await phone.$("#gear").click();
+  await phone.$("#ms").click();
+  await phone.$("#ns").click();
+  await phone.$("#nsn").fill("OBI");
+  await phone.$("#nsa").click();
+  await phone.$("#ns").click();
+  await phone.$("#nsn").fill("Hofladen");
+  await phone.$("#nsa").click();
+  expect(await phone.page.evaluate(() => inhalt.stores.map(s => [s.name, s.s, s.aisles.length > 0]))).toEqual([
+    ["REWE", 0, true],
+    ["OBI", 0, false],
+    ["Hofladen", 1, true],
+  ]);
+});
+
+test("Wieder dran: Die App erkennt den Rhythmus, auch wenn andere einkaufen", async ({ phone, newPhone, server }) => {
+  server.uhr = false; /* Der Test stellt die Uhren vor */
+  await phone.start(["REWE", "dm"]);
+  await phone.add("Nudeln, Milch, Eier, Honig");
+  await phone.synced();
+  const b = await newPhone();
+  await b.open("#secret=" + (await phone.secret()));
+  await b.$("#nms").click();
+  await b.closed();
+  await b.has("Nudeln", "Milch", "Eier", "Honig");
+  await b.synced();
+  /* Vier Wochen lang jeden Samstag: Das andere Handy hakt ab und räumt auf, dieses gleicht nur ab */
+  const spaeter = (p, tage) =>
+    p.page.evaluate(t => {
+      const n = (window.echteZeit = window.echteZeit || Date.now);
+      Date.now = () => n() + t * 864e5;
+    }, tage);
+  for (const woche of [0, 1, 2, 3]) {
+    for (const p of [phone, b]) await spaeter(p, woche * 7);
+    await b.page.evaluate(w => {
+      if (w) add("Milch, Eier");
+      inhalt.items.filter(i => !i.x && !i.d && ["Milch", "Eier"].includes(i.n)).forEach(tick);
+      geradeAbgehakt.clear();
+      loeschen(imWagen());
+    }, woche);
+    await b.synced();
+    await phone.page.evaluate(() => sync());
+    await phone.has("Nudeln", "Honig");
+    await expect(phone.$(".wd")).toHaveCount(0);
+  }
+  await phone.synced();
+  await spaeter(phone, 4 * 7);
+  await phone.page.evaluate(() => render());
+  await expect(phone.$(".wd")).toContainText("Kaufst du etwa jede Woche.");
+  await expect(phone.$(".wd div button")).toHaveText(["+ Milch", "+ Eier"], { useInnerText: true });
+  /* Antippen trägt ins gewohnte Geschäft ein, auch wenn gerade ein anderes gewählt ist */
+  await phone.$("#tb").click();
+  await phone.$("#tg button").last().click();
+  await phone.$(".wd").getByRole("button", { name: "Milch" }).click();
+  await phone.has("Nudeln", "Honig", "Milch");
+  expect(await phone.page.evaluate(() => geschaeftMit(inhalt.items.find(i => i.n === "Milch" && !i.x).s).name)).toBe(
+    "REWE",
+  );
+  await expect(phone.$(".wd div button")).toHaveText(["+ Eier"]);
+  /* Heute nicht: bleibt auch nach dem Neuladen weg */
+  await phone.$("#wdx").click();
+  await expect(phone.$(".wd")).toHaveCount(0);
+  /* Der Rhythmus bleibt auf dem Gerät */
+  expect(
+    await phone.page.evaluate(() =>
+      outbox({ liste, inhalt, gedaechtnis: newSY() }).some(x => JSON.stringify(x).includes("kauf")),
+    ),
+  ).toBe(false);
+  /* Versehentlich abgehakt und gleich zurückgenommen zählt nicht */
+  const zahl = () => phone.page.evaluate(() => (inhalt.kauf.nudeln || []).length);
+  await phone.row("Nudeln").locator(".ck").click();
+  expect(await zahl()).toBe(3);
+  await phone.row("Nudeln").locator(".ck").click();
+  expect(await zahl()).toBe(0);
 });
