@@ -21,5 +21,10 @@ module.exports = defineConfig({
     /* Safari-Technik mit iPhone-Kennung */
     { name: "iphone", use: { ...devices["iPhone 14"] }, grepInvert: /@chromium/ },
   ],
-  webServer: { command: "node tests/server.js", url: `http://localhost:${PORT}/`, env: { PORT: String(PORT) }, reuseExistingServer: !process.env.CI },
+  webServer: {
+    command: "node tests/server.js",
+    url: `http://localhost:${PORT}/`,
+    env: { PORT: String(PORT) },
+    reuseExistingServer: !process.env.CI,
+  },
 });

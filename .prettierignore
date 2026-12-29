@@ -1,0 +1,6 @@
+# Fremder Code und Daten, die von Hand in Zeilen gesetzt sind
+vendor/
+daten/
+index.html
+README.md
+package-lock.json

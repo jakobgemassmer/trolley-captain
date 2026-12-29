@@ -3,7 +3,7 @@
 # Adresse und öffentlicher Schlüssel stehen in js/config.js.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-url=${URL:-$(grep -oP 'url:"\K[^"]+' js/config.js)} key=$(grep -oP 'key:"\K[^"]+' js/config.js)
+url=${URL:-$(grep -oP 'url: "\K[^"]+' js/config.js)} key=$(grep -oP 'key: "\K[^"]+' js/config.js)
 ruf(){ curl -sS --max-time 20 --retry 5 --retry-delay "${PAUSE:-15}" --retry-all-errors -H "apikey: $key" "$@"; }
 # Eine Liste, die es nicht gibt: Die Abfrage läuft bis in die Datenbank und liefert nichts
 for n in 1 2 3; do

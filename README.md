@@ -61,7 +61,11 @@ npm ci
 npm start          # App auf http://localhost:8123
 npm run test:unit
 npm run test:e2e
+npm run lint       # Regeln (ESLint) und Format (Prettier) prüfen
+npm run format     # Format herstellen
 ```
+
+Die Skripte teilen sich ihre Namen, ohne Import. ESLint kennt sie alle und meldet Tippfehler. Die kurzen Feldnamen der gespeicherten und verschickten Daten sind bei `inhalt` in `js/speicher.js` und bei `produkt()` und `geschaeft()` in `js/kern.js` erklärt.
 
 ### Datenbank
 

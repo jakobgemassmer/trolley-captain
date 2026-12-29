@@ -1,90 +1,233 @@
 /* Gemeinsame Helfer und alles, was auf dem Gerät gespeichert wird: die offene Liste (inhalt) und alle Listen dieses Geräts (verzeichnis) */
-const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const uid=()=>Math.random().toString(36).slice(2,9);
-const UA=navigator.userAgent||"";
-const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-const ANDROID=/Android/.test(UA);
-const STANDALONE=!!((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone);
+const $ = id => document.getElementById(id);
+const esc = s =>
+  String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const uid = () => Math.random().toString(36).slice(2, 9);
+const UA = navigator.userAgent || "";
+const IOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(UA);
+const STANDALONE = !!((window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone);
 /* Uhrzeit. uhrFehler = so viel geht die Uhr dieses Geräts falsch, gemessen an der Zeit des Servers (siehe uhrStellen).
    Für kurze Abstände auf diesem Gerät ist dauer() da: Sie springt nie. */
-let uhrFehler=0;
-const now=()=>Date.now()+uhrFehler,dauer=()=>performance.now();
+let uhrFehler = 0;
+const now = () => Date.now() + uhrFehler,
+  dauer = () => performance.now();
 /* Neuer Zeitstempel für eine Änderung: immer neuer als der alte, auch wenn die Uhr eines anderen Handys vorgeht */
-const newer=t=>Math.max(now(),(t||0)+1),touch=o=>{o.t=newer(o.t)};
+const newer = t => Math.max(now(), (t || 0) + 1),
+  touch = o => {
+    o.t = newer(o.t);
+  };
 /* Produkt: Angaben geändert, Haken geändert. Geschäft: Name geändert, Gänge geändert. Siehe produktMischen() und geschaeftMischen() in kern.js */
-const edited=i=>{i.t=i.ct=newer(i.t)},ticked=i=>{i.t=i.dt=newer(i.t)},renamed=s=>{s.t=s.nt=newer(s.t)},sorted=s=>{s.t=s.at=newer(s.t)};
-const newStoreRow=name=>{const t=now();return{id:uid(),name,s:0,aisles:[],t,nt:t,at:t}};
-/* Speicher des Browsers. Ist er voll oder gesperrt, läuft die App trotzdem weiter. */
-const speicher={
-  get(k){try{return localStorage.getItem(k)}catch(e){return null}},
-  json(k){try{return JSON.parse(speicher.get(k))}catch(e){return null}},
-  set(k,v){try{localStorage.setItem(k,typeof v==="string"?v:JSON.stringify(v));return true}catch(e){return false}},
-  del(...l){l.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})},
+const edited = i => {
+    i.t = i.ct = newer(i.t);
+  },
+  ticked = i => {
+    i.t = i.dt = newer(i.t);
+  },
+  renamed = s => {
+    s.t = s.nt = newer(s.t);
+  },
+  sorted = s => {
+    s.t = s.at = newer(s.t);
+  };
+const newStoreRow = name => {
+  const t = now();
+  return { id: uid(), name, s: 0, aisles: [], t, nt: t, at: t };
 };
-const SPEICHERNAMEN=CFG.speicher;
-function merken(h,n,c=1){n=clean(n);const k=n.toLowerCase();if(!k||k==="__proto__")return;h[k]=[n,(h[k]?h[k][1]:0)+c];const ks=Object.keys(h).filter(x=>x!==k);if(ks.length>GRENZEN.hist){ks.sort((a,b)=>h[a][1]-h[b][1]);ks.slice(0,50).forEach(x=>delete h[x])}}
+/* Speicher des Browsers. Ist er voll oder gesperrt, läuft die App trotzdem weiter. */
+const speicher = {
+  get(k) {
+    try {
+      return localStorage.getItem(k);
+    } catch (e) {
+      return null;
+    }
+  },
+  json(k) {
+    try {
+      return JSON.parse(speicher.get(k));
+    } catch (e) {
+      return null;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+  del(...l) {
+    l.forEach(k => {
+      try {
+        localStorage.removeItem(k);
+      } catch (e) {}
+    });
+  },
+};
+const SPEICHERNAMEN = CFG.speicher;
+function merken(h, n, c = 1) {
+  n = clean(n);
+  const k = n.toLowerCase();
+  if (!k || k === "__proto__") return;
+  h[k] = [n, (h[k] ? h[k][1] : 0) + c];
+  const ks = Object.keys(h).filter(x => x !== k);
+  if (ks.length > GRENZEN.hist) {
+    ks.sort((a, b) => h[a][1] - h[b][1]);
+    ks.slice(0, 50).forEach(x => delete h[x]);
+  }
+}
 /* inhalt = Daten der offenen Liste. Kurze Feldnamen, weil sie so gespeichert und verschickt werden:
      items = Produkte, siehe produkt() in kern.js   stores = Geschäfte, siehe geschaeft() in kern.js   gone = gelöschte Geschäfte mit Zeit
      learn = gelernte Gänge {Geschäft|Produkt: [Gang, Zeit]}   lt = letzte Zeit gelernter Gänge je Geschäft
      hist = früher eingetragen, für Vorschläge   ppl = Personen   way = Laufweg   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
    liste = Schlüssel und Kennung der offenen Liste, gedaechtnis = was der Server schon hat, aktuell = ihre Kennung im Verzeichnis */
-let inhalt=aufbereiten({}),offenesGeschaeft=null,qrOn=false,qrTimer=null;
+let inhalt = aufbereiten({}),
+  offenesGeschaeft = null,
+  qrOn = false,
+  qrTimer = null;
 /* Jede Liste hat eigene Speicherschlüssel. Die erste (vor der Mehrlisten-Version angelegte) behält die alten. */
-const speicherListe=k=>SPEICHERNAMEN.liste+(k?"."+k:""),speicherAbgleich=k=>SPEICHERNAMEN.abgleich+(k?"."+k:"");
+const speicherListe = k => SPEICHERNAMEN.liste + (k ? "." + k : ""),
+  speicherAbgleich = k => SPEICHERNAMEN.abgleich + (k ? "." + k : "");
 /* gespeichert = Text der offenen Liste, wie ihn dieser Tab zuletzt gelesen oder geschrieben hat */
-let gespeichert="";
-const load=k=>ausText(speicher.get(speicherListe(k)));
-function ausText(text){
-  let j;try{j=JSON.parse(text)}catch(e){}
-  try{return aufbereiten(migrate(isObj(j)?j:{}))}catch(e){return aufbereiten({})}
+let gespeichert = "";
+const load = k => ausText(speicher.get(speicherListe(k)));
+function ausText(text) {
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch (e) {}
+  try {
+    return aufbereiten(migrate(isObj(j) ? j : {}));
+  } catch (e) {
+    return aufbereiten({});
+  }
 }
-function migrate(j){
-  if(!Array.isArray(j.items))j.items=[];
-  if(!Array.isArray(j.stores))j.stores=platzhalterGeschaeft();
-  if(!j.v||j.v<4){
-    const ga=Array.isArray(j.aisles)?j.aisles:standardGaenge();
-    j.stores.forEach(s=>{s.aisles=s.s?ga.map(a=>({...a})):[]});
-    const liste=isObj(j.learn)?j.learn:{};j.learn={};
-    Object.keys(liste).forEach(k=>j.stores.forEach(s=>{if(s.s)j.learn[s.id+"|"+k]=liste[k]}));
-    delete j.aisles;j.v=4;
+function migrate(j) {
+  if (!Array.isArray(j.items)) j.items = [];
+  if (!Array.isArray(j.stores)) j.stores = platzhalterGeschaeft();
+  if (!j.v || j.v < 4) {
+    const ga = Array.isArray(j.aisles) ? j.aisles : standardGaenge();
+    j.stores.forEach(s => {
+      s.aisles = s.s ? ga.map(a => ({ ...a })) : [];
+    });
+    const liste = isObj(j.learn) ? j.learn : {};
+    j.learn = {};
+    Object.keys(liste).forEach(k =>
+      j.stores.forEach(s => {
+        if (s.s) j.learn[s.id + "|" + k] = liste[k];
+      }),
+    );
+    delete j.aisles;
+    j.v = 4;
   }
   return j;
 }
-function aufbereiten(j){
-  const R={v:4,items:[],stores:[],learn:{},lt:{},hist:{},gone:{},ppl:{},way:{},ob:j.ob?1:0},seenS=new Set();
-  if(isObj(j.ppl))Object.keys(j.ppl).slice(0,GRENZEN.ppl).forEach(k=>{const p=j.ppl[k];if(k!=="__proto__"&&alsKennung(k)&&isObj(p))R.ppl[k]={n:alsText(p.n,GRENZEN.pname),t:alsZeit(p.t),...(p.x?{x:1}:{})}});
-  if(isObj(j.gone))Object.keys(j.gone).map(k=>[alsKennung(k),alsZeit(j.gone[k])]).filter(([id])=>id&&id!=="__proto__").sort((a,b)=>b[1]-a[1]).slice(0,GRENZEN.gone).forEach(([id,t])=>{R.gone[id]=t}); /* die neuesten bleiben */
-  (Array.isArray(j.stores)?j.stores:[]).slice(0,GRENZEN.stores).forEach(s=>{
-    const g=isObj(s)&&geschaeft(s.id,s);if(g&&!seenS.has(g.id)){seenS.add(g.id);R.stores.push(g)}
+function aufbereiten(j) {
+  const R = { v: 4, items: [], stores: [], learn: {}, lt: {}, hist: {}, gone: {}, ppl: {}, way: {}, ob: j.ob ? 1 : 0 },
+    seenS = new Set();
+  if (isObj(j.ppl))
+    Object.keys(j.ppl)
+      .slice(0, GRENZEN.ppl)
+      .forEach(k => {
+        const p = j.ppl[k];
+        if (k !== "__proto__" && alsKennung(k) && isObj(p))
+          R.ppl[k] = { n: alsText(p.n, GRENZEN.pname), t: alsZeit(p.t), ...(p.x ? { x: 1 } : {}) };
+      });
+  if (isObj(j.gone))
+    Object.keys(j.gone)
+      .map(k => [alsKennung(k), alsZeit(j.gone[k])])
+      .filter(([id]) => id && id !== "__proto__")
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, GRENZEN.gone)
+      .forEach(([id, t]) => {
+        R.gone[id] = t;
+      }); /* die neuesten bleiben */
+  (Array.isArray(j.stores) ? j.stores : []).slice(0, GRENZEN.stores).forEach(s => {
+    const g = isObj(s) && geschaeft(s.id, s);
+    if (g && !seenS.has(g.id)) {
+      seenS.add(g.id);
+      R.stores.push(g);
+    }
   });
-  if(!R.stores.length)R.stores=platzhalterGeschaeft();
+  if (!R.stores.length) R.stores = platzhalterGeschaeft();
   /* Löschvermerke zuletzt: Passt nicht alles hinein, fallen zuerst sie weg */
-  const all=(Array.isArray(j.items)?j.items:[]).filter(isObj);
-  all.filter(i=>!i.x).concat(all.filter(i=>i.x)).slice(0,GRENZEN.items).forEach(i=>{
-    const p=produkt(i.id,i);if(p)R.items.push(p);
-  });
-  if(isObj(j.learn))Object.keys(j.learn).slice(0,GRENZEN.learn).forEach(k=>{
-    if(k==="__proto__"||k.length>200||k.indexOf("|")<1)return;const e=j.learn[k],v=alsKennung(Array.isArray(e)?e[0]:e);if(v)R.learn[k]=[v,Array.isArray(e)?alsZeit(e[1]):0]});
-  if(isObj(j.lt))R.stores.forEach(s=>{const t=alsZeit(j.lt[s.id]);if(t)R.lt[s.id]=t});
-  if(isObj(j.hist))Object.keys(j.hist).slice(0,GRENZEN.hist).forEach(k=>{
-    const e=j.hist[k];if(k==="__proto__"||!Array.isArray(e))return;
-    const n=alsText(e[0],GRENZEN.name),c=Math.min(Math.max(Math.floor(Number(e[1]))||1,1),1e6);if(n)merken(R.hist,n,c)});
-  else R.items.forEach(i=>merken(R.hist,i.n));
-  if(isObj(j.way))R.stores.forEach(s=>{const w=j.way[s.id],ids=x=>(Array.isArray(x)?x:[]).map(alsKennung).filter(Boolean).slice(0,GRENZEN.aisles);
-    if(isObj(w))R.way[s.id]={c:ids(w.c),ct:alsZeit(w.ct),l:(Array.isArray(w.l)?w.l:[]).slice(-5).map(ids),no:alsText(w.no,1200)}});
-  const sd=R.stores.some(s=>s.id===j.sel);R.sel=sd?j.sel:(R.stores[0]?R.stores[0].id:"");
-  R.view=(j.view==="all"||R.stores.some(s=>s.id===j.view))?j.view:"all";
+  const all = (Array.isArray(j.items) ? j.items : []).filter(isObj);
+  all
+    .filter(i => !i.x)
+    .concat(all.filter(i => i.x))
+    .slice(0, GRENZEN.items)
+    .forEach(i => {
+      const p = produkt(i.id, i);
+      if (p) R.items.push(p);
+    });
+  if (isObj(j.learn))
+    Object.keys(j.learn)
+      .slice(0, GRENZEN.learn)
+      .forEach(k => {
+        if (k === "__proto__" || k.length > 200 || k.indexOf("|") < 1) return;
+        const e = j.learn[k],
+          v = alsKennung(Array.isArray(e) ? e[0] : e);
+        if (v) R.learn[k] = [v, Array.isArray(e) ? alsZeit(e[1]) : 0];
+      });
+  if (isObj(j.lt))
+    R.stores.forEach(s => {
+      const t = alsZeit(j.lt[s.id]);
+      if (t) R.lt[s.id] = t;
+    });
+  if (isObj(j.hist))
+    Object.keys(j.hist)
+      .slice(0, GRENZEN.hist)
+      .forEach(k => {
+        const e = j.hist[k];
+        if (k === "__proto__" || !Array.isArray(e)) return;
+        const n = alsText(e[0], GRENZEN.name),
+          c = Math.min(Math.max(Math.floor(Number(e[1])) || 1, 1), 1e6);
+        if (n) merken(R.hist, n, c);
+      });
+  else R.items.forEach(i => merken(R.hist, i.n));
+  if (isObj(j.way))
+    R.stores.forEach(s => {
+      const w = j.way[s.id],
+        ids = x => (Array.isArray(x) ? x : []).map(alsKennung).filter(Boolean).slice(0, GRENZEN.aisles);
+      if (isObj(w))
+        R.way[s.id] = {
+          c: ids(w.c),
+          ct: alsZeit(w.ct),
+          l: (Array.isArray(w.l) ? w.l : []).slice(-5).map(ids),
+          no: alsText(w.no, 1200),
+        };
+    });
+  const sd = R.stores.some(s => s.id === j.sel);
+  R.sel = sd ? j.sel : R.stores[0] ? R.stores[0].id : "";
+  R.view = j.view === "all" || R.stores.some(s => s.id === j.view) ? j.view : "all";
   return R;
 }
 /* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
 /* gedaechtnis = Gedächtnis des Abgleichs: cur = bis wann geladen, k = zuletzt abgeglichener Stand je Zeile, v = Fassung */
-const newSY=()=>({v:2,cur:"",k:{}});
-let liste=null,gedaechtnis=newSY(),aktuell=null,netz="",laeuft=false,nochmal=false,syncTimer,oeffnungNr=0,letzterAbgleich=0;
-function loadSY(k){
-  const R=newSY();
-  const y=speicher.json(speicherAbgleich(k));
-  if(isObj(y)&&typeof y.cur==="string"&&y.cur.length<=40&&isObj(y.k)){R.cur=y.cur;R.v=y.v===2?2:1;Object.keys(y.k).slice(0,CFG.server.zeilen).forEach(x=>{if(x!=="__proto__"&&/^[ismpl][A-Za-z0-9_-]{1,23}$/.test(x)&&Number.isFinite(y.k[x]))R.k[x]=y.k[x]})}
+const newSY = () => ({ v: 2, cur: "", k: {} });
+let liste = null,
+  gedaechtnis = newSY(),
+  aktuell = null,
+  netz = "",
+  laeuft = false,
+  nochmal = false,
+  syncTimer,
+  oeffnungNr = 0,
+  letzterAbgleich = 0;
+function loadSY(k) {
+  const R = newSY();
+  const y = speicher.json(speicherAbgleich(k));
+  if (isObj(y) && typeof y.cur === "string" && y.cur.length <= 40 && isObj(y.k)) {
+    R.cur = y.cur;
+    R.v = y.v === 2 ? 2 : 1;
+    Object.keys(y.k)
+      .slice(0, CFG.server.zeilen)
+      .forEach(x => {
+        if (x !== "__proto__" && /^[ismpl][A-Za-z0-9_-]{1,23}$/.test(x) && Number.isFinite(y.k[x])) R.k[x] = y.k[x];
+      });
+  }
   return R;
 }
 /* ---- Verzeichnis der Listen auf diesem Gerät ----
@@ -92,63 +235,137 @@ function loadSY(k){
    (je Liste verschieden, damit der Server Listen nicht miteinander verknüpfen kann).
    rm = Zugang wurde erneuert, diese alte Fassung muss noch gelöscht werden. weg = hier für alle gelöscht, Rest steht noch aus.
    Vor jeder Änderung wird neu gelesen, damit ein zweiter Tab keine Liste überschreibt. */
-function verzeichnisLesen(){
-  const j=speicher.json(SPEICHERNAMEN.listen);
-  const R={cur:"",l:[]};
-  if(isObj(j)&&Array.isArray(j.l)){
-    j.l.slice(0,GRENZEN.lists).forEach(e=>{
-      if(!isObj(e)||typeof e.sec!=="string"||!SCHLUESSEL.test(e.sec)||typeof e.k!=="string"||!/^[a-z0-9]{0,20}$/.test(e.k)||R.l.some(x=>x.k===e.k||x.sec===e.sec))return;
-      R.l.push({k:e.k,sec:e.sec,n:alsText(e.n,GRENZEN.lname),nt:alsZeit(e.nt),me:alsKennung(e.me)||uid()+uid(),...(e.rm?{rm:1}:{}),...(e.weg?{weg:1}:{})})});
-    R.cur=typeof j.cur==="string"?j.cur:"";
+function verzeichnisLesen() {
+  const j = speicher.json(SPEICHERNAMEN.listen);
+  const R = { cur: "", l: [] };
+  if (isObj(j) && Array.isArray(j.l)) {
+    j.l.slice(0, GRENZEN.lists).forEach(e => {
+      if (
+        !isObj(e) ||
+        typeof e.sec !== "string" ||
+        !SCHLUESSEL.test(e.sec) ||
+        typeof e.k !== "string" ||
+        !/^[a-z0-9]{0,20}$/.test(e.k) ||
+        R.l.some(x => x.k === e.k || x.sec === e.sec)
+      )
+        return;
+      R.l.push({
+        k: e.k,
+        sec: e.sec,
+        n: alsText(e.n, GRENZEN.lname),
+        nt: alsZeit(e.nt),
+        me: alsKennung(e.me) || uid() + uid(),
+        ...(e.rm ? { rm: 1 } : {}),
+        ...(e.weg ? { weg: 1 } : {}),
+      });
+    });
+    R.cur = typeof j.cur === "string" ? j.cur : "";
   }
   return R;
 }
-function verzeichnisAendern(fn){verzeichnis=verzeichnisLesen();fn(verzeichnis);const ok=speicher.set(SPEICHERNAMEN.listen,verzeichnis);if(!ok)toast("Speichern nicht möglich");return ok}
-let verzeichnis=verzeichnisLesen(),NEWVER=false,CNEW=false;
-if(!verzeichnis.l.length){
-  const s0=speicher.get(SPEICHERNAMEN.alt)||"";
-  if(SCHLUESSEL.test(s0)){verzeichnisAendern(x=>{x.l.push({k:"",sec:s0,n:"",nt:0,me:uid()+uid()});x.cur=""});NEWVER=true}
+function verzeichnisAendern(fn) {
+  verzeichnis = verzeichnisLesen();
+  fn(verzeichnis);
+  const ok = speicher.set(SPEICHERNAMEN.listen, verzeichnis);
+  if (!ok) toast("Speichern nicht möglich");
+  return ok;
 }
-const lists=()=>verzeichnis.l.filter(e=>!e.rm);
-const entry=k=>verzeichnis.l.find(e=>e.k===k)||null;
-const lname=e=>e&&e.n||CFG.texte.liste;
+let verzeichnis = verzeichnisLesen(),
+  NEWVER = false,
+  CNEW = false;
+if (!verzeichnis.l.length) {
+  const s0 = speicher.get(SPEICHERNAMEN.alt) || "";
+  if (SCHLUESSEL.test(s0)) {
+    verzeichnisAendern(x => {
+      x.l.push({ k: "", sec: s0, n: "", nt: 0, me: uid() + uid() });
+      x.cur = "";
+    });
+    NEWVER = true;
+  }
+}
+const lists = () => verzeichnis.l.filter(e => !e.rm);
+const entry = k => verzeichnis.l.find(e => e.k === k) || null;
+const lname = e => (e && e.n) || CFG.texte.liste;
 /* Eigener Name. null = noch nie gefragt, "" = ohne Namen */
-let meinName=speicher.get(SPEICHERNAMEN.name);if(meinName!==null)meinName=alsText(meinName,GRENZEN.pname);
-{const e=lists().find(e=>e.k===verzeichnis.cur)||lists()[0];if(e){aktuell=e.k;gedaechtnis=loadSY(aktuell);inhalt=load(aktuell);gespeichert=speicher.get(speicherListe(aktuell))||""}}
-const saveSY=c=>{if(entry(c.liste.k))speicher.set(speicherAbgleich(c.liste.k),c.gedaechtnis)};
-function save(clean){
-  if(aktuell===null||!entry(aktuell))return;
+let meinName = speicher.get(SPEICHERNAMEN.name);
+if (meinName !== null) meinName = alsText(meinName, GRENZEN.pname);
+{
+  const e = lists().find(e => e.k === verzeichnis.cur) || lists()[0];
+  if (e) {
+    aktuell = e.k;
+    gedaechtnis = loadSY(aktuell);
+    inhalt = load(aktuell);
+    gespeichert = speicher.get(speicherListe(aktuell)) || "";
+  }
+}
+const saveSY = c => {
+  if (entry(c.liste.k)) speicher.set(speicherAbgleich(c.liste.k), c.gedaechtnis);
+};
+function save(clean) {
+  if (aktuell === null || !entry(aktuell)) return;
   tabHolen();
   /* Löschvermerke nach 30 Tagen vergessen, aber erst wenn der Server sie hat */
-  const lim=now()-CFG.frist.geloescht;
-  inhalt.items=inhalt.items.filter(i=>!i.x||i.t>lim||!(gedaechtnis.k["i"+i.id]>=i.t));
-  const text=JSON.stringify(inhalt);
-  if(speicher.set(speicherListe(aktuell),text))gespeichert=text;else toast("Speichern nicht möglich");
-  if(!clean){nochmal=true;if(liste){clearTimeout(syncTimer);syncTimer=setTimeout(sync,CFG.takt.sammeln)}}
+  const lim = now() - CFG.frist.geloescht;
+  inhalt.items = inhalt.items.filter(i => !i.x || i.t > lim || !(gedaechtnis.k["i" + i.id] >= i.t));
+  const text = JSON.stringify(inhalt);
+  if (speicher.set(speicherListe(aktuell), text)) gespeichert = text;
+  else toast("Speichern nicht möglich");
+  if (!clean) {
+    nochmal = true;
+    if (liste) {
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(sync, CFG.takt.sammeln);
+    }
+  }
 }
 /* ---- Zwei Tabs mit derselben Liste ----
    Jeder Tab hält die Liste im Kopf und speichert sie als Ganzes. Hat ein anderer Tab inzwischen gespeichert, wird sein Stand
    erst übernommen. Gibt zurück, ob dieser Tab etwas weiß, das im Speicher noch fehlt, oder null, wenn dort nichts Neues steht. */
-function tabHolen(){
-  const text=speicher.get(speicherListe(aktuell));if(!text||text===gespeichert)return null;
-  gespeichert=text;return vereinen(ausText(text));
+function tabHolen() {
+  const text = speicher.get(speicherListe(aktuell));
+  if (!text || text === gespeichert) return null;
+  gespeichert = text;
+  return vereinen(ausText(text));
 }
-function vereinen(o){
-  const mehr=(meine,seine)=>{const t=new Map(seine.map(x=>[x.id,x.t]));return meine.some(x=>!(t.get(x.id)>=x.t))};
-  const items=new Map(inhalt.items.map(i=>[i.id,i]));
-  o.items.forEach(i=>{const da=items.get(i.id);if(da)produktMischen(da,i);else inhalt.items.push(i)});
-  Object.keys(o.gone).forEach(id=>{if(!(inhalt.gone[id]>=o.gone[id]))inhalt.gone[id]=o.gone[id]});
-  o.stores.forEach(s=>{const da=geschaeftMit(s.id);if(da)geschaeftMischen(da,s);else if(!(inhalt.gone[s.id]>=s.t)&&s.t)inhalt.stores.push(s)});
-  inhalt.stores.filter(s=>inhalt.gone[s.id]>=s.t).forEach(s=>cutStore(s.id));
-  if(inhalt.stores.length>1&&geschaeftMit("sm")&&!geschaeftMit("sm").t)cutStore("sm"); /* Platzhalter */
-  Object.keys(o.ppl).forEach(id=>{if(!inhalt.ppl[id]||o.ppl[id].t>inhalt.ppl[id].t)inhalt.ppl[id]=o.ppl[id]});
-  Object.keys(o.learn).forEach(k=>{if(!inhalt.learn[k]||o.learn[k][1]>inhalt.learn[k][1])inhalt.learn[k]=o.learn[k]});
-  Object.keys(o.lt).forEach(id=>{inhalt.lt[id]=Math.max(inhalt.lt[id]||0,o.lt[id])});
-  Object.keys(o.hist).forEach(k=>{if(!inhalt.hist[k]||o.hist[k][1]>inhalt.hist[k][1])inhalt.hist[k]=o.hist[k]});
-  Object.keys(o.way).forEach(id=>{if(!inhalt.way[id]||o.way[id].ct>inhalt.way[id].ct)inhalt.way[id]=o.way[id]});
-  if(!o.ob)inhalt.ob=0;
-  return mehr(inhalt.items,o.items)||mehr(inhalt.stores,o.stores);
+function vereinen(o) {
+  const mehr = (meine, seine) => {
+    const t = new Map(seine.map(x => [x.id, x.t]));
+    return meine.some(x => !(t.get(x.id) >= x.t));
+  };
+  const items = new Map(inhalt.items.map(i => [i.id, i]));
+  o.items.forEach(i => {
+    const da = items.get(i.id);
+    if (da) produktMischen(da, i);
+    else inhalt.items.push(i);
+  });
+  Object.keys(o.gone).forEach(id => {
+    if (!(inhalt.gone[id] >= o.gone[id])) inhalt.gone[id] = o.gone[id];
+  });
+  o.stores.forEach(s => {
+    const da = geschaeftMit(s.id);
+    if (da) geschaeftMischen(da, s);
+    else if (!(inhalt.gone[s.id] >= s.t) && s.t) inhalt.stores.push(s);
+  });
+  inhalt.stores.filter(s => inhalt.gone[s.id] >= s.t).forEach(s => cutStore(s.id));
+  if (inhalt.stores.length > 1 && geschaeftMit("sm") && !geschaeftMit("sm").t) cutStore("sm"); /* Platzhalter */
+  Object.keys(o.ppl).forEach(id => {
+    if (!inhalt.ppl[id] || o.ppl[id].t > inhalt.ppl[id].t) inhalt.ppl[id] = o.ppl[id];
+  });
+  Object.keys(o.learn).forEach(k => {
+    if (!inhalt.learn[k] || o.learn[k][1] > inhalt.learn[k][1]) inhalt.learn[k] = o.learn[k];
+  });
+  Object.keys(o.lt).forEach(id => {
+    inhalt.lt[id] = Math.max(inhalt.lt[id] || 0, o.lt[id]);
+  });
+  Object.keys(o.hist).forEach(k => {
+    if (!inhalt.hist[k] || o.hist[k][1] > inhalt.hist[k][1]) inhalt.hist[k] = o.hist[k];
+  });
+  Object.keys(o.way).forEach(id => {
+    if (!inhalt.way[id] || o.way[id].ct > inhalt.way[id].ct) inhalt.way[id] = o.way[id];
+  });
+  if (!o.ob) inhalt.ob = 0;
+  return mehr(inhalt.items, o.items) || mehr(inhalt.stores, o.stores);
 }
-const geschaeftMit=id=>inhalt.stores.find(s=>s.id===id);
-const geschaeftVon=i=>geschaeftMit(i.s)?i.s:(inhalt.stores[0]?inhalt.stores[0].id:"");
-const sichtbare=()=>inhalt.items.filter(i=>!i.x&&(inhalt.view==="all"||geschaeftVon(i)===inhalt.view));
+const geschaeftMit = id => inhalt.stores.find(s => s.id === id);
+const geschaeftVon = i => (geschaeftMit(i.s) ? i.s : inhalt.stores[0] ? inhalt.stores[0].id : "");
+const sichtbare = () => inhalt.items.filter(i => !i.x && (inhalt.view === "all" || geschaeftVon(i) === inhalt.view));
