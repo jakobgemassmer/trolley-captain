@@ -39,7 +39,7 @@ function addAll(l, wohin = inhalt.sel) {
   if (zeile) zeile.scrollIntoView({ block: "center", behavior: "smooth" });
   if (unklar.length) {
     gangFragen = gangFragen.concat(unklar);
-    if (!document.body.classList.contains("so")) askNext();
+    gangFragenStellen();
   }
 }
 /* Steht schon auf der Liste: Menge und Notiz ergänzen. Nur eine Notiz dazu, etwa „Brot viel“, lässt die Menge, wie sie ist. */

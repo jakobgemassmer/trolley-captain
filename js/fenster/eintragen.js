@@ -1,5 +1,9 @@
 /* Fenster: Gang erfragen, mehrere Zeilen einfügen */
 let gangFragen = [];
+/* Ohne Katalog wäre jedes Produkt unbekannt. Kurz nach dem Start warten die Fragen deshalb, bis er geladen ist. */
+function gangFragenStellen() {
+  if (gangFragen.length && katalog.a.length && !document.body.classList.contains("so")) askNext();
+}
 /* Unbekanntes Produkt: nach dem Gang fragen */
 function askNext() {
   while (gangFragen.length) {

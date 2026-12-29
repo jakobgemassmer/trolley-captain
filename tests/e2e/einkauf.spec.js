@@ -526,3 +526,26 @@ test("Wieder dran: Die App erkennt den Rhythmus, auch wenn andere einkaufen", as
   await phone.row("Nudeln").locator(".ck").click();
   expect(await zahl()).toBe(0);
 });
+
+test("Gleich nach dem Start eingetragen: Ohne Katalog fragt die App nicht nach dem Gang", async ({ phone }) => {
+  await phone.start();
+  await phone.closed();
+  await phone.synced();
+  let los;
+  const warten = new Promise(f => (los = f));
+  await phone.page.route("**/katalog.json", async r => {
+    await warten;
+    await r.continue();
+  });
+  await phone.page.reload();
+  await expect(phone.$("#lnt")).toBeVisible();
+  await phone.add("Tee, Schwammtuchhalter");
+  await phone.has("Tee", "Schwammtuchhalter");
+  await phone.page.waitForTimeout(300);
+  expect(await phone.sheetOpen()).toBe(false);
+  /* Sobald der Katalog da ist, fragt sie nur nach dem wirklich unbekannten Produkt */
+  los();
+  await expect(phone.$("#sh h2")).toHaveText("Wo findest du „Schwammtuchhalter“?");
+  await phone.$("#qskip").click();
+  await phone.closed();
+});

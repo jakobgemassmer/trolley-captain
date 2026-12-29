@@ -43,6 +43,7 @@ async function katalogLaden() {
     katalogSetzen(await r.json());
     render();
     ersteFrage();
+    gangFragenStellen();
   } catch (e) {
     fehlerMerken("Katalog", e);
   }
