@@ -61,7 +61,7 @@ test("Installieren auf Android öffnet den echten Dialog @chromium", async ({ ne
   const p = await newPhone({ userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36" }); await p.start();
   await p.$("#ibi").click(); await expect(p.$("#sh")).toContainText("App installieren"); await p.$("#ok").click(); await p.closed();
   await p.page.evaluate(() => { const e = new Event("beforeinstallprompt"); e.prompt = () => { window.__asked = 1 }; e.userChoice = Promise.resolve({ outcome: "accepted" }); dispatchEvent(e) });
-  await p.$("#ibi").click(); expect(await p.page.evaluate(() => __asked)).toBe(1); await expect(p.$("#ib")).toBeHidden();
+  await p.$("#ibi").click(); expect(await p.page.evaluate(() => window.__asked)).toBe(1); await expect(p.$("#ib")).toBeHidden();
 });
 
 test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async ({ newPhone }) => {
@@ -70,19 +70,19 @@ test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async 
   await p.$("#siki").click(); await expect(p.$("#sh")).toContainText("Zum Home-Bildschirm"); const hash = new URL(p.page.url()).hash; expect(hash).toContain("also=");
   await p.$("#ok").click(); await p.closed(); expect(p.page.url()).not.toContain("also=");
   const app = await newPhone(ua); await app.page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
-  await app.open(hash); expect(await app.page.evaluate(() => LX.l.length)).toBe(2); await expect(app.$("#ib")).toBeHidden(); await expect(app.$("#sik")).toBeHidden();
+  await app.open(hash); expect(await app.page.evaluate(() => verzeichnis.l.length)).toBe(2); await expect(app.$("#ib")).toBeHidden(); await expect(app.$("#sik")).toBeHidden();
 });
 
 test("Liste sichern: Karte nur auf dem iPhone ohne App, bis der Link verschickt ist", async ({ newPhone }) => {
   const p = await newPhone({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" }), card = p.$("#sik");
-  await p.page.addInitScript(() => { window.sent = []; navigator.share = async x => { if (window.abort) throw new DOMException("nein", "AbortError"); sent.push(x.url) } });
+  await p.page.addInitScript(() => { window.sent = []; navigator.share = async x => { if (window.abort) throw new DOMException("nein", "AbortError"); window.sent.push(x.url) } });
   await p.start(); await expect(card).toContainText("Safari kann sie löschen");
   /* Abgebrochenes Teilen zählt nicht */
   await p.page.evaluate(() => { window.abort = true }); await p.$("#sikl").click(); await expect(card).toBeVisible();
-  await p.page.evaluate(() => { window.abort = false }); await p.$("#sikl").click(); await expect(card).toBeHidden(); expect(await p.page.evaluate(() => sent)).toEqual([new URL(p.page.url()).href]);
+  await p.page.evaluate(() => { window.abort = false }); await p.$("#sikl").click(); await expect(card).toBeHidden(); expect(await p.page.evaluate(() => window.sent)).toEqual([new URL(p.page.url()).href]);
   /* Eine neue Liste ist noch nicht gesichert. Das x hält sieben Tage. */
   await p.$("#ln").click(); await p.$("#nl").click(); await p.$("#nln").fill("WG"); await p.$("#nlk").click(); await expect(p.$("#lnt")).toHaveText("🛒 WG"); await p.closed(); await expect(card).toBeVisible();
-  await p.$("#sikx").click(); await expect(card).toBeHidden(); await p.page.evaluate(() => { sikSet({ t: Date.now() - 8 * 864e5 }) }); await expect(card).toBeVisible();
+  await p.$("#sikx").click(); await expect(card).toBeHidden(); await p.page.evaluate(() => { sicherungMerken({ t: Date.now() - 8 * 864e5 }) }); await expect(card).toBeVisible();
 });
 
 test("Geteilte Liste über eingefügten Link öffnen", async ({ phone, newPhone }) => {
@@ -109,7 +109,7 @@ for (const [title, mode] of [["QR-Code scannen @webkit", "bilder"], ["QR-Code au
     await phone.start(); await phone.add("Milch"); await phone.synced(); const sec = await phone.secret();
     const b = await newPhone(); await b.page.addInitScript(camera, mode); await b.open(); await b.page.evaluate(s => { window.__qr = location.origin + location.pathname + "#secret=" + s }, sec);
     await b.$("#opn").click(); await expect(b.$("#nmi")).toBeVisible({ timeout: 15_000 });
-    expect(await b.secret()).toBe(sec); expect(await b.page.evaluate(() => SC.st)).toBe(null); await b.$("#nms").click(); await b.has("Milch");
+    expect(await b.secret()).toBe(sec); expect(await b.page.evaluate(() => scanner.st)).toBe(null); await b.$("#nms").click(); await b.has("Milch");
   });
 
 test("Ohne Kamera-Erlaubnis bleibt das Einfügen des Links", async ({ phone }) => {
@@ -134,9 +134,9 @@ for (const scheme of ["light", "dark"]) test(`Barrierefrei in allen Fenstern (${
   const p = await newPhone({ colorScheme: scheme, reducedMotion: "reduce" }), bad = [];
   const check = async where => { await p.page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})))); for (const v of await p.page.evaluate(() => axe.run(document, { resultTypes: ["violations"] }).then(r => r.violations.map(v => v.id + ": " + v.nodes.map(n => n.target).join(" "))))) bad.push(where + " – " + v) };
   await p.open(); await p.page.evaluate(AXE); await check("Start"); await p.start(["REWE", "dm"]); await p.page.evaluate(AXE);
-  await p.page.evaluate(() => { const s = S.stores[0]; s.s = 1; s.aisles = defA(); sorted(s); save(); render() }); await p.add("Milch 2, Bananen, Brot viel"); await p.row("Brot").locator(".ck").click(); await check("Liste");
+  await p.page.evaluate(() => { const s = inhalt.stores[0]; s.s = 1; s.aisles = standardGaenge(); sorted(s); save(); render() }); await p.add("Milch 2, Bananen, Brot viel"); await p.row("Brot").locator(".ck").click(); await check("Liste");
   await p.$("#tb").click(); await p.page.evaluate(() => { $("sik").hidden = false }); await check("Geschäft und Karte"); await p.$("#tb").click(); await p.row("Milch").locator(".mo").click(); await p.$("#xg2").click(); await check("Produkt offen"); await p.$("#xf").click();
-  await p.page.evaluate(() => { S.items.forEach(i => { i.d = true }); wayOf(S.stores[0]).l = [["mi", "ob"], ["mi", "ob"], ["mi", "ob"]]; render() }); await check("Alles im Wagen");
+  await p.page.evaluate(() => { inhalt.items.forEach(i => { i.d = true }); laufwegVon(inhalt.stores[0]).l = [["mi", "ob"], ["mi", "ob"], ["mi", "ob"]]; render() }); await check("Alles im Wagen");
   for (const f of ["menuSheet()", "aboutSheet()", "privacySheet()", "setSheet()", "aisleSheet(S.stores[0].id)", "TAP[\".em\"](0,$(\"gl\").querySelector(\"[data-em]\"))", "TAP[\".h\"](0,$(\"gl\").querySelector(\"[data-h]\"))", "newAisleSheet()", "listSheet()", "newListSheet()", "renSheet(CK)", "nameSheet(pplSheet)", "pplSheet()", "qrSheet()", "moveSheet()", "renewSheet()", "leaveSheet()", "deleteSheet()", "scanSheet()", "obSheet()", 'pasteSheet(zeilen("2 Eier\\nMilch"))'])
     { await p.page.evaluate(f + ";0"); await expect(p.$("#sh h2")).toBeVisible(); await check(f) }
   expect(bad).toEqual([]);

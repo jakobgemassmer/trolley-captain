@@ -2,8 +2,8 @@ const test = require("node:test"), assert = require("node:assert/strict"), fs = 
 /* kern.js ist ein normales Browser-Skript. Hier läuft es in einer eigenen Umgebung ohne Browser. */
 const ctx = vm.createContext({ TextEncoder });
 for (const f of ["config.js", "kern.js", "qr.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../../js", f), "utf8"), ctx);
-const K = vm.runInContext("({splitQ,parse,clean,qp,qSum,qMax,qStep,segs,tailAt,parseSecret,parseSecrets,zeilen,laufweg,splitName,cid,cstr,cts,isObj,gang,produkt,geschaeft,mix,mixS,zeit,qrMatrix,qrSvg})", ctx);
-const known = names => { ctx.__n = names; vm.runInContext("KNOWN=new Map(__n.map(n=>[n,'x']))", ctx) };
+const K = vm.runInContext("({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,zeit,qrMatrix,qrSvg})", ctx);
+const known = names => { ctx.__n = names; vm.runInContext("bekannteNamen=new Map(__n.map(n=>[n,'x']))", ctx) };
 /* Objekte aus der anderen Umgebung haben einen anderen Prototyp */
 const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
 
@@ -14,7 +14,7 @@ test("Menge aus dem Text lesen", async t => {
     "3 Dosen Mais": ["Mais", "3 Dosen"], "1 Dose Mais": ["Mais", "1 Dose"], "Cola Zero 2 Flaschen": ["Cola Zero", "2 Flaschen"], "½ Brot": ["Brot", "0,5"],
     "1.000 g Mehl": ["Mehl", "1000 g"], "Reis 1kg": ["Reis", "1 kg"], "  Milch   2 ": ["Milch", "2"],
   };
-  for (const [text, [n, q]] of Object.entries(cases)) await t.test(text, () => same(K.splitQ(text), { n, q }));
+  for (const [text, [n, q]] of Object.entries(cases)) await t.test(text, () => same(K.mengeTrennen(text), { n, q }));
 });
 test("Deutsche Mengen: Pfund, Dutzend, 10er, Brüche", async t => {
   const cases = {
@@ -22,14 +22,14 @@ test("Deutsche Mengen: Pfund, Dutzend, 10er, Brüche", async t => {
     "1 Dutzend Eier": ["Eier", "12"], "ein Dutzend Eier": ["Eier", "12"], "halbes Dutzend Eier": ["Eier", "6"], "10er Eier": ["Eier", "10"], "10er Pack Eier": ["Eier", "10"], "Eier 10er": ["Eier", "10"], "6er-Pack Wasser": ["Wasser", "6"], "6er Träger Cola": ["Cola", "6"],
     "halbes Brot": ["Brot", "0,5"], "1/2 Brot": ["Brot", "0,5"], "ein halbes Brot": ["Brot", "0,5"], "Brot 1/2": ["Brot", "0,5"], "1/4 Melone": ["Melone", "0,25"], "1 1/2 kg Mehl": ["Mehl", "1,5 kg"], "1/2 l Sahne": ["Sahne", "0,5 l"], "halber Liter Milch": ["Milch", "0,5 l"], "anderthalb Kilo Mehl": ["Mehl", "1,5 kg"], "ein Glas Honig": ["Honig", "1 Glas"], "eine Dose Mais": ["Mais", "1 Dose"],
   };
-  for (const [text, [n, q]] of Object.entries(cases)) await t.test(text, () => same(K.splitQ(text), { n, q }));
-  for (const text of ["Halbfettmargarine", "Pfundskerl", "Einwegbecher", "Eine Tafel", "Pfund", "7/8 Hose", "Halbe", "4er", "ein Brot"]) await t.test(text, () => same(K.splitQ(text), { n: text, q: "" }));
-  same(K.qp("1 Pfund"), { v: 500, u: "g" }); same(K.qp("1/2"), { v: .5, u: "" }); same(K.qp("halbes Pfund"), { v: 250, u: "g" });
+  for (const [text, [n, q]] of Object.entries(cases)) await t.test(text, () => same(K.mengeTrennen(text), { n, q }));
+  for (const text of ["Halbfettmargarine", "Pfundskerl", "Einwegbecher", "Eine Tafel", "Pfund", "7/8 Hose", "Halbe", "4er", "ein Brot"]) await t.test(text, () => same(K.mengeTrennen(text), { n: text, q: "" }));
+  same(K.mengeLesen("1 Pfund"), { v: 500, u: "g" }); same(K.mengeLesen("1/2"), { v: .5, u: "" }); same(K.mengeLesen("halbes Pfund"), { v: 250, u: "g" });
 });
 test("Zahlen, die zum Namen gehören, bleiben im Namen", async t => {
   for (const text of ["Milch", "Mehl Typ 405", "Milch 1,5%", "7 Up", "Vitamin B12", "Sonnencreme LSF 50", "100 % Saft", "H-Milch", "42"])
-    await t.test(text, () => same(K.splitQ(text), { n: text, q: "" }));
-  await t.test("Produkt aus dem Katalog", () => { known(["duplo 10"]); same(K.splitQ("Duplo 10"), { n: "Duplo 10", q: "" }); known([]); same(K.splitQ("Duplo 10"), { n: "Duplo", q: "10" }) });
+    await t.test(text, () => same(K.mengeTrennen(text), { n: text, q: "" }));
+  await t.test("Produkt aus dem Katalog", () => { known(["duplo 10"]); same(K.mengeTrennen("Duplo 10"), { n: "Duplo 10", q: "" }); known([]); same(K.mengeTrennen("Duplo 10"), { n: "Duplo", q: "10" }) });
 });
 test("Zusätze werden zur Notiz", async t => {
   const cases = {
@@ -53,20 +53,20 @@ test("Gemerkt wird ohne Sonderzeichen am Rand", () => {
 });
 test("Gleiches Produkt: Mengen zusammenzählen", () => {
   for (const [a, b, r] of [["", "", "2"], ["2", "3", "5"], ["500 g", "700 g", "1200 g"], ["1 kg", "500 g", "1,5 kg"], ["500 ml", "1 l", "1,5 l"], ["500 g", "", "500 g"], ["", "500 g", "500 g"], ["2", "500 g", "2 + 500 g"], ["1 Dose", "2 Dosen", "3 Dosen"]])
-    assert.equal(K.qSum(a, b), r, `${a || "–"} und ${b || "–"}`);
+    assert.equal(K.mengenAddieren(a, b), r, `${a || "–"} und ${b || "–"}`);
 });
 test("Gleichzeitig eingetragen: größere Menge gewinnt, unabhängig von der Reihenfolge", () => {
-  for (const [a, b, r] of [["", "2", "2"], ["2", "3", "3"], ["1 kg", "500 g", "1 kg"], ["900 g", "1 kg", "1 kg"]]) { assert.equal(K.qMax(a, b), r); assert.equal(K.qMax(b, a), r) }
+  for (const [a, b, r] of [["", "2", "2"], ["2", "3", "3"], ["1 kg", "500 g", "1 kg"], ["900 g", "1 kg", "1 kg"]]) { assert.equal(K.groessereMenge(a, b), r); assert.equal(K.groessereMenge(b, a), r) }
 });
 test("Plus und Minus in passenden Schritten", () => {
   for (const [q, d, r] of [["", 1, "2"], ["2", -1, ""], ["", -1, ""], ["500 g", 1, "600 g"], ["100 g", -1, "50 g"], ["50 g", -1, ""], ["1 l", 1, "1,5 l"], ["3 Dosen", -1, "2 Dosen"], ["2 Dosen", -1, "1 Dose"], ["nach Gefühl", 1, "nach Gefühl"]])
-    assert.equal(K.qStep(q, d), r, `${q || "–"} ${d > 0 ? "+" : "−"}`);
+    assert.equal(K.mengeSchritt(q, d), r, `${q || "–"} ${d > 0 ? "+" : "−"}`);
 });
 test("Eingabe an Kommas trennen, Dezimalkomma bleibt", () => {
-  same(K.segs("Milch, 1,5 l Apfelsaft; Eier\nBrot,,"), ["Milch", "1,5 l Apfelsaft", "Eier", "Brot"]);
-  same(K.segs("  ,; "), []);
-  assert.equal("Milch, 1,5 l Ap".slice(K.tailAt("Milch, 1,5 l Ap")), " 1,5 l Ap");
-  assert.equal(K.tailAt("Milch"), 0);
+  same(K.aufteilen("Milch, 1,5 l Apfelsaft; Eier\nBrot,,"), ["Milch", "1,5 l Apfelsaft", "Eier", "Brot"]);
+  same(K.aufteilen("  ,; "), []);
+  assert.equal("Milch, 1,5 l Ap".slice(K.letzterTeilAb("Milch, 1,5 l Ap")), " 1,5 l Ap");
+  assert.equal(K.letzterTeilAb("Milch"), 0);
 });
 test("Schlüssel nur in gültiger Form annehmen", () => {
   const s = "A".repeat(43);
@@ -82,11 +82,11 @@ test("Emoji vom Namen trennen", () => {
   same(K.splitName(""), ["", ""]);
 });
 test("Fremde Daten säubern", () => {
-  assert.equal(K.cid("abc-1_Z"), "abc-1_Z");
-  for (const x of ["", "a b", "<b>", "x".repeat(24)]) assert.equal(K.cid(x), "");
-  assert.equal(K.cstr(" a\u0000b\n ", 10), "a b"); assert.equal(K.cstr("abcdef", 3), "abc"); assert.equal(K.cstr({}, 3), "");
-  assert.equal(K.cts(-1), 0); assert.equal(K.cts("x"), 0); assert.equal(K.cts(5.9), 5);
-  assert.ok(K.cts(9e15) <= Date.now() + 366 * 864e5, "Zeitstempel aus der fernen Zukunft werden begrenzt");
+  assert.equal(K.alsKennung("abc-1_Z"), "abc-1_Z");
+  for (const x of ["", "a b", "<b>", "x".repeat(24)]) assert.equal(K.alsKennung(x), "");
+  assert.equal(K.alsText(" a\u0000b\n ", 10), "a b"); assert.equal(K.alsText("abcdef", 3), "abc"); assert.equal(K.alsText({}, 3), "");
+  assert.equal(K.alsZeit(-1), 0); assert.equal(K.alsZeit("x"), 0); assert.equal(K.alsZeit(5.9), 5);
+  assert.ok(K.alsZeit(9e15) <= Date.now() + 366 * 864e5, "Zeitstempel aus der fernen Zukunft werden begrenzt");
   assert.equal(K.isObj([]), false); assert.equal(K.isObj(null), false); assert.equal(K.isObj({}), true);
 });
 test("Gang aus fremden Daten: höchstens drei Emojis, sonst nichts", () => {
@@ -96,7 +96,7 @@ test("Gang aus fremden Daten: höchstens drei Emojis, sonst nichts", () => {
 });
 const item = o => ({ n: "Milch", a: "", s: "r", d: false, t: 5, ct: 5, dt: 5, ...o });
 test("Haken und Angaben gelten getrennt", () => {
-  const mixed = (o, r) => { o = item(o); K.mix(o, item(r)); return o };
+  const mixed = (o, r) => { o = item(o); K.produktMischen(o, item(r)); return o };
   /* Offline abgehakt, danach ändert jemand die Menge: beides bleibt, und t rückt vor, damit der Server es bekommt */
   same(mixed({ d: true, t: 10, dt: 10 }, { q: "3", t: 20, ct: 20 }), item({ d: true, q: "3", t: 21, ct: 20, dt: 10 }));
   same(mixed({ q: "3", t: 10, ct: 10 }, { d: true, t: 20, dt: 20 }), item({ d: true, q: "3", t: 21, ct: 10, dt: 20 }));
@@ -111,7 +111,7 @@ test("Haken und Angaben gelten getrennt", () => {
   assert.equal(mixed({ q: "3" }, { t: 20, ct: 20, dt: 20, v: true }).q, "3"); assert.equal(mixed({ q: "3" }, { t: 20, ct: 20, dt: 20, v: true }).t, 21);
 });
 test("Geschäfte: Name und Gänge gelten getrennt", () => {
-  const laden = o => ({ name: "REWE", s: 1, aisles: [{ id: "a", name: "A" }], t: 5, nt: 5, at: 5, ...o }), b = [{ id: "b", name: "B" }, { id: "a", name: "A" }], mixed = (o, r) => { o = laden(o); K.mixS(o, laden(r)); return o };
+  const laden = o => ({ name: "REWE", s: 1, aisles: [{ id: "a", name: "A" }], t: 5, nt: 5, at: 5, ...o }), b = [{ id: "b", name: "B" }, { id: "a", name: "A" }], mixed = (o, r) => { o = laden(o); K.geschaeftMischen(o, laden(r)); return o };
   same(mixed({ name: "Rewe Mitte", t: 10, nt: 10 }, { aisles: b, t: 20, at: 20 }), laden({ name: "Rewe Mitte", aisles: b, t: 21, nt: 10, at: 20 }));
   same(mixed({ aisles: b, t: 20, at: 20 }, { name: "Rewe Mitte", t: 10, nt: 10 }), laden({ name: "Rewe Mitte", aisles: b, t: 21, nt: 10, at: 20 }));
   same(mixed({}, { name: "Rewe Mitte", s: 0, aisles: b, t: 20, nt: 20, at: 20 }), laden({ name: "Rewe Mitte", s: 0, aisles: b, t: 20, nt: 20, at: 20 })); same(mixed({}, {}), laden({}));
@@ -122,10 +122,10 @@ test("Produkt und Geschäft prüfen: aus dem Speicher und vom Server dieselbe Re
   same(K.geschaeft("g1", { name: "REWE", s: 1, t: 9, nt: 50, aisles: [{ id: "a", name: "A" }, { id: "a", name: "doppelt" }, null, 7, { id: "b", name: "" }] }), { id: "g1", name: "REWE", s: 1, aisles: [{ id: "a", name: "A" }], t: 9, nt: 9, at: 9 });
 });
 test("Vier Geräte ändern durcheinander, teils ohne Netz: am Ende überall dasselbe, und nichts geht verloren", () => {
-  let seed = 7; const rnd = n => (seed = seed * 1103515245 + 12345 & 0x7fffffff) >> 8 & 0xffff, pick = n => rnd() % n;
+  let seed = 7; const rnd = () => (seed = seed * 1103515245 + 12345 & 0x7fffffff) >> 8 & 0xffff, pick = n => rnd() % n;
   for (let run = 0; run < 400; run++) {
     const dev = [0, 1, 2, 3].map(() => ({ i: item({ q: "0" }), sent: 5 })); let row = item({ q: "0" }), clock = 100, tick = [5, false], menge = [5, "0"];
-    const pull = x => { K.mix(x.i, { ...row }); x.sent = Math.max(x.sent, row.t) };
+    const pull = x => { K.produktMischen(x.i, { ...row }); x.sent = Math.max(x.sent, row.t) };
     /* Wie items_guard(): Ein älterer Stand wird still verworfen, das Gerät hält ihn trotzdem für gesendet */
     const push = x => { if (x.i.t <= x.sent) return; if (x.i.t >= row.t) row = { ...x.i }; x.sent = x.i.t };
     for (let n = 0; n < 30; n++) {

@@ -23,7 +23,7 @@ test("Listen anlegen, umbenennen und wechseln, ohne dass sich etwas vermischt", 
   await expect(phone.$("#lnt")).toHaveText("🏠 Zuhause");
   await phone.$("#nl").click(); await phone.$("#nln").fill("WG"); await phone.$("#nlk").click();
   await expect(phone.$("#lnt")).toHaveText("🛒 WG"); await phone.closed();
-  await phone.has(); expect(await phone.page.evaluate(() => S.stores.map(s => s.name))).toEqual(["REWE"]);
+  await phone.has(); expect(await phone.page.evaluate(() => inhalt.stores.map(s => s.name))).toEqual(["REWE"]);
   /* direkt nach dem Eintragen wechseln, bei langsamem Netz */
   server.delay = 250; await phone.add("Kaffee"); await phone.switchTo("Zuhause"); await phone.add("Käse"); server.delay = 0;
   await phone.has("Milch", "Brot|2", "Käse"); await phone.synced();
@@ -41,7 +41,7 @@ test("Liste teilen: Name, Personen, Änderungen in Echtzeit", async ({ phone, ne
 
   const anna = await newPhone(); await anna.start(["dm"]); await anna.add("Annas Tee"); await anna.synced();
   await anna.open("#secret=" + await phone.secret()); await anna.name("Anna"); await anna.closed();
-  await anna.has("Milch"); expect(await anna.page.evaluate(() => LX.l.length), "eigene Liste bleibt").toBe(2);
+  await anna.has("Milch"); expect(await anna.page.evaluate(() => verzeichnis.l.length), "eigene Liste bleibt").toBe(2);
   await expect(phone.$("#ts")).toHaveText("Anna ist jetzt dabei"); await expect(phone.$("#sh")).toContainText("Anna");
   await phone.page.keyboard.press("Escape"); await phone.closed();
 
@@ -50,7 +50,7 @@ test("Liste teilen: Name, Personen, Änderungen in Echtzeit", async ({ phone, ne
 
   /* Verlassen betrifft nur diese Liste und dieses Gerät */
   await anna.$("#shr").click(); await anna.$("#gx").click(); await anna.$("#lvk").click(); await anna.has("Annas Tee");
-  await expect.poll(() => phone.page.evaluate(() => others(S, entry(CK)).length)).toBe(0); await phone.has("Milch|x", "Eier|6");
+  await expect.poll(() => phone.page.evaluate(() => others(inhalt, entry(aktuell)).length)).toBe(0); await phone.has("Milch|x", "Eier|6");
 
   /* Der Server sieht nur Verschlüsseltes und kann Listen nicht über Kennungen verbinden */
   const raw = [...server.lists.values()].map(m => [...m.values()]);
@@ -79,8 +79,8 @@ test("Menge übersteht das Abhaken in einer alten App-Version", async ({ phone, 
   const anna = await newPhone(); await anna.open("#secret=" + await phone.secret()); await anna.$("#nms").click(); await anna.has("Hack|500 g"); await anna.synced();
   /* Die alte Version kennt keine Mengen und schreibt den Eintrag ohne das Feld zurück */
   await phone.page.evaluate(async () => {
-    const i = S.items[0], t = now() + 1, rid = "i" + i.id;
-    await fetch(CFG.server.url + "/rest/v1/items?on_conflict=list_id,id", { method: "POST", headers: H(true, L), body: JSON.stringify([{ list_id: L.id, id: rid, data: await seal(rid, { n: i.n, a: i.a, s: i.s, d: 1, x: 0, t }, L), deleted: false, t }]) });
+    const i = inhalt.items[0], t = now() + 1, rid = "i" + i.id;
+    await fetch(CFG.server.url + "/rest/v1/items?on_conflict=list_id,id", { method: "POST", headers: kopfzeilen(true, liste), body: JSON.stringify([{ list_id: liste.id, id: rid, data: await seal(rid, { n: i.n, a: i.a, s: i.s, d: 1, x: 0, t }, liste), deleted: false, t }]) });
     await sync();
   });
   await phone.has("Hack|500 g|x"); await anna.page.evaluate(() => sync()); await anna.has("Hack|500 g|x");

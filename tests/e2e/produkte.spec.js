@@ -21,7 +21,7 @@ test("Sonderzeichen bleiben auf der Liste, werden aber nicht gemerkt", async ({ 
   await phone.$("#in").fill("Qua"); await expect(phone.$('#sg [data-n="Quark"]')).toBeVisible(); await expect(phone.$("#sg")).not.toContainText("?"); await phone.$("#in").fill("");
   await phone.add("Quark"); await expect(phone.$("#ts")).toContainText("Neue Menge: 2"); await phone.has("Quark?|2", "Milch!!");
   /* Früher so Gemerktes wird beim Laden aufgeräumt und zusammengezählt */
-  const n = await phone.page.evaluate(() => { const h = fin({ hist: { "brot?": ["Brot?", 3], brot: ["Brot", 2], "!": ["!", 1] } }).hist; return [Object.keys(h), h.brot] });
+  const n = await phone.page.evaluate(() => { const h = aufbereiten({ hist: { "brot?": ["Brot?", 3], brot: ["Brot", 2], "!": ["!", 1] } }).hist; return [Object.keys(h), h.brot] });
   expect(n).toEqual([["brot"], ["Brot", 5]]);
 });
 
@@ -29,7 +29,7 @@ test("Zusätze landen in der Notiz und werden nicht gemerkt", async ({ phone, ne
   await phone.start(); await phone.$("#in").fill("Brot viel"); await expect(phone.$("#sg")).toContainText("Notiz: viel"); await phone.$("#add").click();
   await phone.add("Hackfleisch 500 g für Bolognese"); await phone.has("Brot", "Hackfleisch|500 g");
   await expect(phone.row("Brot").locator(".nt")).toHaveText("viel"); await expect(phone.row("Hackfleisch").locator(".nt")).toHaveText("für Bolognese");
-  expect(await phone.page.evaluate(() => Object.values(S.hist).map(x => x[0]).sort())).toEqual(["Brot", "Hackfleisch"]);
+  expect(await phone.page.evaluate(() => Object.values(inhalt.hist).map(x => x[0]).sort())).toEqual(["Brot", "Hackfleisch"]);
   /* Schon vorhanden: Notiz kommt dazu, Menge bleibt, Rückgängig nimmt nur das zurück */
   await phone.add("Brot für Samstag"); await expect(phone.$("#ts")).toContainText("Notiz: viel, für Samstag"); await phone.has("Brot", "Hackfleisch|500 g"); await expect(phone.row("Brot").locator(".nt")).toHaveText("viel, für Samstag");
   await phone.$("#ts button").click(); await expect(phone.row("Brot").locator(".nt")).toHaveText("viel");
@@ -61,11 +61,11 @@ test("Abhaken: bleibt kurz stehen, rutscht dann in den Wagen, Leeren ist umkehrb
 });
 
 test("Bildschirm bleibt an, bis alles abgehakt ist", async ({ phone }) => {
-  await phone.page.addInitScript(() => { window.__locks = 0; Object.defineProperty(navigator, "wakeLock", { value: { request: async () => { __locks++; const l = new EventTarget(); l.release = async () => { __locks--; l.dispatchEvent(new Event("release")) }; return l } } }) });
+  await phone.page.addInitScript(() => { window.__locks = 0; Object.defineProperty(navigator, "wakeLock", { value: { request: async () => { window.__locks++; const l = new EventTarget(); l.release = async () => { window.__locks--; l.dispatchEvent(new Event("release")) }; return l } } }) });
   await phone.start(); await phone.add("Milch, Brot"); await expect(phone.$("#wk")).toBeHidden();
-  await phone.row("Milch").locator(".ck").click(); await expect(phone.$("#wk")).toBeVisible(); expect(await phone.page.evaluate(() => __locks)).toBe(1);
+  await phone.row("Milch").locator(".ck").click(); await expect(phone.$("#wk")).toBeVisible(); expect(await phone.page.evaluate(() => window.__locks)).toBe(1);
   await phone.$("#wk").click(); await expect(phone.$("#ts")).toHaveText("Der Bildschirm bleibt beim Einkaufen an");
-  await phone.row("Brot").locator(".ck").click(); await expect(phone.$("#wk")).toBeHidden({ timeout: 6000 }); expect(await phone.page.evaluate(() => __locks)).toBe(0);
+  await phone.row("Brot").locator(".ck").click(); await expect(phone.$("#wk")).toBeHidden({ timeout: 6000 }); expect(await phone.page.evaluate(() => window.__locks)).toBe(0);
 });
 
 /* Echte Berührungen kann im Test nur Chromium auslösen */

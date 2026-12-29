@@ -34,12 +34,12 @@ test("App und Datenbank haben dieselben Grenzen", () => {
 });
 test("Emojis passend zum Namen eines Gangs", () => {
   const ctx = vm.createContext({ TextEncoder }); for (const f of ["config.js", "kern.js", "katalog.js"]) vm.runInContext(read("js/" + f), ctx);
-  ctx.K = K; const run = (f, ...a) => { ctx.a = a; return JSON.parse(JSON.stringify(vm.runInContext(`${f}(...a)`, ctx) ?? null)) }; run("catSet", K);
+  ctx.K = K; const run = (f, ...a) => { ctx.a = a; return JSON.parse(JSON.stringify(vm.runInContext(`${f}(...a)`, ctx) ?? null)) }; run("katalogSetzen", K);
   const three = n => run("emoPool", n).slice(0, 3).join(" ");
   assert.equal(three("Käsetheke"), "🧀 🐄 🔪"); assert.equal(three("käsetheke "), "🧀 🐄 🔪"); assert.equal(three("Kaffee & Kekse"), "☕ 🍪 🍵"); assert.match(three("Hundefutter"), /🐶/); assert.match(three("Speiseeis"), /🍦/);
   assert.equal(three("Getränke"), "🍺 🧃 🍾\u200d💧"); assert.equal(three("Tiefkühl"), "🧊 🍟 🍕"); assert.equal(three("Getränkemarkt"), "🍺 🧃 🍾\u200d💧"); assert.match(three("Wein"), /^🍷/); assert.match(three("Säfte"), /^🧃/);
   /* Die eigenen Bilder: gespeichert wird ein gültiges Emoji, gezeigt die Zeichnung */
-  assert.deepEqual(run("splitName", "🍾\u200d💧 Wasser"), ["🍾\u200d💧", "Wasser"]); assert.equal(run("emos", "🍺 🧃 🍾\u200d💧"), "🍺 🧃 🍾\u200d💧");
+  assert.deepEqual(run("splitName", "🍾\u200d💧 Wasser"), ["🍾\u200d💧", "Wasser"]); assert.equal(run("emojisPruefen", "🍺 🧃 🍾\u200d💧"), "🍺 🧃 🍾\u200d💧");
   assert.match((ctx.esc = x => x, run("signHtml", ["🍺", "🧃", "🍾\u200d💧"])), /<i>🍺<\/i><i><svg[^>]*aria-label="Saft".*<svg[^>]*aria-label="Wasserflasche"/);
   /* Kurze Stichwörter dürfen nicht mitten im Wort treffen: „Eis“ steckt in „Fleisch“ */
   assert.doesNotMatch(run("emoPool", "Fleisch").join(), /🍦|🥚/); assert.deepEqual(run("emoPool", "Gang 7"), []); assert.deepEqual(run("emoPool", ""), []);
@@ -51,9 +51,9 @@ test("Emojis passend zum Namen eines Gangs", () => {
   assert.deepEqual(name({ id: "x", name: "🧀 Käsetheke", e: "🧀 🐄 🔪" }, "Fischtheke"), ["🐟 Fischtheke", "🐟 🦐 🍋"]); assert.deepEqual(name({ id: "x", name: "🐐 Käsetheke", e: "🐐 🧀 🍇" }, "Fischtheke"), ["🐐 Fischtheke", "🐐 🧀 🍇"]);
 });
 test("Standard-Gang: Zusammengesetztes landet richtig", () => {
-  const ctx = vm.createContext({ TextEncoder }); for (const f of ["config.js", "kern.js", "katalog.js"]) vm.runInContext(read("js/" + f), ctx); ctx.K = K; vm.runInContext("catSet(K)", ctx);
+  const ctx = vm.createContext({ TextEncoder }); for (const f of ["config.js", "kern.js", "katalog.js"]) vm.runInContext(read("js/" + f), ctx); ctx.K = K; vm.runInContext("katalogSetzen(K)", ctx);
   const faelle = { Zitroneneis: "tk", Erdbeereis: "tk", Wassereis: "tk", Basmatireis: "ko", Wildreis: "ko", Milchreis: "mi", Rindfleisch: "fl", Teelichter: "ha", Grillkohle: "ha", Holzkohle: "ha", Blumenkohl: "gm", Rotkohl: "gm", Zitronen: "ob", "Grüner Tee": "ge" };
-  for (const n in faelle) { ctx.n = n; assert.equal(vm.runInContext("catAisle(n)", ctx), faelle[n], n) }
+  for (const n in faelle) { ctx.n = n; assert.equal(vm.runInContext("katalogGang(n)", ctx), faelle[n], n) }
   for (const n of ["tegut", "Globus", "Müller", "Mueller", "Marktkauf", "Action"]) { ctx.n = n; assert.ok(vm.runInContext("storeCat(n)", ctx), n) }
 });
 test("Nur der Server aus config.js ist in der Inhaltsrichtlinie erlaubt", () => {

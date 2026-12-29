@@ -57,16 +57,16 @@ class Phone {
   async add(text) { await this.$("#in").fill(text); await this.$("#add").click() }
   row(name) { return this.page.locator("#list .sw").filter({ has: this.page.getByRole("checkbox", { name, exact: true, includeHidden: true }) }) }
   /* Offene und erledigte Produkte als Text, zum Beispiel „Eier|6“ oder „Milch|x“ */
-  items() { return this.page.evaluate(() => S.items.filter(i => !i.x).map(i => i.n + (i.q ? "|" + i.q : "") + (i.d ? "|x" : "")).sort()) }
+  items() { return this.page.evaluate(() => inhalt.items.filter(i => !i.x).map(i => i.n + (i.q ? "|" + i.q : "") + (i.d ? "|x" : "")).sort()) }
   async has(...list) { await expect.poll(() => this.items(), { timeout: 10_000 }).toEqual([...list].sort()) }
   /* Warten, bis die App gemerkt hat, dass das Netz weg ist */
-  async cut() { await expect.poll(() => this.page.evaluate(() => net), { timeout: 10_000 }).toBe("off") }
-  secret() { return this.page.evaluate(() => L.sec) }
+  async cut() { await expect.poll(() => this.page.evaluate(() => netz), { timeout: 10_000 }).toBe("off") }
+  secret() { return this.page.evaluate(() => liste.sec) }
   sheetOpen() { return this.page.evaluate(() => document.body.classList.contains("so")) }
   async closed() { await expect.poll(() => this.sheetOpen()).toBe(false); await this.page.waitForTimeout(150) }
   async name(n) { await this.$("#nmi").fill(n); await this.$("#nmk").click() }
   async switchTo(title) { await this.$("#ln").click(); await this.$("#sh .lb").filter({ hasText: title }).click(); await expect(this.$("#lnt")).toContainText(title); await this.closed() }
-  async synced() { await expect.poll(() => this.page.evaluate(() => !busy && !outbox({ L, S, SY }).length), { timeout: 10_000 }).toBe(true) }
+  async synced() { await expect.poll(() => this.page.evaluate(() => !laeuft && !outbox({ liste, inhalt, gedaechtnis }).length), { timeout: 10_000 }).toBe(true) }
 }
 const test = base.test.extend({
   server: async ({}, use) => { await use(new Server()) },

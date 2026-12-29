@@ -23,19 +23,19 @@ function qrMatrix(text){
   const fin=[];out.forEach(b=>{for(let i=7;i>=0;i--)fin.push((b>>i)&1)});
   const M=Array.from({length:N},()=>new Array(N).fill(0)),F=Array.from({length:N},()=>new Array(N).fill(false));
   const set=(r,c,x)=>{if(r>=0&&r<N&&c>=0&&c<N){M[r][c]=x;F[r][c]=true}};
-  const finder=(r,c)=>{for(let i=-1;i<=7;i++)for(let j=-1;j<=7;j++)set(r+i,c+j,(i>=0&&i<=6&&j>=0&&j<=6&&(i==0||i==6||j==0||j==6||(i>=2&&i<=4&&j>=2&&j<=4)))?1:0)};
+  const finder=(r,c)=>{for(let i=-1;i<=7;i++)for(let j=-1;j<=7;j++)set(r+i,c+j,(i>=0&&i<=6&&j>=0&&j<=6&&(i===0||i===6||j===0||j===6||(i>=2&&i<=4&&j>=2&&j<=4)))?1:0)};
   finder(0,0);finder(0,N-7);finder(N-7,0);
   for(let i=8;i<N-8;i++){set(6,i,i%2?0:1);set(i,6,i%2?0:1)}
   const ap=AL[v],la=ap[ap.length-1];
-  ap.forEach(r=>ap.forEach(c=>{if((r==6&&c==6)||(r==6&&c==la)||(r==la&&c==6))return;for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)set(r+i,c+j,Math.max(Math.abs(i),Math.abs(j))!=1?1:0)}));
-  for(let i=0;i<9;i++){if(i!=6){set(8,i,0);set(i,8,0)}}for(let i=0;i<8;i++){set(8,N-1-i,0);set(N-1-i,8,0)}
+  ap.forEach(r=>ap.forEach(c=>{if((r===6&&c===6)||(r===6&&c===la)||(r===la&&c===6))return;for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)set(r+i,c+j,Math.max(Math.abs(i),Math.abs(j))!==1?1:0)}));
+  for(let i=0;i<9;i++){if(i!==6){set(8,i,0);set(i,8,0)}}for(let i=0;i<8;i++){set(8,N-1-i,0);set(N-1-i,8,0)}
   if(ver>=7){let rem=ver;for(let i=0;i<12;i++)rem=(rem<<1)^((rem>>11)*0x1F25);const vb=(ver<<12)|rem;
     for(let i=0;i<18;i++){const x=(vb>>i)&1,a=N-11+i%3,b=Math.floor(i/3);set(b,a,x);set(a,b,x)}}
   let k=0;
-  for(let right=N-1;right>=1;right-=2){if(right==6)right=5;
-    for(let vert=0;vert<N;vert++)for(let j=0;j<2;j++){const x=right-j,y=((right+1)&2)==0?N-1-vert:vert;
+  for(let right=N-1;right>=1;right-=2){if(right===6)right=5;
+    for(let vert=0;vert<N;vert++)for(let j=0;j<2;j++){const x=right-j,y=((right+1)&2)===0?N-1-vert:vert;
       if(!F[y][x]){M[y][x]=fin[k]||0;k++}}}
-  const MK=[(r,c)=>(r+c)%2==0,(r,c)=>r%2==0,(r,c)=>c%3==0,(r,c)=>(r+c)%3==0,(r,c)=>(Math.floor(r/2)+Math.floor(c/3))%2==0,(r,c)=>(r*c)%2+(r*c)%3==0,(r,c)=>((r*c)%2+(r*c)%3)%2==0,(r,c)=>(((r+c)%2)+(r*c)%3)%2==0];
+  const MK=[(r,c)=>(r+c)%2===0,r=>r%2===0,(r,c)=>c%3===0,(r,c)=>(r+c)%3===0,(r,c)=>(Math.floor(r/2)+Math.floor(c/3))%2===0,(r,c)=>(r*c)%2+(r*c)%3===0,(r,c)=>((r*c)%2+(r*c)%3)%2===0,(r,c)=>(((r+c)%2)+(r*c)%3)%2===0];
   const build=m=>{
     const A=M.map((row,r)=>row.map((x,c)=>F[r][c]?x:(MK[m](r,c)?x^1:x)));
     const d=m;let rem=d;for(let i=0;i<10;i++)rem=(rem<<1)^((rem>>9)*0x537);const fb=((d<<10)|rem)^0x5412,bt=i=>(fb>>i)&1;
@@ -43,7 +43,7 @@ function qrMatrix(text){
     for(let i=0;i<8;i++)A[8][N-1-i]=bt(i);for(let i=8;i<15;i++)A[N-15+i][8]=bt(i);
     A[N-8][8]=1;return A};
   const pen=A=>{let p=0;const R=A.map(r=>r.join("")),C=A[0].map((_,c)=>A.map(r=>r[c]).join(""));
-    [R,C].forEach(L=>L.forEach(s=>{(s.match(/0{5,}|1{5,}/g)||[]).forEach(x=>p+=x.length-2);(s.match(/(?=10111010000|00001011101)/g)||[]).forEach(()=>p+=40)}));
+    [R,C].forEach(liste=>liste.forEach(s=>{(s.match(/0{5,}|1{5,}/g)||[]).forEach(x=>p+=x.length-2);(s.match(/(?=10111010000|00001011101)/g)||[]).forEach(()=>p+=40)}));
     for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++){const a=A[r][c];if(a===A[r][c+1]&&a===A[r+1][c]&&a===A[r+1][c+1])p+=3}
     const dk=A.flat().filter(x=>x).length,t=N*N;return p+(Math.ceil(Math.abs(dk*20-t*10)/t)-1)*10};
   let best=null,bp=1e9;for(let m=0;m<8;m++){const A=build(m),p=pen(A);if(p<bp){bp=p;best=A}}
