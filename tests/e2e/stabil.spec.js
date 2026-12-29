@@ -151,8 +151,8 @@ test("Gelernter Gang gilt für alle, auch für gerade erst Dazugekommene", async
   await anna.open("#secret=" + (await phone.secret()));
   await anna.$("#nms").click();
   await anna.closed();
-  await phone.add("Tahini");
-  await expect(phone.$("#sh")).toContainText("Wo findest du „Tahini“?");
+  await phone.add("Dingsbums");
+  await expect(phone.$("#sh")).toContainText("Wo findest du „Dingsbums“?");
   await phone.$('#sh [data-q="ko"]').click();
   await phone.closed();
   await phone.synced();
@@ -175,7 +175,7 @@ test("Gelernter Gang gilt für alle, auch für gerade erst Dazugekommene", async
   }
   for (const p of [phone, anna])
     await expect
-      .poll(() => p.page.evaluate(() => ["Tahini", "Miso", "Nori"].map(n => gangVermuten(n, inhalt.sel))))
+      .poll(() => p.page.evaluate(() => ["Dingsbums", "Miso", "Nori"].map(n => gangVermuten(n, inhalt.sel))))
       .toEqual(["ko", "ko", "sn"]);
   const ben = await newPhone();
   await ben.open("#secret=" + (await phone.secret()));

@@ -1,6 +1,7 @@
 /* Katalog: Produkte, Gänge, Geschäfte und Emojis aus daten/katalog.json. Dazu gelernte Gänge und Vorschläge */
 let katalog = { s: [], a: [] },
-  katalogIndex = { ex: new Map(), kw: [], sug: [], st: new Map(), dkw: {}, emo: [], idee: [] };
+  katalogIndex = { ex: new Map(), kw: [], sug: [], st: new Map(), dkw: {}, emo: [], idee: [] },
+  gangVorrat = new Map(); /* schon gesuchte Namen, denn die Suche läuft bei jedem Zeichnen für jedes Produkt */
 const vergleichsform = s =>
   String(s)
     .toLowerCase()
@@ -13,12 +14,13 @@ function katalogSetzen(c) {
     kw = [],
     st = new Map(),
     dkw = {};
-  const word = (t, a) => {
+  /* nurKennen: Marken und umständliche Namen gelten nur als ganzes Wort und werden nicht vorgeschlagen */
+  const word = (t, a, nurKennen) => {
     const k = t.toLowerCase();
     if (!ex.has(k)) ex.set(k, a);
-    if (k.length >= 3 && /^[a-zäöüß]+$/.test(k)) kw.push([k, stem(k), a]);
+    if (!nurKennen && k.length >= 3 && /^[a-zäöüß]+$/.test(k)) kw.push([k, stem(k), a]);
   };
-  c.produkte.forEach(([t, a]) => word(t, a));
+  c.produkte.forEach(([t, a, nurKennen]) => word(t, a, nurKennen));
   Object.keys(c.stichwoerter).forEach(a => c.stichwoerter[a].split(" ").forEach(t => word(t, a)));
   c.geschaefte.forEach(e =>
     [e[0], ...e.slice(2)].forEach(n => {
@@ -31,8 +33,17 @@ function katalogSetzen(c) {
   });
   bekannteNamen = ex;
   emojiVorrat = new Map();
+  gangVorrat = new Map();
   katalog = { s: c.geschaefte, a: c.gaenge };
-  katalogIndex = { ex, kw, st, dkw, emo: c.emojis, idee: c.gangideen || [], sug: c.produkte.map(x => x[0]) };
+  katalogIndex = {
+    ex,
+    kw,
+    st,
+    dkw,
+    emo: c.emojis,
+    idee: c.gangideen || [],
+    sug: c.produkte.filter(x => !x[2]).map(x => x[0]),
+  };
 }
 /* Kommt aus dem Offline-Speicher, beim allerersten Besuch aus dem Netz */
 async function katalogLaden() {
@@ -48,10 +59,17 @@ async function katalogLaden() {
     fehlerMerken("Katalog", e);
   }
 }
+/* „Ananas (Dose)“, „Kirschen im Glas“: Konserven statt Frische. Bier, Honig oder Katzenfutter bleiben, wo sie sind. */
+const IN_DOSE = /(^|[\s(])(dosen?|glas|gläser)([\s)]|$)/,
+  FRISCH = ["", "ob", "gm", "fl", "mi", "br"],
+  PFLANZENDRINK = /(^|\s)(hafer|soja|mandel|reis|dinkel|kokos|cashew|erbsen|pflanzen)[\s-]?drinks?(\s|$)/;
 /* Standard-Gang laut Katalog (Kennung aus daten/katalog.json) oder "" */
 function katalogGang(n) {
   const k = n.toLowerCase().trim();
-  if (katalogIndex.ex.has(k)) return katalogIndex.ex.get(k);
+  if (!gangVorrat.has(k)) gangVorrat.set(k, katalogIndex.ex.get(k) ?? gangSuchen(k));
+  return gangVorrat.get(k);
+}
+function gangSuchen(k) {
   const toks = k
     .replace(/\([^)]*\)/g, " ")
     .split(/[^a-zäöüß]+/)
@@ -63,6 +81,7 @@ function katalogGang(n) {
     )
   )
     return "tk";
+  if (PFLANZENDRINK.test(k)) return "mi";
   let best = "",
     bs = 0;
   toks.forEach(t => {
@@ -86,7 +105,8 @@ function katalogGang(n) {
       }
     });
   });
-  return best;
+  if (IN_DOSE.test(k) && FRISCH.includes(best)) return "ko";
+  return best === "fl" && toks.some(t => /^(vegan|veget|veggie|pflanzlich)/.test(t)) ? "mi" : best;
 }
 /* Standard-Gang auf die Gänge eines Geschäfts abbilden: gleiche Kennung, sonst passender Name */
 function gangZuordnen(s, a) {
@@ -208,9 +228,9 @@ function aisleIdeas(q, s) {
 /* Ersatz, solange noch keine Geschäfte gewählt sind (z. B. ohne Internet beim ersten Start) */
 const platzhalterGeschaeft = () => [{ id: "sm", name: "Supermarkt", s: 0, aisles: [], t: 0, nt: 0, at: 0 }];
 const storeCat = n => katalogIndex.st.get(vergleichsform(n)) || null;
-/* Neue Geschäfte sind gleich nach Gängen sortiert. In Baumarkt, Kleidung und Technik gibt es keine der Standard-Gänge, dort stünde
+/* Neue Geschäfte sind gleich nach Gängen sortiert. In Bäckerei, Baumarkt oder Kleidung gibt es keine der Standard-Gänge, dort stünde
    alles unter „Sonstiges“. */
-const OHNE_GAENGE = ["Baumarkt", "Kleidung", "Technik", "Buchhandlung", "Weitere Geschäfte"];
+const OHNE_GAENGE = ["Läden um die Ecke", "Baumarkt", "Kleidung", "Technik", "Buchhandlung", "Weitere Geschäfte"];
 const startGaenge = name => {
   const e = storeCat(name);
   return e && OHNE_GAENGE.includes(e[1]) ? [] : standardGaenge();

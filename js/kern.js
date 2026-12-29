@@ -364,7 +364,8 @@ function notizTrennen(t) {
   if (bekannteNamen.has(clean(t).toLowerCase())) return no;
   const ok = (n, o) => (/\p{L}{2}/u.test(n) ? { n: n.trim(), o: o.trim() } : null);
   let m = NOTIZ_KLAMMER.exec(t);
-  if (m) {
+  /* „Ananas (Dose)“ ist ein anderes Produkt als „Ananas“ und steht in einem anderen Gang */
+  if (m && !/^(dosen?|glas|gläser)$/i.test(m[2].trim())) {
     const r = ok(m[1] + m[3].trim(), m[2]);
     if (r) return r;
   }

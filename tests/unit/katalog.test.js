@@ -16,7 +16,7 @@ test("Katalog: Gänge, Produkte und Geschäfte sind vollständig und eindeutig",
   for (const [id, emoji, name, words] of K.gaenge)
     assert.ok(/^[a-z]{2}$/.test(id) && emoji && name && typeof words === "string", id);
   assert.deepEqual(
-    K.produkte.filter(([n, g]) => !n || n.length > 60 || !ids.includes(g)),
+    K.produkte.filter(([n, g, x]) => !n || n.length > 60 || !ids.includes(g) || ![undefined, 1].includes(x)),
     [],
   );
   assert.deepEqual(
@@ -115,12 +115,44 @@ test("Standard-Gang: Zusammengesetztes landet richtig", () => {
     Rotkohl: "gm",
     Zitronen: "ob",
     "Grüner Tee": "ge",
+    /* Kurze Wörter im Katalog dürfen Zusammengesetztes nicht an sich ziehen */
+    Schweinekamm: "fl",
+    Zuckerwatte: "sn",
+    Mohnschnecken: "br",
+    Karamellpudding: "mi",
+    /* Aus Dose oder Glas: Konserven statt Frische, alles andere bleibt */
+    "Birnen (Dose)": "ko",
+    "Makrele (Dose)": "ko",
+    "Pilze (Glas)": "ko",
+    "Kirschen im Glas": "ko",
+    "Bier (Dose)": "ge",
+    "Honig (Glas)": "au",
+    "Katzenfutter (Dose)": "ha",
+    Thunfischfilet: "fl",
+    /* Pflanzliches: ein Gang */
+    Haferdrink: "mi",
+    "Soja Drink": "mi",
+    "Energy Drink": "ge",
+    "Veganes Hack": "mi",
+    "Vegetarische Bratwurst": "mi",
+    "Vegane Nuggets": "tk",
+    /* Marken nur als ganzes Wort */
+    "Milka Daim": "sn",
+    Marsala: "",
+    "Nimm 2": "sn",
   };
-  for (const n in faelle) {
-    ctx.n = n;
-    assert.equal(vm.runInContext("katalogGang(n)", ctx), faelle[n], n);
-  }
-  for (const n of ["tegut", "Globus", "Müller", "Mueller", "Marktkauf", "Action"]) {
+  const gang = n => ((ctx.n = n), vm.runInContext("katalogGang(parse(n).n)", ctx));
+  for (const n in faelle) assert.equal(gang(n), faelle[n], n);
+  /* So getippt, wie es im Katalog steht, landet jedes Produkt in seinem Gang */
+  assert.deepEqual(
+    K.produkte.filter(([n, g]) => gang(n) !== g),
+    [],
+  );
+  /* Marken und umständliche Namen kennt die App, schlägt sie aber nicht vor */
+  const sug = vm.runInContext("katalogIndex.sug", ctx);
+  for (const n of ["Milka", "Haarshampoo", "Kuchen (abgepackt)"]) assert.ok(gang(n) && !sug.includes(n), n);
+  for (const n of ["Milch", "Zwetschgen"]) assert.ok(sug.includes(n), n);
+  for (const n of ["tegut", "Globus", "Müller", "Mueller", "Marktkauf", "Action", "nahkauf", "Bäcker", "Asiamarkt"]) {
     ctx.n = n;
     assert.ok(vm.runInContext("storeCat(n)", ctx), n);
   }

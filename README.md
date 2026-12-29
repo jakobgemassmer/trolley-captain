@@ -58,7 +58,7 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | `js/umzug.js` | Umzug auf ein neues Gerät |
 | `js/ansicht.js`, `js/fenster.js`, `js/fenster/` | Die Seite selbst und die Fenster. Jedes Fenster meldet seine Knöpfe selbst an. |
 | `js/start.js` | Start der App |
-| `daten/katalog.json` | Katalog der Produkte, Gänge, Geschäfte und Emojis. `gangideen` sind die Vorschläge für Gänge mit je zwei Sets aus drei Emojis. |
+| `daten/katalog.json` | Katalog der Produkte, Gänge, Geschäfte und Emojis. Eine `1` hinter einem Produkt heißt: erkennen, aber nicht vorschlagen (Marken und umständliche Namen). `gangideen` sind die Vorschläge für Gänge mit je zwei Sets aus drei Emojis. |
 | `datenbank/` | Aufbau der Datenbank und die tägliche Abfrage, die sie wach hält |
 | `manifest.webmanifest`, `manifest-dunkel.webmanifest` | Beschreibung der App zum Installieren, gleich bis auf die Farbe des Startbildschirms |
 | `sw.js` | Offline-Speicher: startet sofort und lädt neue Versionen im Hintergrund |

@@ -129,6 +129,8 @@ test("Was zum Produkt gehört, wird keine Notiz", async t => {
   for (const text of [
     "Erbsen (Dose)",
     "Erbsen (Dose)?",
+    "Ananas (Dose)",
+    "Kirschen (Glas)",
     "Pesto frisch",
     "Wasser ohne Kohlensäure",
     "Joghurt mit Erdbeeren",

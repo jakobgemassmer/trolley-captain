@@ -630,13 +630,13 @@ test("Gleich nach dem Start eingetragen: Ohne Katalog fragt die App nicht nach d
   });
   await phone.page.reload();
   await expect(phone.$("#lnt")).toBeVisible();
-  await phone.add("Tee, Schwammtuchhalter");
-  await phone.has("Tee", "Schwammtuchhalter");
+  await phone.add("Tee, Dingsbums");
+  await phone.has("Tee", "Dingsbums");
   await phone.page.waitForTimeout(300);
   expect(await phone.sheetOpen()).toBe(false);
   /* Sobald der Katalog da ist, fragt sie nur nach dem wirklich unbekannten Produkt */
   los();
-  await expect(phone.$("#sh h2")).toHaveText("Wo findest du „Schwammtuchhalter“?");
+  await expect(phone.$("#sh h2")).toHaveText("Wo findest du „Dingsbums“?");
   await phone.$("#qskip").click();
   await phone.closed();
 });
