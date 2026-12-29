@@ -75,6 +75,31 @@ test("Listen anlegen, umbenennen und wechseln, ohne dass sich etwas vermischt", 
   await phone.has("Kaffee");
 });
 
+test("Link direkt beim Start geöffnet: Er gewinnt gegen die zuletzt benutzte Liste", async ({ phone, newPhone }) => {
+  await phone.start();
+  await phone.add("Milch");
+  await phone.synced();
+  const b = await newPhone();
+  await b.start();
+  await b.add("Tee");
+  await b.synced();
+  /* Langsames Gerät: Der Start öffnet noch die alte Liste, wenn der Link kommt */
+  await b.page.addInitScript(
+    s => {
+      const echt = crypto.subtle.importKey.bind(crypto.subtle);
+      crypto.subtle.importKey = async (...a) => {
+        await new Promise(f => setTimeout(f, 300));
+        return echt(...a);
+      };
+      document.addEventListener("DOMContentLoaded", () => openLink("#secret=" + s));
+    },
+    await phone.secret(),
+  );
+  await b.page.reload();
+  await b.$("#nms").click();
+  await b.has("Milch");
+});
+
 test("Liste teilen: Name, Personen, Änderungen in Echtzeit", async ({ phone, newPhone, server }) => {
   await phone.start();
   await phone.add("Milch");

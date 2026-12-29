@@ -81,7 +81,7 @@ katalogLaden();
   if (!e0 && (!hs || parseUmzug(h0))) document.body.classList.add("st");
   const offen = hs ? await openLink(h0, eigene) : false;
   if (offen === true && eigene) speicher.set(SPEICHERNAMEN.uebernommen, h0);
-  if (!offen && !liste) {
+  if (offen === false && !liste) {
     if (e0) await openList(e0.sec);
     else document.body.classList.add("st");
   }

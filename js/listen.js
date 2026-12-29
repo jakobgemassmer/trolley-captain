@@ -10,7 +10,8 @@ const APP_ADRESSE = location.origin + location.pathname;
 const secUrl = () => APP_ADRESSE + "#secret=" + liste.sec;
 let beigetreten = false;
 /* Liste öffnen. Unbekannte Geheimnisse kommen als weitere Liste dazu, vorhandene Listen bleiben unberührt.
-   o.inhalt = Startinhalt einer neuen Liste, o.name = Name, o.join = von jemandem geteilt */
+   o.inhalt = Startinhalt einer neuen Liste, o.name = Name, o.join = von jemandem geteilt
+   Gibt false zurück, wenn es nicht geht, und null, wenn inzwischen eine andere Liste geöffnet wird. */
 async function openList(sec, o = {}) {
   const t = ++oeffnungNr;
   let d;
@@ -20,7 +21,7 @@ async function openList(sec, o = {}) {
     toast("Link ungültig");
     return false;
   }
-  if (t !== oeffnungNr) return false;
+  if (t !== oeffnungNr) return null;
   if (liste && liste.sec === sec) {
     setHash();
     return true;
@@ -77,7 +78,7 @@ function listeZeigen() {
   coachList();
 }
 /* Link oder Code öffnen: die erste Liste zeigen, weitere nur ergänzen. eigene = Es sind sicher die eigenen Listen.
-   Gibt false zurück, wenn nichts zu öffnen war, und "später", wenn die Listen da sind, das Paket vom Umzug aber wegen fehlenden Netzes nicht. */
+   Gibt false oder null zurück wie openList(), und "später", wenn die Listen da sind, das Paket vom Umzug aber wegen fehlenden Netzes nicht. */
 async function openLink(t, eigene) {
   const umzug = parseUmzug(t);
   let l = parseSecrets(t),
@@ -110,7 +111,7 @@ async function openLink(t, eigene) {
     neu = l.filter(x => !kannte.has(x)).length;
   listenAufnehmen(also);
   const ok = await openList(s, { join: !eigene && !umzug && neu === 1 && !kannte.has(s) && !also.length });
-  if (!ok) return false;
+  if (!ok) return ok;
   also.forEach(
     x =>
       !kannte.has(x) &&
