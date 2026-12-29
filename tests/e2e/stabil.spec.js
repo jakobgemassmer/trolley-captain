@@ -156,7 +156,7 @@ test("Gelernter Gang gilt für alle, auch für gerade erst Dazugekommene", async
   await phone.$('#sh [data-q="ko"]').click();
   await phone.closed();
   await phone.synced();
-  await expect.poll(() => anna.page.evaluate(() => gangVermuten("tahini", inhalt.sel))).toBe("ko");
+  await expect.poll(() => anna.page.evaluate(() => gangVermuten("dingsbums", inhalt.sel))).toBe("ko");
   /* Beide lernen gleichzeitig etwas anderes: nichts geht verloren */
   for (const [p, n, g] of [
     [phone, "Miso", "ko"],
@@ -652,6 +652,42 @@ test("Zwei Tabs mit derselben Liste: nichts wird überschrieben, beide zeigen da
       Object.keys(localStorage).filter(k => /^tc-(v1|sy)/.test(k)),
     ]),
   ).toEqual([0, []]);
+});
+
+test("Abgleich ohne Neues lässt die Liste stehen und speichert nichts", async ({ phone, newPhone }) => {
+  await phone.start();
+  await phone.add("Milch, Omas Lieblingsdings");
+  await phone.page.evaluate(() => closeSheet());
+  await phone.synced();
+  const ruhig = () =>
+    phone.page.evaluate(async () => {
+      const zeile = document.querySelector("#list .sw"),
+        echt = Storage.prototype.setItem,
+        geschrieben = [];
+      Storage.prototype.setItem = function (k, v) {
+        geschrieben.push(k);
+        echt.call(this, k, v);
+      };
+      await sync();
+      Storage.prototype.setItem = echt;
+      return [document.contains(zeile), geschrieben];
+    });
+  await expect.poll(ruhig).toEqual([true, []]);
+  /* Neues von anderen erscheint weiterhin sofort, auch nur ein neuer Name der Liste */
+  const b = await newPhone();
+  await b.open(new URL(await phone.page.url()).hash);
+  await b.$("#nms").click();
+  await b.add("Brot");
+  await b.synced();
+  await phone.page.evaluate(() => sync());
+  await phone.has("Brot", "Milch", "Omas Lieblingsdings");
+  await expect(phone.$("#list")).toContainText("Brot");
+  await b.page.evaluate(() => {
+    verzeichnisAendern(x => Object.assign(x.l[0], { n: "WG", nt: now() }));
+    return sync();
+  });
+  await phone.page.evaluate(() => sync());
+  await expect(phone.$("#lnt")).toHaveText("WG");
 });
 
 test("Zwei Tabs nach langer Pause: Der zweite bringt Gelöschtes nicht zurück", async ({ phone, server }) => {

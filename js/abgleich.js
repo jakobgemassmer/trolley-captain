@@ -175,7 +175,9 @@ async function holen(c) {
     mitServerVergleichen(new Set(all.map(r => r.id)), c);
     c.inhalt.voll = now();
   }
-  const neu = einarbeiten(c, p, first);
+  const vorher = gespeichert,
+    name = lname(entry(c.liste.k)),
+    neu = einarbeiten(c, p, first);
   if (full || p.gesehen.length) behalten(c);
   p.gesehen.forEach(([rid, t]) => {
     y.k[rid] = Math.max(y.k[rid] || 0, t);
@@ -185,7 +187,9 @@ async function holen(c) {
   y.v = 2;
   saveSY(c);
   if (!istOffen(c)) return;
-  if (full || p.gesehen.length) render();
+  /* Die neueste Zeile kommt jedes Mal wieder mit (seit). Neu gezeichnet wird nur, wenn sich etwas geändert hat: Sonst ginge ein Tipp
+     verloren, der gerade in diesen Moment fällt. */
+  if (gespeichert !== vorher || ungesichert.has(y) || lname(entry(c.liste.k)) !== name) render();
   if (neu.length) joined(neu);
 }
 /* Geprüfte Zeilen in die Liste übernehmen. Gibt die Namen der Personen zurück, die neu dabei sind. */

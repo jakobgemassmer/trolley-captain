@@ -53,7 +53,8 @@ const speicher = {
   },
   set(k, v) {
     try {
-      localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
+      const text = typeof v === "string" ? v : JSON.stringify(v);
+      if (localStorage.getItem(k) !== text) localStorage.setItem(k, text);
       return true;
     } catch (e) {
       fehlerMerken("Speichern", e);
