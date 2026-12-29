@@ -157,7 +157,7 @@ test("Installieren auf Android öffnet den echten Dialog @chromium", async ({ ne
   await expect(p.$("#ib")).toBeHidden();
 });
 
-test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async ({ newPhone }) => {
+test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async ({ newPhone, server }) => {
   const ua = {
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
@@ -189,6 +189,7 @@ test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async 
   await expect.poll(() => app.page.evaluate(() => speicher.get("tc-took"))).toBe(mitPaket);
   await app.synced();
   await app.page.evaluate(() => leaveList());
+  await server.ruhig();
   await app.page.goto("about:blank");
   await app.open(mitPaket);
   expect(await app.page.evaluate(() => verzeichnis.l.length)).toBe(1);

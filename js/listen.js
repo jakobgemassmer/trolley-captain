@@ -11,9 +11,10 @@ const secUrl = () => APP_ADRESSE + "#secret=" + liste.sec;
 let beigetreten = false;
 /* Liste öffnen. Unbekannte Geheimnisse kommen als weitere Liste dazu, vorhandene Listen bleiben unberührt.
    o.inhalt = Startinhalt einer neuen Liste, o.name = Name, o.join = von jemandem geteilt
-   Gibt false zurück, wenn es nicht geht, und null, wenn inzwischen eine andere Liste geöffnet wird. */
+   Gibt false zurück, wenn es nicht geht, und null, wenn sich inzwischen etwas anderes getan hat. */
 async function openList(sec, o = {}) {
-  const t = ++oeffnungNr;
+  const t = ++oeffnungNr,
+    bekannt = verzeichnis.l.some(x => x.sec === sec);
   let d;
   try {
     d = await derive(sec);
@@ -27,6 +28,7 @@ async function openList(sec, o = {}) {
     return true;
   }
   const da = verzeichnis.l.find(x => x.sec === sec);
+  if (bekannt && !da) return null; /* ein anderer Tab hat sie gerade verlassen */
   if (!da && verzeichnis.l.length >= GRENZEN.lists) {
     toast("Höchstens " + GRENZEN.lists + " Listen");
     return false;

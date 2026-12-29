@@ -1,4 +1,4 @@
-const { test, expect } = require("./helfer"),
+const { test, expect, langsameSchluessel } = require("./helfer"),
   { start, offlineDateien } = require("../server");
 
 test("Startet bei hängendem Netz sofort aus dem Speicher, neue Version gilt beim nächsten Start @chromium", async ({
@@ -638,10 +638,13 @@ test("Zwei Tabs mit derselben Liste: nichts wird überschrieben, beide zeigen da
   server.offline = false;
   await phone.page.evaluate(() => sync());
   await phone.synced();
+  /* Liste in einem Tab verlassen: Der andere schließt sie auch und legt sie nicht wieder an, selbst wenn er sie gerade erst öffnet */
+  await phone.page.addInitScript(langsameSchluessel);
   await phone.page.reload();
   await phone.has(...alle);
-  /* Liste in einem Tab verlassen: Der andere schließt sie auch und legt sie nicht wieder an */
   await tab.evaluate(() => leaveList());
+  await expect(phone.$("#mk")).toBeVisible();
+  await phone.page.waitForTimeout(600);
   await expect(phone.$("#mk")).toBeVisible();
   expect(
     await phone.page.evaluate(() => [

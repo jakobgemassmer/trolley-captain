@@ -1,4 +1,4 @@
-const { test, expect } = require("./helfer");
+const { test, expect, langsameSchluessel } = require("./helfer");
 
 test("Liste aus der alten Version bleibt vollständig erhalten @chromium", async ({ phone }) => {
   const sec = "Z".repeat(43),
@@ -84,13 +84,9 @@ test("Link direkt beim Start geöffnet: Er gewinnt gegen die zuletzt benutzte Li
   await b.add("Tee");
   await b.synced();
   /* Langsames Gerät: Der Start öffnet noch die alte Liste, wenn der Link kommt */
+  await b.page.addInitScript(langsameSchluessel);
   await b.page.addInitScript(
     s => {
-      const echt = crypto.subtle.importKey.bind(crypto.subtle);
-      crypto.subtle.importKey = async (...a) => {
-        await new Promise(f => setTimeout(f, 300));
-        return echt(...a);
-      };
       document.addEventListener("DOMContentLoaded", () => openLink("#secret=" + s));
     },
     await phone.secret(),

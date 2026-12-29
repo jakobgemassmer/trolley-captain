@@ -7,6 +7,7 @@ class Server {
   constructor() {
     this.lists = new Map();
     this.offline = false;
+    this.offen = 0;
     this.hang = false;
     this.delay = 0;
     this.clock = Date.now() - 1000;
@@ -19,7 +20,10 @@ class Server {
     return this.lists.get(id);
   }
   async attach(context) {
-    await context.route(/supabase\.co/, r => this.http(r));
+    await context.route(/supabase\.co/, async r => {
+      this.offen++;
+      await this.http(r).finally(() => this.offen--);
+    });
     await context.routeWebSocket(/supabase\.co/, ws => {
       const me = { ws, topic: "" };
       this.sockets.add(me);
@@ -38,6 +42,10 @@ class Server {
           for (const s of this.sockets) if (s !== me && s.topic === m.topic) s.ws.send(raw);
       });
     });
+  }
+  /* Warten, bis keine Anfrage mehr läuft. Safari meldet Anfragen, die ein Seitenwechsel abbricht, als Fehler der Seite. */
+  async ruhig() {
+    for (let n = 0; n < 5; n = this.offen ? 0 : n + 1) await new Promise(f => setTimeout(f, 60));
   }
   async http(route) {
     const req = route.request(),
@@ -209,4 +217,12 @@ const test = base.test.extend({
     await use(await newPhone());
   },
 });
-module.exports = { test, expect };
+/* Für addInitScript: ein langsames Gerät, das zum Öffnen einer Liste einen Moment braucht */
+const langsameSchluessel = () => {
+  const echt = crypto.subtle.importKey.bind(crypto.subtle);
+  crypto.subtle.importKey = async (...a) => {
+    await new Promise(f => setTimeout(f, 400));
+    return echt(...a);
+  };
+};
+module.exports = { test, expect, langsameSchluessel };
