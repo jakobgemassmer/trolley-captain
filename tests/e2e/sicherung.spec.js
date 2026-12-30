@@ -16,6 +16,9 @@ async function sichern(p, info) {
   const pfad = info.outputPath("sicherung.tcs");
   await d.saveAs(pfad);
   await expect(p.$("#sst")).toHaveText("Zuletzt heute");
+  /* Das Passwort bleibt nirgends stehen */
+  await expect(p.$("#spw")).toHaveValue("");
+  expect(await p.page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain(PASSWORT);
   await p.$("#zu").click();
   await p.closed();
   return pfad;

@@ -132,7 +132,7 @@ function sicherungSheet() {
   sheet(
     `<h2>Sicherung</h2><p class="hint">Alle Listen in einer Datei, zum Beispiel für deine Cloud. Geht dein Handy verloren, holst du sie damit zurück.</p>` +
       passwortFeld(`Mindestens ${SICHERUNG.passwort} Zeichen`) +
-      `<p class="hint sm">Ohne das Passwort lässt sich die Datei nicht öffnen. Die App kann es nicht wiederherstellen.</p><button class="fin" id="sis">Datei speichern</button><button class="add2" id="sil">Sicherung einlesen</button><p class="hint sm" id="sst">${sicherungStand()}</p>`,
+      `<p class="hint sm">Das Passwort kennst nur du. Die App verschlüsselt damit die Datei auf deinem Gerät. Sie speichert es nicht und schickt es an keinen Server. Vergisst du es, lässt sich die Datei nicht mehr öffnen, und niemand kann es wiederherstellen.</p><button class="fin" id="sis">Datei speichern</button><button class="add2" id="sil">Sicherung einlesen</button><p class="hint sm" id="sst">${sicherungStand()}</p>`,
   );
 }
 /* Datei herunterladen, auf dem iPhone über „Teilen“: Dort kann man den Ort wählen. Gibt false zurück, wenn man abbricht. */
@@ -169,6 +169,7 @@ async function sicherungSpeichern() {
   }
   if (!nochOffen(b)) return;
   b.disabled = false;
+  if (ok) $("spw").value = "";
   $("sst").textContent = sicherungStand();
 }
 let sicherungDatei = null;
@@ -208,6 +209,7 @@ async function sicherungEinlesen() {
     $("spw").select();
     return toast("Das Passwort stimmt nicht, oder die Datei ist beschädigt", LANG);
   }
+  $("spw").value = "";
   const neu = sicherungUebernehmen(p);
   sicherungDatei = null;
   closeSheet();

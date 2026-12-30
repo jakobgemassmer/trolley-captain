@@ -41,6 +41,11 @@
       "icons": [{ "src": "icons/kurz-neu.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
+      "name": "Ansagen",
+      "url": "./?start=ansagen",
+      "icons": [{ "src": "icons/kurz-ansagen.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
       "name": "Einkaufen",
       "url": "./?start=einkaufen",
       "icons": [{ "src": "icons/kurz-einkaufen.png", "sizes": "192x192", "type": "image/png" }]

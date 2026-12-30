@@ -88,21 +88,23 @@ function rezeptEintragen() {
     r = rezeptMit(o.id);
   if (!r) return zurueck();
   const f = r.v ? 1 : o.p / (r.p || 4),
-    l = r.z.filter((x, n) => !o.ab.has(n)),
-    laeden = new Map();
-  l.forEach(x => laeden.set(zutatLaden(x), [...(laeden.get(zutatLaden(x)) || []), x]));
+    l = r.z.filter((x, n) => !o.ab.has(n));
   closeSheet();
-  const zurueckAlle = [...laeden].map(([s, z]) =>
+  inLaeden(
+    l.map(x => ({ n: x.n, q: mengeMal(x.q || "", f), o: x.o || "", s: zutatLaden(x) })),
+    `${l.length} ${l.length === 1 ? "Produkt" : "Produkte"} aus „${r.n}“ eingetragen`,
+  );
+}
+/* Produkte in ihre Geschäfte eintragen. l = [{n, q, o, s}], meldung mit „Rückgängig“ für alles zusammen */
+function inLaeden(l, meldung) {
+  const zurueckAlle = [...new Set(l.map(x => x.s))].map(s =>
     addAll(
-      z.map(x => ({ n: x.n, q: mengeMal(x.q || "", f), o: x.o || "" })),
+      l.filter(x => x.s === s).map(({ n, q, o }) => ({ n, q, o })),
       s,
       true,
     ),
   );
-  toast(`${l.length} ${l.length === 1 ? "Produkt" : "Produkte"} aus „${r.n}“ eingetragen`, LANG, {
-    t: "Rückgängig",
-    f: () => zurueckAlle.forEach(z => z()),
-  });
+  toast(meldung, LANG, { t: "Rückgängig", f: () => zurueckAlle.forEach(z => z()) });
 }
 /* ---- Rezept einfügen ---- */
 function einfuegenSheet() {

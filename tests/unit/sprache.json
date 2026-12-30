@@ -1,0 +1,170 @@
+[
+  {
+    "satz": "Also wir brauchen Mehl, dann 2 Liter Milch, ah ne lieber 3 Liter Milch, noch ein paar Zitronen, 5 Äpfel, Gurken, Tomaten kleine und große, und ja, ein bisschen Hafermilch noch. Gouda, Mozzarella, ah nein doch kein Mozzarella, lieber Feta.",
+    "soll": "Mehl · 3 l Milch · Zitronen · 5 Äpfel · Gurken · Tomaten (kleine und große) · Hafermilch · Gouda · Feta"
+  },
+  {
+    "satz": "also wir brauchen mehl dann 2 liter milch ah ne lieber 3 liter milch noch ein paar zitronen 5 äpfel gurken tomaten kleine und große und ja ein bisschen hafermilch noch gouda mozzarella ah nein doch kein mozzarella lieber feta",
+    "soll": "Mehl · 3 l Milch · Zitronen · 5 Äpfel · Gurken · Tomaten (kleine und große) · Hafermilch · Gouda · Feta"
+  },
+  { "satz": "Zwei Liter Milch, nein drei, und Butter", "soll": "3 l Milch · Butter" },
+  { "satz": "Brot, Eier, ach nein, Eier haben wir noch", "soll": "Brot" },
+  { "satz": "brot eier ach nein eier haben wir noch butter", "soll": "Brot · Butter" },
+  { "satz": "6 Eier, Butter, nee lieber Margarine", "soll": "6 Eier · Margarine" },
+  { "satz": "Butter und noch 2 Butter und Kräuter der Provence", "soll": "3 Butter · Kräuter der Provence" },
+  { "satz": "Milch und Brot", "soll": "Milch · Brot" },
+  { "satz": "milch eier butter", "soll": "Milch · Eier · Butter" },
+  {
+    "satz": "ein halbes Kilo Hackfleisch, zwei Dosen Mais und eine Packung Reis",
+    "soll": "0,5 kg Hackfleisch · 2 Dosen Mais · 1 Pck. Reis"
+  },
+  { "satz": "Ich brauche noch dreimal Joghurt und ne Gurke", "soll": "3 Joghurt · 1 Gurken" },
+  { "satz": "Bei dm Shampoo und Zahnpasta, bei Lidl Milch", "soll": "Shampoo @dm · Zahnpasta @dm · Milch @Lidl" },
+  { "satz": "Shampoo von dm, Milch", "soll": "Shampoo @dm · Milch" },
+  { "satz": "Kuchen für Samstag und Käse", "soll": "Kuchen (für Samstag) · Käse" },
+  { "satz": "Margarine statt Butter", "soll": "Margarine" },
+  { "satz": "Butter, Milch, statt Butter Margarine", "soll": "Milch · Margarine" },
+  { "satz": "Bananen, Milch, Milch brauchen wir nicht", "soll": "Bananen" },
+  { "satz": "rote Paprika, Zwiebeln, zweihundert Gramm Gouda", "soll": "Rote Paprika · Zwiebeln · 200 g Gouda" },
+  { "satz": "wir brauchen waschmittel klopapier und spülmittel", "soll": "Waschmittel · Klopapier · Spülmittel" },
+  { "satz": "Setz bitte Kaffee und Tee auf die Liste", "soll": "Kaffee · Tee" },
+  { "satz": "1,5 Liter Wasser, Apfelsaft", "soll": "1,5 l Wasser · Apfelsaft" },
+  { "satz": "Apfel, Banane, Tomate", "soll": "Äpfel · Bananen · Tomaten" },
+  { "satz": "Salz und Pfeffer, Essig und Öl", "soll": "Salz · Pfeffer · Essig · Öl" },
+  { "satz": "zwölf Eier, nein doch nur sechs", "soll": "6 Eier" },
+  { "satz": "Milch, Moment, Hafermilch, und Müsli", "soll": "Milch · Hafermilch · Müsli" },
+  { "satz": "Käse, ähm, Wurst, was noch, Senf, das wars", "soll": "Käse · Wurst · Senf" },
+  {
+    "satz": "ein Kilo Kartoffeln, ein Bund Petersilie, drei Zwiebeln",
+    "soll": "1 kg Kartoffeln · 1 Bund Petersilie · 3 Zwiebeln"
+  },
+  { "satz": "Milch, zwei Liter, Brot", "soll": "2 l Milch · Brot" },
+  { "satz": "Brot vom Bäcker und 500 Gramm Nudeln", "soll": "Brot @Bäckerei · 500 g Nudeln" },
+  { "satz": "fünf äpfel zwei gurken drei tomaten", "soll": "5 Äpfel · 2 Gurken · 3 Tomaten" },
+  { "satz": "Wir haben noch Butter, aber keine Milch", "soll": "Milch" },
+  { "satz": "Tiefkühlpizza, Eis, kein Alkohol, Cola", "soll": "Tiefkühlpizza · Eis · Cola" },
+  {
+    "satz": "Vielleicht noch Schokolade, laktosefreie Milch und glutenfreies Brot",
+    "soll": "Schokolade · Laktosefreie Milch · Glutenfreies Brot"
+  },
+  {
+    "satz": "Mehl Zucker Eier Butter Vanillezucker Backpulver",
+    "soll": "Mehl · Zucker · Eier · Butter · Vanillezucker · Backpulver"
+  },
+  { "satz": "20 Eier, 2 Packungen Hafermilch, ach nee 3 Packungen", "soll": "20 Eier · 3 Pck. Hafermilch" },
+  { "satz": "Joghurt, Quark, streich den Quark, Skyr", "soll": "Joghurt · Skyr" },
+  { "satz": "Für den Salat Rucola, Feta und Pinienkerne", "soll": "Rucola (für den Salat) · Feta · Pinienkerne" },
+  { "satz": "Milch ist alle, Eier auch, Käse", "soll": "Milch · Eier · Käse" },
+  {
+    "satz": "Haferflocken, zwei Kästen Wasser, äh nein, einen Kasten Wasser",
+    "soll": "Haferflocken · 1 Kasten Wasser"
+  },
+  { "satz": "Hähnchenbrust, Reis, nein doch lieber Nudeln", "soll": "Hähnchenbrust · Nudeln" },
+  { "satz": "Wir haben keinen Kaffee mehr und Zucker ist fast leer", "soll": "Kaffee · Zucker" },
+  { "satz": "Aufbackbrötchen, Butterkekse, Tomatenmark", "soll": "Aufbackbrötchen · Butterkekse · Tomatenmark" },
+  { "satz": "Milch und Käse von Lidl, Brot", "soll": "Milch · Käse @Lidl · Brot" },
+  { "satz": "Wir brauchen Klopapier, Zahnpasta und noch Spüli", "soll": "Klopapier · Zahnpasta · Spüli" },
+  {
+    "satz": "Einmal Vollkornbrot, zehn Eier, Butter und zwei Becher Sahne",
+    "soll": "Vollkornbrot · 10 Eier · Butter · 2 Becher Sahne"
+  },
+  {
+    "satz": "tomaten mozzarella basilikum olivenöl und ein baguette",
+    "soll": "Tomaten · Mozzarella · Basilikum · Olivenöl · Baguette"
+  },
+  { "satz": "Kannst du bitte noch Windeln und Feuchttücher mitbringen", "soll": "Windeln · Feuchttücher" },
+  { "satz": "Äh, Milch, zwei Packungen, dann Müsli, Joghurt, vier Stück", "soll": "2 Pck. Milch · Müsli · 4 Joghurt" },
+  { "satz": "Nudeln, Tomatensoße, ach Quatsch, passierte Tomaten", "soll": "Nudeln · Passierte Tomaten" },
+  { "satz": "Kaffee, Filtertüten und für Oma Pralinen", "soll": "Kaffee · Filtertüten · Pralinen (für Oma)" },
+  {
+    "satz": "300 Gramm Hackfleisch, Zwiebeln, Knoblauch, Sahne haben wir noch",
+    "soll": "300 g Hackfleisch · Zwiebeln · Knoblauch"
+  },
+  { "satz": "Brot, Käse, Wurst, das ist alles", "soll": "Brot · Käse · Wurst" },
+  { "satz": "Äpfel, Birnen, Trauben, die kernlosen", "soll": "Äpfel · Birnen · Trauben (die kernlosen)" },
+  {
+    "satz": "Bei Rewe brauchen wir Milch und Eier und bei dm Duschgel",
+    "soll": "Milch @REWE · Eier @REWE · Duschgel @dm"
+  },
+  { "satz": "zwei mal hafermilch einmal mandelmilch", "soll": "2 Hafermilch · Mandelmilch" },
+  { "satz": "Cola, nee warte, Cola Zero, und Chips", "soll": "Cola Zero · Chips" },
+  { "satz": "Lachs, Reis, Brokkoli, Sojasauce, Ingwer", "soll": "Lachs · Reis · Brokkoli · Sojasauce · Ingwer" },
+  { "satz": "Katzenfutter, sechs Dosen, und Katzenstreu", "soll": "6 Dosen Katzenfutter · Katzenstreu" },
+  { "satz": "Ein Netz Orangen und eine Tüte Chips", "soll": "1 Netz Orangen · 1 Tüte Chips" },
+  { "satz": "Mach mal bitte Butter auf die Liste", "soll": "Butter" },
+  { "satz": "Rotwein, Weißwein, lieber zwei Weißwein", "soll": "Rotwein · 2 Weißwein" },
+  { "satz": "Ich glaube wir brauchen auch wieder Müllbeutel", "soll": "Müllbeutel" },
+  { "satz": "Sechs Brötchen, nein acht Brötchen, und Marmelade", "soll": "8 Brötchen · Marmelade" },
+  { "satz": "Paprika rot und gelb, Zucchini, Aubergine", "soll": "Paprika (rot und gelb) · Zucchini · Auberginen" },
+  {
+    "satz": "kartoffeln möhren lauch sellerie rinderbrühe",
+    "soll": "Kartoffeln · Möhren · Lauch · Sellerie · Rinderbrühe"
+  },
+  { "satz": "Pizza, zwei Stück, Eis, Vanille und Schoko", "soll": "2 Pizza · Eis (Vanille, Schoko)" },
+  {
+    "satz": "Mineralwasser, eine Kiste, und Apfelschorle, auch eine Kiste",
+    "soll": "1 Kiste Mineralwasser · 1 Kiste Apfelschorle"
+  },
+  { "satz": "Gibt es noch Reis? Sonst Reis, und Linsen", "soll": "Reis · Linsen" },
+  { "satz": "Olivenöl, Balsamico, Salz, Pfeffer brauchen wir nicht", "soll": "Olivenöl · Balsamico · Salz" },
+  { "satz": "fünfhundert Gramm Spaghetti und Parmesan am Stück", "soll": "500 g Spaghetti · Parmesan (am Stück)" },
+  { "satz": "Deo, Rasierklingen, Shampoo gegen Schuppen", "soll": "Deo · Rasierklingen · Shampoo gegen Schuppen" },
+  { "satz": "Bio Milch, Bio Eier, normale Butter", "soll": "Bio Milch · Bio Eier · Normale Butter" },
+  { "satz": "Orangensaft, aber den ohne Fruchtfleisch, und Toast", "soll": "Orangensaft (ohne Fruchtfleisch) · Toast" },
+  {
+    "satz": "Joghurt, Quark, zwei Liter Orangensaft und Toilettenpapier",
+    "soll": "Joghurt · Quark · 2 l Orangensaft · Toilettenpapier"
+  },
+  { "satz": "Holst du noch Brötchen und einen Liter Milch", "soll": "Brötchen · 1 l Milch" },
+  {
+    "satz": "wir brauchen für die lasagne hackfleisch lasagneplatten und passierte tomaten",
+    "soll": "Hackfleisch (für die lasagne) · Lasagneplatten · Passierte Tomaten"
+  },
+  { "satz": "Eine Gurke, zwei Paprika, ein Kopfsalat", "soll": "1 Gurken · 2 Paprika · Kopfsalat" },
+  { "satz": "Butter, drei Avocados, nein vier Avocados, Limetten", "soll": "Butter · 4 Avocados · Limetten" },
+  { "satz": "Bier, ein Kasten, und Limo", "soll": "1 Kasten Bier · Limo" },
+  {
+    "satz": "Hafermilch, Haferflocken, aber die zarten, Rosinen",
+    "soll": "Hafermilch · Haferflocken (die zarten) · Rosinen"
+  },
+  { "satz": "Spaghetti, Pesto, Parmesan, ach Parmesan ist noch da", "soll": "Spaghetti · Pesto" },
+  {
+    "satz": "Grillkohle, Würstchen, Ketchup, Senf, Brot für den Grillabend",
+    "soll": "Grillkohle · Würstchen · Ketchup · Senf · Brot (für den Grillabend)"
+  },
+  {
+    "satz": "Zwei Packungen Tempo, Spülmaschinentabs und Entkalker",
+    "soll": "2 Pck. Tempos · Spülmaschinentabs · Entkalker"
+  },
+  {
+    "satz": "eier milch mehl backpulver puderzucker sahne",
+    "soll": "Eier · Milch · Mehl · Backpulver · Puderzucker · Sahne"
+  },
+  { "satz": "Sag mal, haben wir noch Honig? Honig und Marmelade", "soll": "Honig · Marmelade" },
+  {
+    "satz": "Champignons, 250 Gramm, Crème fraîche, Petersilie",
+    "soll": "250 g Champignons · Crème fraîche · Petersilie"
+  },
+  { "satz": "Schwarzbrot nicht Weißbrot", "soll": "Schwarzbrot" },
+  { "satz": "Erdbeeren, wenn sie im Angebot sind, und Sahne", "soll": "Erdbeeren (wenn sie im Angebot sind) · Sahne" },
+  { "satz": "Babybrei, vier Gläschen, Schnuller", "soll": "4 Babybrei · Schnuller" },
+  { "satz": "Mozzarella zwei Stück und Rucola", "soll": "2 Mozzarella · Rucola" },
+  { "satz": "Reis Bohnen Mais, zwei Dosen", "soll": "Reis · Bohnen · 2 Dosen Mais" },
+  { "satz": "Also Wasser, Saft, ne kein Saft, Tee", "soll": "Wasser · Tee" },
+  { "satz": "Kürbis, Ingwer, Kokosmilch, das wars dann auch", "soll": "Kürbis · Ingwer · Kokosmilch" },
+  { "satz": "2 Butter, Milch, 3 Butter", "soll": "3 Butter · Milch" },
+  { "satz": "2 Butter, Brot, zusätzlich 1 Butter", "soll": "3 Butter · Brot" },
+  { "satz": "2 Butter, Brot, auch noch 1 Butter", "soll": "3 Butter · Brot" },
+  { "satz": "Milch 2 Liter, Butter, mach daraus 3 Liter Milch", "soll": "3 l Milch · Butter" },
+  { "satz": "Joghurt, Quark, vergiss den Quark", "soll": "Joghurt" },
+  { "satz": "Bei Hofladen Müller Eier und Honig", "soll": "Eier @Hofladen Müller · Honig @Hofladen Müller" },
+  { "satz": "Gouda in Scheiben, Parmesan gerieben", "soll": "Gouda (in Scheiben) · Parmesan (gerieben)" },
+  { "satz": "Milch", "soll": "Milch" },
+  { "satz": "ähm also ja", "soll": "nichts" },
+  { "satz": "Wunderkraut und Zaubertrank", "soll": "Wunderkraut · Zaubertrank" },
+  { "satz": "1,5 Liter Milch, nein 2 Liter", "soll": "2 l Milch" },
+  { "satz": "Brot, das reicht nicht", "soll": "Brot" },
+  { "satz": "6 Eier, 2 Liter Milch, insgesamt 8 Eier", "soll": "8 Eier · 2 l Milch" },
+  { "satz": "Nudeln, streiche die Nudeln, Reis", "soll": "Reis" },
+  { "satz": "Butter. Käse. Zwei Paprika.", "soll": "Butter · Käse · 2 Paprika" }
+]

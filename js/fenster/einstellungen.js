@@ -87,12 +87,16 @@ function privacySheet() {
         "Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Gezählt wird, wie viele neue Listen es je Stunde gibt, ohne Bezug zu dir. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Rezepte, Vorlagen, Geschäfte, Kategorien und die gelernte Zuordnung der Produkte werden verschlüsselt gespeichert. Dein Laufweg und wie oft du etwas kaufst, bleiben auf deinem Gerät.",
       ) +
       t(
+        "Ansagen",
+        "Die App hört nicht zu. Aufgenommen wird mit dem Mikrofon deiner Tastatur, die App bekommt nur den fertigen Text und wertet ihn auf deinem Gerät aus. Ob die Tastatur deine Stimme zum Erkennen an ihren Anbieter schickt, zum Beispiel Google, Apple oder Microsoft, steht in ihren Einstellungen.",
+      ) +
+      t(
         "Neues Gerät",
         `Mit „Umziehen und sichern“ und beim Installieren auf dem iPhone kommen auch oft Gekauftes, Laufweg, Rhythmus, dein Name und der Modus (hell oder dunkel) mit. Dafür liegen sie verschlüsselt bei Supabase, bis das neue Gerät sie abholt, höchstens etwa ${FRIST.geloescht / TAG} Tage. Den Schlüssel dazu enthält nur der angezeigte Code oder Link.`,
       ) +
       t(
         "Sicherung",
-        "Die Datei entsteht auf deinem Gerät und ist mit deinem Passwort verschlüsselt. Sie enthält alle Listen mit ihren Schlüsseln, deinen Namen und was sonst nur auf deinem Gerät liegt. Die App schickt sie nirgendwohin. Wo du sie aufbewahrst, entscheidest du.",
+        "Die Datei entsteht auf deinem Gerät und ist mit deinem Passwort verschlüsselt. Sie enthält alle Listen mit ihren Schlüsseln, deinen Namen und was sonst nur auf deinem Gerät liegt. Die App schickt sie nirgendwohin, und wo du sie aufbewahrst, entscheidest du. Das Passwort benutzt die App nur in dem Moment auf deinem Gerät. Sie speichert es nicht, und weder ich noch Supabase oder GitHub bekommen es.",
       ) +
       t(
         "Teilen",

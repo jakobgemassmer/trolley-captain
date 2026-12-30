@@ -1,0 +1,56 @@
+const { test, expect } = require("./helfer");
+
+test("Einkauf ansagen: prüfen, abwählen, in die Geschäfte eintragen, rückgängig", async ({ phone }) => {
+  await phone.start(["REWE", "dm"]);
+  await phone.add("Eier 2");
+  /* Das Mikrofon weicht beim Tippen */
+  await expect(phone.$("#mic")).toBeVisible();
+  await phone.$("#in").fill("Mi");
+  await expect(phone.$("#mic")).toBeHidden();
+  await phone.$("#in").fill("");
+  await phone.$("#mic").click();
+  await expect(phone.$("#anh")).toContainText("Mikrofon deiner Tastatur");
+  await expect(phone.$("#ant")).toBeFocused();
+  await phone.$("#anl").click();
+  await expect(phone.$("#ts")).toContainText("erst etwas");
+  await phone
+    .$("#ant")
+    .fill("2 Liter Milch, ah ne lieber 3 Liter, Eier, Mozzarella, lieber Feta, bei dm Shampoo und Zaubertrank");
+  await phone.$("#anl").click();
+  const zeile = n => phone.$("#sh .lr").filter({ hasText: n });
+  await expect(zeile("Milch")).toContainText("vorher 2 l");
+  await expect(zeile("Eier")).toContainText("steht schon auf der Liste");
+  await expect(zeile("Feta").first()).toContainText("statt Mozzarella");
+  await expect(zeile("Zaubertrank")).toContainText("dm · neu");
+  await expect(phone.$("#sh .lr").last()).toHaveAttribute("aria-checked", "false");
+  /* Zurück zum Text, er steht noch da */
+  await phone.$("#zr").click();
+  await expect(phone.$("#ant")).toHaveValue(/^2 Liter Milch/);
+  await expect(phone.$("#anh")).toHaveCount(0);
+  await phone.$("#anl").click();
+  await zeile("Zaubertrank").click();
+  await expect(phone.$("#ang")).toHaveText("4 Produkte auf die Liste");
+  await phone.$("#ang").click();
+  await phone.closed();
+  await phone.has("Milch|3 l", "Eier|3", "Feta", "Shampoo");
+  expect(await phone.page.evaluate(() => geschaeftMit(inhalt.items.find(i => i.n === "Shampoo").s).name)).toBe("dm");
+  await phone.$("#ts button").click();
+  await phone.has("Eier|2");
+});
+
+test("Ein einzelnes Produkt kommt gleich auf die Liste, der Hinweis nur einmal", async ({ phone }) => {
+  await phone.start();
+  await phone.page.goto("./?start=ansagen");
+  await expect(phone.$("#anh")).toBeVisible();
+  await phone.$("#ant").fill("Ich brauche noch zwei Packungen Reis");
+  await phone.$("#anl").click();
+  await phone.closed();
+  await phone.has("Reis|2 Pck.");
+  await expect(phone.$("#ts")).toContainText("„Reis 2 Pck.“ eingetragen");
+  await phone.$("#mic").click();
+  await expect(phone.$("#ant")).toHaveValue("");
+  await expect(phone.$("#anh")).toHaveCount(0);
+  await phone.$("#ant").fill("Butter bei Aldi, nein doch nicht");
+  await phone.$("#anl").click();
+  await expect(phone.$("#ang")).toBeDisabled();
+});

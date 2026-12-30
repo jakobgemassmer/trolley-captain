@@ -13,6 +13,7 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, so
 - Zusätze werden zur Notiz: „Brot viel“, „Sahne für Kuchen“, „Butter falls im Angebot“
 - Vorschläge für oft gekaufte Produkte, gemerkt ohne Zusätze und Sonderzeichen wie „?“
 - Ein Rezept oder eine Nachricht mit mehreren Zeilen einfügen: Die App zeigt erst, was sie erkannt hat. Zubereitung („fein gehackt“) und Alternativen („oder Margarine“) werden zur Notiz, „Käse (Gouda)“ wird zu „Gouda“, Eigelb zu Eiern, Leitungswasser fällt weg.
+- Einkauf ansagen über das Mikrofon im Eingabefeld: Aufgenommen wird mit dem Mikrofon der Tastatur, ohne eigenen Dienst. Die App macht aus „Zwei Liter Milch, nein drei, und bei dm Shampoo“ eine Liste zum Prüfen. Auf welche Wörter sie reagiert, steht in `js/config/sprache.js`.
 - Vorlagen und Rezepte (Plus gedrückt halten oder in den Einstellungen): Rezept einfügen, Personenzahl wählen, und die Zutaten kommen mit umgerechneten Mengen auf die Liste. Salz, Pfeffer, Öl, Mehl und Zucker sind erst einmal abgewählt. Die aktuelle Liste lässt sich als Vorlage für den nächsten Einkauf speichern. Alle in der Liste sehen und ändern dieselben Rezepte.
 - Nach links wischen löscht, mit „Rückgängig“. Nach rechts wischen heißt „Gab es nicht“: Alle sehen es, und nach dem Einkauf ist das Produkt wieder normal offen.
 - Einkaufsmodus über den Wagen oben: große Schrift, der Bildschirm bleibt an (wenn das Gerät es unterstützt), Eingabe und Ändern sind aus. Nach „Einkauf abschließen“ endet er von selbst. Große Schrift gibt es in den Einstellungen auch dauerhaft.
@@ -25,9 +26,9 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, so
 - Funktioniert auch ohne Netz und gleicht später ab. Oben steht, wie viele Änderungen noch warten. Löscht jemand die Liste oder erneuert den Zugang, fragt die App, in welche Liste noch nicht Gesendetes soll.
 - Auf dem iPhone erinnert eine Karte daran, die Listen zu sichern, solange die App nicht installiert ist. Safari kann sie sonst löschen.
 - Neue Versionen kommen von selbst, wenn du nach einer Pause zurückkehrst und gerade nichts offen ist
-- Als App installierbar (Android über den Knopf im Banner, iPhone mit Anleitung). Auf Android führt langes Drücken auf das Symbol der App direkt zu „Produkt eintragen“ und „Einkaufen“.
+- Als App installierbar (Android über den Knopf im Banner, iPhone mit Anleitung). Auf Android führt langes Drücken auf das Symbol der App direkt zu „Produkt eintragen“, „Ansagen“ und „Einkaufen“.
 - Alles auf ein neues Handy mitnehmen (Einstellungen): Listen, oft Gekauftes, Laufweg, Rhythmus und Name, mit einem QR-Code
-- Sicherung als Datei (Einstellungen > Umziehen und sichern): alle Listen, mit einem Passwort verschlüsselt. Auf einem neuen Handy holt „Sicherung einlesen“ sie zurück. Ohne das Passwort geht das nicht.
+- Sicherung als Datei (Einstellungen > Umziehen und sichern): alle Listen, mit einem Passwort verschlüsselt. Auf einem neuen Handy holt „Sicherung einlesen“ sie zurück. Das Passwort bleibt auf dem Gerät, die App speichert und verschickt es nicht. Ohne es lässt sich die Datei nicht öffnen.
 - Hell, Dunkel oder wie das System (Einstellungen)
 
 ## Liste teilen
@@ -60,6 +61,7 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | `js/speicher.js`, `js/krypto.js`, `js/abgleich.js` | Daten auf dem Gerät, Verschlüsselung, Abgleich mit Supabase |
 | `js/listen.js`, `js/produkte.js` | Was man mit Listen und Produkten tun kann |
 | `js/einkauf.js` | Im Laden: Einkaufsmodus, „Gab es nicht“, Bildschirm anlassen |
+| `js/sprache.js` | Gesprochene Sätze in Produkte zerlegen, mit Korrekturen |
 | `js/umzug.js` | Umzug auf ein neues Gerät |
 | `js/ansicht.js`, `js/fenster.js`, `js/fenster/` | Die Seite selbst und die Fenster. Jedes Fenster meldet seine Knöpfe selbst an. |
 | `js/start.js` | Start der App |

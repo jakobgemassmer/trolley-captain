@@ -1017,6 +1017,28 @@ body.ek {
 #tb:not([hidden]) + input {
   padding-left: 9px;
 }
+/* Mikrofon im Feld, verschwindet beim Tippen */
+#mic {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--acc);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#in {
+  text-overflow: ellipsis;
+}
+.inw #in:placeholder-shown {
+  padding-right: 0;
+}
+#in:not(:placeholder-shown) + #mic {
+  display: none;
+}
 #add {
   flex: none;
   width: 46px;
