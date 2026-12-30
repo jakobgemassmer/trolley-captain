@@ -33,7 +33,7 @@ function sammlungSheet() {
         "Rezepte",
         l.filter(r => !r.v),
       ) +
-      `<button class="add2" id="rzn">+ Rezept einfügen</button>` +
+      `<button class="add2" id="rze">+ Vorlage erstellen</button><button class="add2" id="rzn">+ Rezept einfügen</button>` +
       (sichtbare().some(i => !i.d)
         ? `<button class="add2" id="rzv">+ Aktuelle Liste als Vorlage speichern</button>`
         : ""),
@@ -77,7 +77,7 @@ function rezeptSheet() {
     `<h2>${esc(r.n)}</h2>` +
       (r.v ? "" : steller("rp", o.p)) +
       r.z.map(zutat).join("") +
-      (!r.v && mehrere
+      (mehrere && (!r.v || r.z.some(x => !geschaeftMit(x.s)))
         ? `<p class="fl rzg">Geschäft</p><div class="chips">${inhalt.stores.map(s => `<button class="chip${s.id === o.s ? " on" : ""}" data-rs="${esc(s.id)}" aria-pressed="${s.id === o.s}">${esc(s.name)}</button>`).join("")}</div>`
         : "") +
       `<button class="fin" id="rzg"${zahl > 0 ? "" : " disabled"}>${zahl > 0 ? zahl + (zahl === 1 ? " Produkt" : " Produkte") + " auf die Liste" : "Nichts ausgewählt"}</button><button class="skip" id="rzb">Bearbeiten</button>`,
@@ -171,7 +171,7 @@ function bearbeitenSheet() {
   sheet(
     `<h2>${e.id ? "Bearbeiten" : "Neue Vorlage"}</h2><label class="fl" for="rbn">Name</label><input class="fi" id="rbn" value="${esc(e.n)}" maxlength="${GRENZEN.lname}" placeholder="z. B. ${e.v ? "Wocheneinkauf" : "Lasagne"}" autocomplete="off" enterkeyhint="done">` +
       (e.v ? "" : steller("rf", e.p)) +
-      `<label class="fl" for="rbz">${e.v ? "Produkte" : "Zutaten"}, je Zeile eins</label><textarea class="fi" id="rbz" rows="${Math.min(Math.max(e.zt.split("\n").length + 1, 5), 12)}">${esc(e.zt)}</textarea><button class="fin" id="rbs">Speichern</button>` +
+      `<label class="fl" for="rbz">${e.v ? "Produkte" : "Zutaten"}, je Zeile eins</label><textarea class="fi" id="rbz"${e.v && !e.zt ? ` placeholder="Milch 2 l&#10;Brot&#10;6 Eier&#10;…"` : ""} rows="${Math.min(Math.max(e.zt.split("\n").length + 1, 5), 12)}">${esc(e.zt)}</textarea><button class="fin" id="rbs">Speichern</button>` +
       (e.id ? `<button class="skip" id="rbx">Löschen</button>` : ""),
   );
 }
@@ -186,11 +186,22 @@ function bearbeitenFertig() {
     n = alsText(e.n, GRENZEN.lname),
     /* Unveränderte Zeilen behalten alles, auch ihr Geschäft */
     alt = new Map(e.z.map(x => [zutatZeile(x), x])),
+    /* In einer Vorlage gilt dasselbe wie beim Eintragen: auch mit Komma oder hintereinander weg. Das Geschäft bleibt, wenn sich nur die
+       Menge ändert. */
+    neu = x =>
+      e.v
+        ? eingabeLesen(x).map(({ n, q, o }) => ({
+            n: n[0].toUpperCase() + n.slice(1),
+            q,
+            o,
+            s: (e.z.find(y => same(y.n, n)) || {}).s,
+          }))
+        : [parse(x)],
     z = e.zt
       .split("\n")
       .map(x => x.trim())
       .filter(Boolean)
-      .map(x => alt.get(x) || parse(x));
+      .flatMap(x => (alt.has(x) ? [alt.get(x)] : neu(x)));
   if (!n) {
     $("rbn").focus();
     return toast("Bitte einen Namen eingeben");
@@ -199,7 +210,8 @@ function bearbeitenFertig() {
   const id = rezeptSpeichern({ id: e.id || uid() + uid(), n, p: e.p, v: e.v, z });
   if (!id) return;
   stapel.length = sammlungTiefe;
-  if (e.id) rezeptAuf(id);
+  /* Selbst Getipptes gleich zeigen. Aus der aktuellen Liste steht ohnehin noch alles darauf. */
+  if (e.id || !e.z.length) rezeptAuf(id);
   else sammlungSheet();
   toast(e.id ? "Geändert" : "Vorlage gespeichert");
 }
@@ -234,6 +246,11 @@ Object.assign(TIPP, {
     $("rzt").focus();
   },
   rzl: einfuegenLesen,
+  rze() {
+    entwurf = { n: "", v: 1, z: [], zt: "" };
+    weiter(bearbeitenSheet, sammlungSheet);
+    $("rbn").focus();
+  },
   rzv() {
     const z = sichtbare()
       .filter(i => !i.d)

@@ -324,7 +324,7 @@ function coachList() {
   if (!(NEWVER || CNEW) || !liste || hinweisGesehen("l") || inhalt.ob || fensterOffen()) return;
   $("coh").textContent = NEWVER ? "Neu: mehrere Listen" : "Das ist deine erste Liste";
   $("cot").textContent =
-    "Tippe auf den Namen, um ihn zu ändern oder weitere Listen anzulegen, zum Beispiel für die WG. Jede Liste kannst du mit anderen Personen teilen.";
+    "Tippe auf den Namen, um ihn zu ändern oder weitere Listen anzulegen. Jede Liste kannst du mit anderen Personen teilen.";
   $("co").hidden = false;
 }
 function coachQty() {

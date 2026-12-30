@@ -2038,21 +2038,14 @@ textarea.fi {
 #sh a {
   color: var(--acc);
   font-weight: 600;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
-#sh a.lr {
-  color: var(--ink);
+#sh a.pt {
   font-weight: 400;
-  text-decoration: none;
 }
-#sh a.add2 {
-  text-decoration: none;
-  font-weight: 650;
-}
-.lt .ml {
+.pt .ml {
   color: var(--acc);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .lz {

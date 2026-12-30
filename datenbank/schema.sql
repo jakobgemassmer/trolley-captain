@@ -90,6 +90,3 @@ revoke all on function public.aufraeumen() from public,authenticated,service_rol
 grant execute on function public.aufraeumen() to anon;
 
 commit;
-
-/* Die früheren Tabellen für den Katalog sind gelöscht, er liegt in daten/katalog.json. Übrig ist eine Funktion, die die App nicht mehr benutzt:
-   drop function if exists public.has_list(); */

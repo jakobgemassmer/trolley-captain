@@ -156,6 +156,45 @@ test("Aktuelle Liste als Vorlage: jedes Produkt kommt wieder in sein Geschäft",
   ).toBe("Brot:REWE,Milch:REWE,Seife:dm");
 });
 
+test("Vorlage selbst erstellen: ein Produkt je Zeile oder mit Komma, Geschäft beim Eintragen wählen", async ({
+  phone,
+}) => {
+  await phone.start(["REWE", "dm"]);
+  await lang(phone);
+  await phone.$("#rze").click();
+  await expect(phone.$("#sh h2")).toHaveText("Neue Vorlage");
+  await phone.$("#rbn").fill("Frühstück");
+  await phone.$("#rbs").click();
+  await expect(phone.$("#ts")).toContainText("mindestens ein Produkt");
+  await phone.$("#rbz").fill("milch 2 l\nBrot, 6 Eier");
+  await phone.$("#rbs").click();
+  await expect(phone.$("#sh h2")).toHaveText("Frühstück");
+  await expect(phone.$("#rzg")).toHaveText("3 Produkte auf die Liste");
+  await expect(phone.$('[data-ra="0"]')).toContainText("Milch");
+  await phone.$("#sh [data-rs]").filter({ hasText: "dm" }).click();
+  await expect(phone.$('[data-ra="1"]')).toContainText("dm");
+  await phone.$("#rzg").click();
+  await phone.has("Milch|2 l", "Brot", "Eier|6");
+  expect(await phone.page.evaluate(() => inhalt.items.every(i => geschaeftMit(i.s).name === "dm"))).toBe(true);
+  expect(await rezepte(phone)).toBe("Frühstück||3");
+});
+
+test("Vorlage: Eine geänderte Menge behält das Geschäft", async ({ phone }) => {
+  await phone.start(["REWE", "dm"]);
+  await phone.page.evaluate(() => {
+    rezeptSpeichern({ id: "v1", n: "Bad", v: 1, z: [{ n: "Seife", q: "2", s: inhalt.stores[1].id }] });
+    rezepteOeffnen();
+  });
+  await phone.$("[data-rez]").click();
+  /* Jedes Produkt hat sein Geschäft, zu wählen gibt es nichts */
+  await expect(phone.$("#sh [data-rs]")).toHaveCount(0);
+  await phone.$("#rzb").click();
+  await phone.$("#rbz").fill("3 Seife");
+  await phone.$("#rbs").click();
+  await expect(phone.$('[data-ra="0"]')).toContainText("dm");
+  await expect(phone.$('[data-ra="0"]')).toContainText("3");
+});
+
 test("Rezepte überstehen eine ältere Version, einen neuen Zugang und viele Zutaten", async ({ phone, newPhone }) => {
   await phone.start();
   await phone.page.evaluate(() => {

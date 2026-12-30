@@ -66,7 +66,7 @@ function aboutSheet() {
         "Wo es liegt",
         "Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.",
       ) +
-      `<a class="lr on" id="abm" href="mailto:${MAIL}"><span class="le">${ICONS.me}</span><span class="lt"><small>Wer dahintersteckt</small><b>${AUTOR}</b><small class="ml">${MAIL}</small></span></a><p class="hint sm lz">Open-Source-Projekt auf <a id="abg" href="${REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>, Lizenz: AGPL-3.0</p>` +
+      `<a class="pt" id="abm" href="mailto:${MAIL}"><span class="pi">${ICONS.me}</span><p><b>Wer dahintersteckt</b>${AUTOR}<br><span class="ml">${MAIL}</span></p></a><p class="hint sm lz">Open-Source-Projekt auf <a id="abg" href="${REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>, Lizenz: AGPL-3.0</p>` +
       `<button class="add2" id="abd">Datenschutzerklärung</button>`,
   );
   $("sh").scrollTop = 0;
