@@ -1835,6 +1835,9 @@ textarea.fi {
   font-weight: 650;
   text-align: center;
 }
+.lr.si {
+  margin: 14px 0;
+}
 .fl.rzg {
   margin-top: 14px;
 }

@@ -6,14 +6,7 @@ function menuSheet() {
       zeile("ms", ICONS.shop, "Geschäfte und Kategorien", inhalt.stores.map(s => s.name).join(", ")) +
       (liste ? zeile("mr", ICONS.buch, "Vorlagen und Rezepte", rezeptZahl()) : "") +
       zeile("me", ICONS.regler, "Einstellungen", "Dein Name, Schrift, Modus") +
-      (liste
-        ? zeile(
-            "mv",
-            ICONS.mv,
-            "Auf neues Gerät mitnehmen",
-            lists().length > 1 ? "Alle " + lists().length + " Listen auf einmal" : "Mit QR-Code oder Link",
-          )
-        : "") +
+      (liste ? zeile("mv", ICONS.mv, "Umziehen und sichern", "Mit QR-Code oder Link, Datei") : "") +
       (STANDALONE ? "" : zeile("inst", ICONS.dl, "Als App installieren", "Auch ohne Netz nutzen")) +
       zeile("ab", ICONS.lock, "Über & Datenschutz", "Was gespeichert wird"),
   );
@@ -41,7 +34,7 @@ let umzugCode = "";
 async function moveSheet() {
   if (!liste) return;
   sheet(
-    `<h2>Auf neues Gerät mitnehmen</h2><p class="hint" id="mvw" role="status">Einen Moment …</p><button class="skip" id="qok">Abbrechen</button>`,
+    `<h2>Umziehen und sichern</h2><p class="hint" id="mvw" role="status">Einen Moment …</p><button class="skip" id="qok">Abbrechen</button>`,
   );
   const warte = $("mvw");
   umzugCode = await umzugSenden();
@@ -51,11 +44,11 @@ async function moveSheet() {
     listen = n > 1 ? "alle " + n + " Listen" : "deine Liste";
   qrFenster(
     svg,
-    `<h2>Auf neues Gerät mitnehmen</h2><p class="hint">${svg ? "Scanne den Code mit dem neuen Handy." : `Für ${n} Listen reicht ein QR-Code nicht. Schick dir den Link selbst und öffne ihn auf dem neuen Handy.`} Es bekommt ${listen}${umzugCode ? ", dazu oft Gekauftes, deinen Laufweg und deinen Namen" : ""}. Auf diesem bleibt alles, wie es ist.</p>` +
+    `<h2>Umziehen und sichern</h2><p class="hint">${svg ? "Scanne den Code mit dem neuen Handy." : `Für ${n} Listen reicht ein QR-Code nicht. Schick dir den Link selbst und öffne ihn auf dem neuen Handy.`} Es bekommt ${listen}${umzugCode ? ", dazu oft Gekauftes, deinen Laufweg und deinen Namen" : ""}. Auf diesem bleibt alles, wie es ist.</p>` +
       (umzugCode
         ? ""
         : `<p class="hint warn">Keine Verbindung: Oft Gekauftes und Laufweg kommen gerade nicht mit. Versuche es dafür später noch einmal.</p>`),
-    `<button class="add2 wi" id="mvl">${ICONS.link}Link senden</button><p class="hint sm">Wer Code oder Link hat, kann ${n > 1 ? "alle deine Listen" : "deine Liste"} lesen und ändern.${svg ? ` Der Code wird nach ${TAKT.qr / SEKUNDE} Sekunden ausgeblendet.` : ""}</p><button class="fin" id="qok">Fertig</button>`,
+    `<button class="add2 wi" id="mvl">${ICONS.link}Link senden</button><p class="hint sm">Wer Code oder Link hat, kann ${n > 1 ? "alle deine Listen" : "deine Liste"} lesen und ändern.${svg ? ` Der Code wird nach ${TAKT.qr / SEKUNDE} Sekunden ausgeblendet.` : ""}</p>${zeile("msi", ICONS.lock, "Sicherung als Datei", sicherungStand(), "on si")}<button class="fin" id="qok">Fertig</button>`,
   );
 }
 function aboutSheet() {
@@ -95,7 +88,11 @@ function privacySheet() {
       ) +
       t(
         "Neues Gerät",
-        `Mit „Auf neues Gerät mitnehmen“ und beim Installieren auf dem iPhone kommen auch oft Gekauftes, Laufweg, Rhythmus, dein Name und der Modus (hell oder dunkel) mit. Dafür liegen sie verschlüsselt bei Supabase, bis das neue Gerät sie abholt, höchstens etwa ${FRIST.geloescht / TAG} Tage. Den Schlüssel dazu enthält nur der angezeigte Code oder Link.`,
+        `Mit „Umziehen und sichern“ und beim Installieren auf dem iPhone kommen auch oft Gekauftes, Laufweg, Rhythmus, dein Name und der Modus (hell oder dunkel) mit. Dafür liegen sie verschlüsselt bei Supabase, bis das neue Gerät sie abholt, höchstens etwa ${FRIST.geloescht / TAG} Tage. Den Schlüssel dazu enthält nur der angezeigte Code oder Link.`,
+      ) +
+      t(
+        "Sicherung",
+        "Die Datei entsteht auf deinem Gerät und ist mit deinem Passwort verschlüsselt. Sie enthält alle Listen mit ihren Schlüsseln, deinen Namen und was sonst nur auf deinem Gerät liegt. Die App schickt sie nirgendwohin. Wo du sie aufbewahrst, entscheidest du.",
       ) +
       t(
         "Teilen",

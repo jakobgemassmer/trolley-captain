@@ -10,6 +10,7 @@ const SPEICHERNAMEN = fest({
   uhr: "tc-uhr",
   banner: "tc-ib2",
   gesichert: "tc-sik",
+  sicherung: "tc-sicherung",
   gerettet: "tc-rest",
   hinweis: "tc-h-",
   einkauf: "tc-einkauf",

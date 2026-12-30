@@ -148,7 +148,7 @@ test("Umzug auf ein neues Handy: alle Listen, oft Gekauftes, Laufweg und Name ko
     await phone.synced();
   }
   await phone.$("#gear").click();
-  await expect(phone.$("#mv")).toContainText("Alle 3 Listen");
+  await expect(phone.$("#mv")).toContainText("Umziehen und sichern");
   await phone.$("#mv").click();
   await expect(phone.$("#sh .qr")).toBeVisible();
   await expect(phone.$("#sh")).toContainText("deinen Laufweg");

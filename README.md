@@ -27,6 +27,7 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, so
 - Neue Versionen kommen von selbst, wenn du nach einer Pause zurückkehrst und gerade nichts offen ist
 - Als App installierbar (Android über den Knopf im Banner, iPhone mit Anleitung). Auf Android führt langes Drücken auf das Symbol der App direkt zu „Produkt eintragen“ und „Einkaufen“.
 - Alles auf ein neues Handy mitnehmen (Einstellungen): Listen, oft Gekauftes, Laufweg, Rhythmus und Name, mit einem QR-Code
+- Sicherung als Datei (Einstellungen > Umziehen und sichern): alle Listen, mit einem Passwort verschlüsselt. Auf einem neuen Handy holt „Sicherung einlesen“ sie zurück. Ohne das Passwort geht das nicht.
 - Hell, Dunkel oder wie das System (Einstellungen)
 
 ## Liste teilen
