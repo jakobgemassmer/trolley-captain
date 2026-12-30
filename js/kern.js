@@ -292,9 +292,41 @@ const MEHRERE_PACKS = new RegExp("^(\\d{1,2})(?: ?[x×])? " + PACK_VORN.source.s
 const ZAHLWORT = ["zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"],
   ZAHLWORT_RE = new RegExp("^(" + ZAHLWORT.join("|") + ")(einhalb)? (?=\\S)", "i"),
   zahlwort = (m, w, h) => ZAHLWORT.indexOf(w.toLowerCase()) + 2 + (h ? ",5 " : " ");
+const MAL_VORN = new RegExp("^(\\d{1,2}|" + ZAHLWORT.join("|") + ") ?mal (?=\\S)", "i"),
+  MAL_HINTEN = new RegExp("^(.*\\S) (\\d{1,2}|" + ZAHLWORT.join("|") + ") ?mal$", "i");
 /* Namen, die mit einer Zahl beginnen */
 const ZAHL_IM_NAMEN =
   /^(7 ?up|(3|drei) wetter taft|5 gum|(4|vier) käse|\d+ minuten|(3|drei) glocken|8 ?x ?4)(?=[\s-]|$)/i;
+/* ---- Größen, keine Mengen: „Müllbeutel 35 l“, „Ibuprofen 400“, „Wein 2019“ ---- */
+const BEUTEL = "(?:\\S+ )?(?:[a-zäöüß-]*(?:müll|abfall|gefrier|bio|kompost|papier)[- ]?(?:beutel|säcke|sack|tüten?))",
+  ARZNEI =
+    "(?:ibuprofen|ibu|paracetamol|aspirin|ass|diclofenac|naproxen|magnesium|calcium|vitamin [a-z]\\d*|melatonin)",
+  JAHRGANG = "(?:\\S+ )?(?:[a-zäöüß-]*(?:wein|riesling|burgunder|merlot|chardonnay|sekt|champagner|port))",
+  NAME_MIT_LITER = new RegExp("^(?:\\d+ ?x? )?(" + BEUTEL + ") \\d+(?:[.,]\\d+)? ?(?:l|liter)$", "i"),
+  LITER_VOR_NAME = new RegExp("^(\\d+(?:[.,]\\d+)?) ?(?:l|liter) (" + BEUTEL + ")$", "i"),
+  GROESSE_IM_NAMEN = new RegExp(
+    "^(.*?)((?:" +
+      BEUTEL +
+      " \\d+(?:[.,]\\d+)? ?(?:l|liter)|" +
+      ARZNEI +
+      " \\d{2,4}(?: ?mg)?|" +
+      JAHRGANG +
+      " (?:19[5-9]|20\\d)\\d)(?=\\s|$))(.*)$",
+    "i",
+  );
+/* {n, q}, wenn die Zahl zum Namen gehört. Davor oder dahinter kann noch eine Menge stehen: „2 Rollen Müllbeutel 35 l“ */
+function groesseImNamen(t) {
+  t = t.replace(LITER_VOR_NAME, "$2 $1 l");
+  const m = GROESSE_IM_NAMEN.exec(t);
+  if (!m) return null;
+  const menge = (m[1] + m[3]).trim(),
+    a = menge && mengeLesen(menge.replace(/^(\d+) ?x$/i, "$1"));
+  if (menge && !a) return null;
+  return {
+    n: m[2].replace(/(\d) ?(?:l|liter)$/i, "$1 l").replace(/(\d) ?mg$/i, "$1 mg"),
+    q: a ? mengeSchreiben(a.v, a.u) : "",
+  };
+}
 /* Deutsche Mengenwörter in Zahlen umschreiben: „halbes Brot“, „1/2 Brot“, „ein Pfund“, „Dutzend“, „10er Pack Eier“, „zwei Gurken“ */
 const BRUCH_GETIPPT = {
   "1/2": "½",
@@ -340,6 +372,9 @@ const mengenwoerter = t =>
     .replace(/^(?:eine?n? )?viertel (?=\S)/i, "¼ ")
     .replace(/^(?:anderthalb|eineinhalb) (?=\S)/i, "1,5 ")
     .replace(ZAHLWORT_RE, zahlwort)
+    /* „4 mal Joghurt“, „dreimal Milch“, „Milch 2 mal“ */
+    .replace(MAL_VORN, (m, a) => (/\d/.test(a) ? a : ZAHLWORT.indexOf(a.toLowerCase()) + 2) + " ")
+    .replace(MAL_HINTEN, (m, a, b) => a + " " + (/\d/.test(b) ? b : ZAHLWORT.indexOf(b.toLowerCase()) + 2))
     /* „ein Paar Socken“ sind zwei, „ein paar Trauben“ einige */
     .replace(new RegExp("^eine?n? (?=(?:" + EINHEIT_WORTE + ") \\S)", "i"), (m, x, s) =>
       /^ein paar/i.test(s) && s[4] === "p" ? m : "1 ",
@@ -395,6 +430,8 @@ function mengeTrennen(t) {
   const no = { n: t, q: "" };
   if (bekannteNamen.has(t.toLowerCase()) || ZAHL_IM_NAMEN.test(t)) return no;
   t = mengenwoerter(t);
+  const fest = groesseImNamen(t);
+  if (fest) return fest;
   const ok = (n, v, u) => {
     const a = mengeLesen(v + " " + (u || ""));
     return a && /[a-zäöüß]/i.test(n) ? { n: n.trim(), q: mengeSchreiben(a.v, a.u) } : null;

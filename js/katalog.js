@@ -1,6 +1,6 @@
 /* Katalog: Produkte, Gänge, Geschäfte und Emojis aus daten/katalog.json. Dazu gelernte Gänge und Vorschläge */
 let katalog = { s: [], a: [] },
-  katalogIndex = { ex: new Map(), kw: [], sug: [], st: new Map(), dkw: {}, emo: [], idee: [] },
+  katalogIndex = { ex: new Map(), kw: [], sug: [], st: new Map(), dkw: {}, emo: [], idee: [], namen: [], gleich: [] },
   gangVorrat = new Map(); /* schon gesuchte Namen, denn die Suche läuft bei jedem Zeichnen für jedes Produkt */
 const vergleichsform = s =>
   String(s)
@@ -43,6 +43,9 @@ function katalogSetzen(c) {
     emo: c.emojis,
     idee: c.gangideen || [],
     sug: c.produkte.filter(x => !x[2]).map(x => x[0]),
+    /* Alle Namen, die vorgeschlagenen zuerst, und Wörter für dasselbe Produkt, siehe js/verstehen.js */
+    namen: [...c.produkte].sort((a, b) => (a[2] || 0) - (b[2] || 0)).map(x => x[0]),
+    gleich: c.gleich || [],
   };
 }
 /* Kommt aus dem Offline-Speicher, beim allerersten Besuch aus dem Netz */
@@ -342,21 +345,27 @@ function vorschlaege(f) {
     const k = n.toLowerCase();
     if (seen.has(k) || vorschlagGesperrt(n)) return;
     seen.add(k);
-    /* Genau das Getippte steht ganz vorn */
-    out.push([k === f ? 1e9 : sc, n]);
+    /* Genau das Getippte steht ganz vorn, danach die Mehrzahl: „Apfel“ findet „Äpfel“ */
+    out.push([k === f ? 2e9 : grundform(n) === grundform(f) ? 1e9 : sc, n]);
   };
+  const g = buchstaben(f),
+    beginnt = k => k.startsWith(f) || (g.length > 1 && buchstaben(k).startsWith(g));
   remembered()
     .concat(inhalt.items.filter(i => !i.x && merkbar(clean(i.n))).map(i => [clean(i.n), 1]))
     .forEach(([n, c]) => {
       const k = n.toLowerCase();
-      if (k.startsWith(f)) push(n, 1000 + c);
+      if (beginnt(k)) push(schreiben(n), 1000 + c);
       else if (f.length > 1 && k.includes(" " + f)) push(n, 500 + c);
     });
   katalogIndex.sug.forEach((n, x) => {
     const k = n.toLowerCase();
-    if (k.startsWith(f)) push(n, 100 - x / 100);
+    if (beginnt(k)) push(n, 100 - x / 100);
     else if (f.length > 1 && k.includes(" " + f)) push(n, 50 - x / 100);
   });
+  /* Nichts gefunden: vielleicht eine Marke oder ein regionales Wort, sonst ein Tippfehler, auch mitten im Wort („Broko“) */
+  if (!out.length && g.length > 2)
+    katalogIndex.namen.forEach((n, x) => buchstaben(n).startsWith(g) && push(n, 60 - x / 100));
+  if (!out.length) aehnliche(f, true).forEach(([a, n], x) => push(n, 40 - 10 * a - x / 100));
   return out
     .sort((a, b) => b[0] - a[0] || a[1].localeCompare(b[1], "de"))
     .slice(0, GRENZEN.vorschlaege)

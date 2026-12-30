@@ -16,6 +16,8 @@ const F = [
   "js/kern.js",
   "js/qr.js",
   "js/katalog.js",
+  "js/verstehen.js",
+  "js/chat.js",
   "js/rezept.js",
   "js/speicher.js",
   "js/krypto.js",

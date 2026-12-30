@@ -285,7 +285,7 @@ function doppelteVereinen(inhalt, neu) {
     .filter(i => !i.x && !i.d)
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .forEach(i => {
-      const k = geschaeftVon(i, inhalt) + "|" + (clean(i.n) || i.n).toLowerCase(),
+      const k = geschaeftVon(i, inhalt) + "|" + schluessel(i.n),
         o = keep.get(k);
       if (!o) {
         keep.set(k, i);

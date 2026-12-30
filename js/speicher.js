@@ -86,7 +86,8 @@ function merken(h, n, s, t = now(), c = 1) {
 /* inhalt = Daten der offenen Liste. Kurze Feldnamen, weil sie so gespeichert und verschickt werden:
      items = Produkte, siehe produkt() in kern.js   stores = Geschäfte, siehe geschaeft() in kern.js   gone = gelöschte Geschäfte mit Zeit
      learn = gelernte Gänge {Geschäft|Produkt: [Gang, Zeit]}   lt = letzte Zeit gelernter Gänge je Geschäft
-     hist = früher eingetragen, für Vorschläge, siehe merken()   nie = „Nicht mehr vorschlagen“ {Name: Zeit}, nur auf diesem Gerät   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder einkaufen“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
+     hist = früher eingetragen, für Vorschläge, siehe merken()   nie = „Nicht mehr vorschlagen“ {Name: Zeit}, nur auf diesem Gerät
+     eigen = nach „Rückgängig“ so eingetragen, wie es getippt war {Text: Zeit}, nur auf diesem Gerät   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder einkaufen“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
    liste = Schlüssel und Kennung der offenen Liste, gedaechtnis = was der Server schon hat, aktuell = ihre Kennung im Verzeichnis */
 let inhalt = aufbereiten({}),
   offenesGeschaeft = null,
@@ -138,6 +139,7 @@ function aufbereiten(j) {
       lt: {},
       hist: {},
       nie: {},
+      eigen: {},
       gone: {},
       ppl: {},
       way: {},
@@ -217,13 +219,14 @@ function aufbereiten(j) {
           });
       });
   else R.items.forEach(i => merken(R.hist, i.n, geschaeftVon(i, R), i.t));
-  if (isObj(j.nie))
-    Object.keys(j.nie)
-      .slice(0, GRENZEN.hist)
-      .forEach(k => {
-        const t = alsZeit(j.nie[k]);
-        if (t && !(k in {}) && k.length <= GRENZEN.name) R.nie[k] = t;
-      });
+  for (const x of ["nie", "eigen"])
+    if (isObj(j[x]))
+      Object.keys(j[x])
+        .slice(0, GRENZEN.hist)
+        .forEach(k => {
+          const t = alsZeit(j[x][k]);
+          if (t && !(k in {}) && k.length <= GRENZEN.name) R[x][k] = t;
+        });
   if (isObj(j.way))
     R.stores.forEach(s => {
       const w = j.way[s.id],
@@ -444,9 +447,10 @@ function vereinen(inhalt, o, y) {
       });
     }
   });
-  Object.keys(o.nie).forEach(k => {
-    inhalt.nie[k] = Math.max(inhalt.nie[k] || 0, o.nie[k]);
-  });
+  for (const x of ["nie", "eigen"])
+    Object.keys(o[x]).forEach(k => {
+      inhalt[x][k] = Math.max(inhalt[x][k] || 0, o[x][k]);
+    });
   Object.keys(o.way).forEach(id => {
     if (!inhalt.way[id] || o.way[id].ct > inhalt.way[id].ct) inhalt.way[id] = o.way[id];
   });

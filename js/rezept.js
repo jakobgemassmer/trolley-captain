@@ -142,7 +142,8 @@ const schreibweisen = s =>
     .replace(/^(\p{Lu}\p{L}+) (?=\p{Lu})/u, (m, u, x, t) => (einheit(u) === undefined || bekannt(t) ? m : "1 " + m))
     .replace(/ (?:o\. ?ä\.|etc\.|usw\.|oder|od\.|o\.|bzw\.)$/, "");
 function zeilen(text) {
-  let l = String(text || "")
+  const nachricht = chatBereinigen(String(text || ""));
+  let l = nachricht.text
     .replace(/[\u200b-\u200d\ufeff\u00ad]/g, "")
     .split(/\r?\n/)
     .slice(0, GRENZEN.zeilenLesen)
@@ -161,6 +162,9 @@ function zeilen(text) {
   for (let z of l) {
     if (!/\p{L}/u.test(z) || /:$/.test(z) || /https?:\/\//.test(z) || UEBERSCHRIFT.test(z)) continue;
     if (rezept && SATZ.test(z.replace(/\([^)]*\)/g, ""))) continue;
+    /* „Wann bist du zu Hause?“ */
+    if (nachricht.chat && z.split(" ").length > 3 && !aufteilen(z).some(s => trennen(s).some(t => kennt(parse(t).n))))
+      continue;
     /* „Für den Teig: 500 g Mehl“, aber „Mehl: 500 g“ */
     const m = /^([^:(]*\p{L}[^:(]*): (.+)$/u.exec(z);
     if (m && !/^\d/.test(z)) z = mengeLesen(m[2]) ? m[1] + " " + m[2] : bekannt(m[1]) ? `${m[1]} (${m[2]})` : m[2];
@@ -193,6 +197,12 @@ function zeilen(text) {
         const wort = davor && davor.q && /^\p{Ll}+e[rsn]?$/u.test(davor.n) && !bekannt(davor.n);
         if (wort) {
           davor.n += " " + s;
+          return;
+        }
+        const getrennt = rezept || je ? [s] : trennen(s);
+        if (getrennt.length > 1) {
+          out.push(...getrennt.map(parse));
+          davor = out.at(-1);
           return;
         }
         const p = oderTrennen(zustandTrennen(parse(s)));
@@ -265,8 +275,8 @@ function eierZaehlen(l) {
 function zusammenfassen(l) {
   const da = new Map();
   for (const p of l) {
-    /* „1 Zwiebel“ und „2 Zwiebeln“ sind dasselbe */
-    const k = stem((clean(p.n) || p.n).toLowerCase()),
+    /* „1 Zwiebel“ und „2 Zwiebeln“ sind dasselbe, „Möhren“ und „Karotten“ auch */
+    const k = schluessel(p.n),
       v = da.get(k);
     if (!v) da.set(k, p);
     else {

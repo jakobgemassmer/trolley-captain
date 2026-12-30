@@ -18,8 +18,8 @@ const umzugPaket = () => ({
   l: lists()
     .sort((a, b) => (b.k === aktuell) - (a.k === aktuell))
     .map(e => {
-      const { stores, gone, hist, nie, way, kauf, kaufZu, sel, view } = e.k === aktuell ? inhalt : load(e.k);
-      return { sec: e.sec, stores, gone, hist, nie, way, kauf, kaufZu, sel, view };
+      const { stores, gone, hist, nie, eigen, way, kauf, kaufZu, sel, view } = e.k === aktuell ? inhalt : load(e.k);
+      return { sec: e.sec, stores, gone, hist, nie, eigen, way, kauf, kaufZu, sel, view };
     }),
 });
 /* Paket ablegen. Gibt seinen Schlüssel zurück oder "", wenn es nicht geklappt hat */

@@ -1,7 +1,14 @@
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   vm = require("vm");
-const ctx = require("./umgebung").umgebung("js/kern.js", "js/katalog.js", "js/rezept.js", "js/qr.js");
+const ctx = require("./umgebung").umgebung(
+  "js/kern.js",
+  "js/katalog.js",
+  "js/verstehen.js",
+  "js/chat.js",
+  "js/rezept.js",
+  "js/qr.js",
+);
 const K = vm.runInContext(
   "({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,mengeTeilSetzen,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,kaufMerken,rhythmus,rhythmusText,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,zeit,qrMatrix,qrSvg})",
   ctx,

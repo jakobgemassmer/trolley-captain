@@ -187,6 +187,7 @@ function copyStores(inhalt, items) {
     view: m[inhalt.view] || "all",
     hist,
     nie: items ? inhalt.nie : {},
+    eigen: items ? inhalt.eigen : {},
     items: (items || [])
       .filter(i => !i.x)
       /* Personen haben in der neuen Liste andere Kennungen */
@@ -335,7 +336,7 @@ function retten(l, e, zugang) {
     k: e.k,
     n: lname(e),
     zugang: zugang ? 1 : 0,
-    inhalt: { ...von, items, hist: {}, nie: {}, ppl: {}, way: {}, kauf: {} },
+    inhalt: { ...von, items, hist: {}, nie: {}, eigen: {}, ppl: {}, way: {}, kauf: {} },
   };
   /* Ist der Speicher voll, macht die Liste selbst Platz: Sie wird gleich ohnehin entfernt */
   if (!speicher.set(SPEICHERNAMEN.gerettet, [...alle, rest])) {

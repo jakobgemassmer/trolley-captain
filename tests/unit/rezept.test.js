@@ -2,7 +2,7 @@ const test = require("node:test"),
   assert = require("node:assert/strict"),
   vm = require("vm");
 const { umgebung, read } = require("./umgebung");
-const ctx = umgebung("js/kern.js", "js/katalog.js", "js/rezept.js");
+const ctx = umgebung("js/kern.js", "js/katalog.js", "js/verstehen.js", "js/chat.js", "js/rezept.js");
 ctx.K = JSON.parse(read("daten/katalog.json"));
 vm.runInContext("katalogSetzen(K)", ctx);
 const lesen = vm.runInContext("t => zeilen(t).map(p => ({ ...p, g: katalogGang(p.n) }))", ctx);

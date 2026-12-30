@@ -646,3 +646,40 @@ test("Gleich nach dem Start eingetragen: Erst mit dem Katalog steht fest, was un
   await expect(phone.row("Dingsbums").locator(".kw")).toBeVisible();
   await expect(phone.$(".kw")).toHaveCount(1);
 });
+test("Verstehen: Tippfehler, Doppeltes und Produkte ohne Komma, jeweils mit Rückgängig", async ({ phone }) => {
+  await phone.start();
+  const namen = () => phone.page.evaluate(() => inhalt.items.filter(i => !i.x).map(i => [i.n, i.q || ""].join("|")));
+  await phone.add("Brokolli");
+  await expect(phone.$("#ts")).toContainText("„Brokolli“ als „Brokkoli“ eingetragen");
+  expect(await namen()).toEqual(["Brokkoli|"]);
+  await phone.$("#ts button").click();
+  expect(await namen()).toEqual(["Brokolli|"]);
+  /* Einmal zurückgenommen, bleibt es so, wie es getippt ist */
+  await phone.add("Brokolli");
+  expect(await namen()).toEqual(["Brokolli|2"]);
+  /* Karotten sind Möhren, egal wie die Menge geschrieben ist */
+  await phone.page.evaluate(() => loeschen(inhalt.items.slice()));
+  await phone.add("Möhren 500 g");
+  await phone.add("Karotten 500g");
+  await expect(phone.$("#ts")).toContainText("„Möhren“ steht schon da. Neue Menge: 1 kg");
+  await phone.add("Karotten");
+  expect(await namen()).toEqual(["Möhren|1 kg + 1"]);
+  /* Zwei Produkte trennt die App gleich */
+  await phone.page.evaluate(() => loeschen(inhalt.items.slice()));
+  await phone.add("Milch und Brot");
+  await expect(phone.$("#ts")).toContainText("2 Produkte eingetragen");
+  expect(await namen()).toEqual(["Milch|", "Brot|"]);
+  await phone.$("#ts button").click();
+  expect(await namen()).toEqual(["Milch und Brot|"]);
+  /* Ab drei zeigt sie erst, was sie verstanden hat */
+  await phone.page.evaluate(() => loeschen(inhalt.items.slice()));
+  await phone.add("Milch 5 Äpfel Brot");
+  await expect(phone.$("#sh h2")).toHaveText("3 Produkte erkannt");
+  await phone.$("#pgo").click();
+  await phone.closed();
+  expect(await namen()).toEqual(["Milch|", "Äpfel|5", "Brot|"]);
+  await phone.add("Butter Käse Wurst");
+  await phone.$("#pwg").click();
+  await phone.closed();
+  expect((await namen()).at(-1)).toBe("Butter Käse Wurst|");
+});
