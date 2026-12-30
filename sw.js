@@ -31,6 +31,7 @@ const F = [
   "js/fenster.js",
   "js/fenster/eintragen.js",
   "js/fenster/geschaefte.js",
+  "js/fenster/rezepte.js",
   "js/fenster/listen.js",
   "js/fenster/personen.js",
   "js/fenster/einstellungen.js",

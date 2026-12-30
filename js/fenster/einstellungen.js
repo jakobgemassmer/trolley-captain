@@ -2,19 +2,38 @@
 const { name: AUTOR, mail: MAIL, repo: REPO } = KONTAKT;
 function menuSheet() {
   sheet(
-    `<h2>Einstellungen</h2>${zeile("ms", ICONS.shop, "Geschäfte und Kategorien", inhalt.stores.map(s => s.name).join(", "))}${zeile("mn", ICONS.me, "Dein Name", meinName || "Noch kein Name")}${liste ? zeile("mv", ICONS.mv, "Auf neues Gerät mitnehmen", lists().length > 1 ? "Alle " + lists().length + " Listen auf einmal" : "Mit QR-Code oder Link") : ""}${STANDALONE ? "" : zeile("inst", ICONS.dl, "Als App installieren", "Auch ohne Netz nutzen")}${zeile("ab", ICONS.lock, "Über & Datenschutz", "Was gespeichert wird")}<p class="fl nbl">Schrift der Liste</p><div class="nb" role="radiogroup" aria-label="Schrift der Liste">${[
-      ["0", "Normal"],
-      ["1", "Groß"],
-    ]
-      .map(
-        ([k, t]) =>
-          `<button role="radio" aria-checked="${(k === "1") === grossDauerhaft()}" data-gross="${k}">${t}</button>`,
-      )
-      .join("")}</div><p class="fl nbl">Farben</p><div class="nb" role="radiogroup" aria-label="Farben">${Object.keys(
-      FARBEN,
-    )
-      .map(f => `<button role="radio" aria-checked="${f === farbenLesen()}" data-farbe="${f}">${FARBEN[f]}</button>`)
-      .join("")}</div>`,
+    `<h2>Einstellungen</h2>` +
+      zeile("ms", ICONS.shop, "Geschäfte und Kategorien", inhalt.stores.map(s => s.name).join(", ")) +
+      (liste ? zeile("mr", ICONS.buch, "Vorlagen und Rezepte", rezeptZahl()) : "") +
+      zeile("me", ICONS.regler, "Einstellungen", "Dein Name, Schrift, Modus") +
+      (liste
+        ? zeile(
+            "mv",
+            ICONS.mv,
+            "Auf neues Gerät mitnehmen",
+            lists().length > 1 ? "Alle " + lists().length + " Listen auf einmal" : "Mit QR-Code oder Link",
+          )
+        : "") +
+      (STANDALONE ? "" : zeile("inst", ICONS.dl, "Als App installieren", "Auch ohne Netz nutzen")) +
+      zeile("ab", ICONS.lock, "Über & Datenschutz", "Was gespeichert wird"),
+  );
+}
+/* Was nur dieses Gerät betrifft. wahl = [[Wert, Text, gewählt]] */
+function eigenesSheet() {
+  const auswahl = (titel, data, wahl) =>
+    `<p class="fl nbl">${titel}</p><div class="nb" role="radiogroup" aria-label="${titel}">${wahl.map(([k, t, an]) => `<button role="radio" aria-checked="${an}" data-${data}="${k}">${t}</button>`).join("")}</div>`;
+  sheet(
+    `<h2>Einstellungen</h2>` +
+      zeile("mn", ICONS.me, "Dein Name", meinName || "Noch kein Name") +
+      auswahl("Schrift der Liste", "gross", [
+        ["0", "Normal", !grossDauerhaft()],
+        ["1", "Groß", grossDauerhaft()],
+      ]) +
+      auswahl(
+        "Modus",
+        "farbe",
+        Object.keys(FARBEN).map(f => [f, FARBEN[f], f === farbenLesen()]),
+      ),
   );
 }
 /* Umzug, siehe js/umzug.js. umzugCode = Schlüssel des Pakets für das offene Fenster */
@@ -72,11 +91,11 @@ function privacySheet() {
       ) +
       t(
         "Abgleich",
-        "Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Gezählt wird, wie viele neue Listen es je Stunde gibt, ohne Bezug zu dir. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Geschäfte, Kategorien und die gelernte Zuordnung der Produkte werden verschlüsselt gespeichert. Dein Laufweg und wie oft du etwas kaufst, bleiben auf deinem Gerät.",
+        "Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Gezählt wird, wie viele neue Listen es je Stunde gibt, ohne Bezug zu dir. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Rezepte, Vorlagen, Geschäfte, Kategorien und die gelernte Zuordnung der Produkte werden verschlüsselt gespeichert. Dein Laufweg und wie oft du etwas kaufst, bleiben auf deinem Gerät.",
       ) +
       t(
         "Neues Gerät",
-        `Mit „Auf neues Gerät mitnehmen“ und beim Installieren auf dem iPhone kommen auch oft Gekauftes, Laufweg, Rhythmus, dein Name und die Farben mit. Dafür liegen sie verschlüsselt bei Supabase, bis das neue Gerät sie abholt, höchstens etwa ${FRIST.geloescht / TAG} Tage. Den Schlüssel dazu enthält nur der angezeigte Code oder Link.`,
+        `Mit „Auf neues Gerät mitnehmen“ und beim Installieren auf dem iPhone kommen auch oft Gekauftes, Laufweg, Rhythmus, dein Name und der Modus (hell oder dunkel) mit. Dafür liegen sie verschlüsselt bei Supabase, bis das neue Gerät sie abholt, höchstens etwa ${FRIST.geloescht / TAG} Tage. Den Schlüssel dazu enthält nur der angezeigte Code oder Link.`,
       ) +
       t(
         "Teilen",
@@ -199,17 +218,18 @@ $("ib").onclick = e => {
 };
 $("gear").onclick = menuSheet;
 Object.assign(TIPP, {
-  mn: () => weiter(() => nameSheet(zurueck), menuSheet),
+  me: () => weiter(eigenesSheet, menuSheet),
+  mn: () => weiter(() => nameSheet(zurueck), eigenesSheet),
   ".farbe"(f) {
     speicher.set(SPEICHERNAMEN.farben, f);
     farbenZeigen();
-    menuSheet();
+    eigenesSheet();
     $("sh").querySelector(`[data-farbe="${f}"]`).focus({ preventScroll: true });
   },
   ".gross"(k) {
     speicher.set(SPEICHERNAMEN.gross, k);
     groesseZeigen();
-    menuSheet();
+    eigenesSheet();
     $("sh").querySelector(`[data-gross="${k}"]`).focus({ preventScroll: true });
   },
   mv: () => weiter(moveSheet, menuSheet),

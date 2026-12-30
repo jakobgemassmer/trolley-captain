@@ -93,7 +93,8 @@ button,
   outline: 3px solid var(--acc);
   outline-offset: 2px;
 }
-input {
+input,
+textarea {
   min-width: 0;
   border: 1.5px solid var(--line);
   border-radius: 14px;
@@ -103,11 +104,13 @@ input {
   font-size: max(1rem, 16px);
   outline: 0;
 }
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--mut);
   opacity: 1;
 }
-input:focus {
+input:focus,
+textarea:focus {
   outline: 0;
   border-color: var(--acc);
   box-shadow: 0 0 0 3px var(--acc2);
@@ -802,46 +805,6 @@ h3 button {
   background: var(--card);
   color: var(--ink);
 }
-/* Was andere eingetragen haben */
-.cd.wer {
-  position: relative;
-  padding: 0 44px 0 12px;
-}
-.wer .wra {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 48px;
-  margin: 0;
-  padding: 6px 0;
-  background: none;
-  color: var(--ink);
-  font-weight: 600;
-  line-height: 1.25;
-  text-align: left;
-}
-.wra .av {
-  width: 28px;
-  height: 28px;
-  font-size: 0.8rem;
-}
-.wra .ic {
-  width: 1.1rem;
-  height: 1.1rem;
-  color: var(--mut);
-}
-.wra[aria-expanded="true"] .ic {
-  transform: rotate(180deg);
-}
-.wer .wrl {
-  margin: 0;
-  padding: 0 0 10px 38px;
-  color: var(--ink);
-}
-.wrl small {
-  color: var(--mut);
-}
 /* Wieder einkaufen */
 .wd {
   position: relative;
@@ -888,7 +851,6 @@ h3 button {
   line-height: 1.2;
 }
 #sik #sikx,
-.wer #wrx,
 .wd #wdx {
   position: absolute;
   top: 2px;
@@ -1861,6 +1823,23 @@ body.st #start {
   background: var(--acc2);
   color: var(--acc);
   font-weight: 650;
+}
+textarea.fi {
+  height: auto;
+  padding: 11px 14px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.stp output {
+  min-width: 3.4rem;
+  font-weight: 650;
+  text-align: center;
+}
+.fl.rzg {
+  margin-top: 14px;
+}
+.fin:disabled {
+  opacity: 0.5;
 }
 .nbl {
   margin: 12px 4px 0;

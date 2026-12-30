@@ -14,6 +14,9 @@ const GRENZEN = fest({
   gone: 200, // Löschvermerke von Geschäften
   vorschlaege: 6, // über dem Eingabefeld und in „Wieder einkaufen“
   oft: 12, // „Oft“ über dem leeren Eingabefeld
+  rezepte: 200, // Rezepte und Vorlagen je Liste
+  zutaten: 60,
+  personen: 99,
   zeilenLesen: 200, // so viele Zeilen eines eingefügten Textes ansehen
   zeileLesen: 1000,
   zeilenNehmen: 60, // und höchstens so viele Produkte daraus vorschlagen
@@ -22,7 +25,7 @@ const GRENZEN = fest({
   sname: 40, // Geschäft
   aname: 60, // Gang samt Emojis
   gangtext: 48, // Gang ohne Emojis
-  lname: 40, // Liste
+  lname: 40, // Liste, Rezept
   pname: 24, // Person
   q: 30, // Menge, auch aus mehreren Teilen: „1 l + 2“
   note: 100,

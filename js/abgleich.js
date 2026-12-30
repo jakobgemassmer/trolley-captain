@@ -53,6 +53,7 @@ function zeitenVerschieben(inhalt, y, um) {
     });
   inhalt.items.forEach(i => alles(i, "i" + i.id, "t", "ct", "dt", ...(i.ft ? ["ft"] : [])));
   inhalt.stores.forEach(s => alles(s, "s" + s.id, "t", "nt", "at", ...(s.pt ? ["pt"] : [])));
+  inhalt.rezepte.forEach(r => alles(r, "r" + r.id, "t"));
   Object.keys(inhalt.ppl).forEach(id => alles(inhalt.ppl[id], "p" + id, "t"));
   Object.keys(inhalt.gone).forEach(id => alles(inhalt.gone, "s" + id, id));
   Object.keys(inhalt.learn).forEach(k => alles(inhalt.learn[k], "l" + k.slice(0, k.indexOf("|")), 1));
@@ -116,6 +117,7 @@ function mitServerVergleichen(ids, { inhalt, gedaechtnis: y }) {
   } /* Liste fehlt dort ganz: alles wieder hochladen */
   const lost = (rid, t) => !ids.has(rid) && rid in y.k && t <= y.k[rid];
   inhalt.items = inhalt.items.filter(i => !lost("i" + i.id, i.t));
+  inhalt.rezepte = inhalt.rezepte.filter(r => !lost("r" + r.id, r.t));
   inhalt.stores.filter(s => lost("s" + s.id, s.t || 0)).forEach(s => cutStore(s.id, inhalt));
   Object.keys(y.k).forEach(k => {
     if (!ids.has(k)) delete y.k[k];
@@ -124,7 +126,7 @@ function mitServerVergleichen(ids, { inhalt, gedaechtnis: y }) {
 /* Zeilen vom Server nach Art sortiert und geprüft. Wirft {gone}, wenn die Liste für alle gelöscht ist.
    gesehen = [Kennung, Zeit] je Zeile, bis = neuester Zeitpunkt des Servers */
 async function zeilenPruefen(all, l) {
-  const p = { items: [], stores: [], gone: [], ppl: [], learn: [], name: null, gesehen: [], bis: 0 };
+  const p = { items: [], stores: [], gone: [], ppl: [], learn: [], rezepte: [], name: null, gesehen: [], bis: 0 };
   for await (const { rid, k, id, o, t, r } of entschluesseln(all, l)) {
     if (rid === "mlist" && o.x) throw { gone: { x: o.x, zugang: !!o.r } };
     if (rid === "mlist" || !KENNUNG.test(id) || !(rid === "mname" || ZEILE[k]) || t !== Number(r.t)) continue;
@@ -135,7 +137,7 @@ async function zeilenPruefen(all, l) {
   }
   return p;
 }
-/* Je Art einer Zeile: i = Produkt, s = Geschäft, l = gelernte Gänge, p = Person */
+/* Je Art einer Zeile: i = Produkt, s = Geschäft, l = gelernte Gänge, p = Person, r = Rezept oder Vorlage */
 const ZEILE = {
   i(p, id, o) {
     const i = produkt(id, o);
@@ -151,6 +153,10 @@ const ZEILE = {
   l(p, id, o, t) {
     if (!o.x) p.learn.push([id, o.l, t]);
   },
+  r(p, id, o) {
+    const r = rezept(id, o);
+    if (r) p.rezepte.push(r);
+  },
   p(p, id, o, t) {
     p.ppl.push({ id, n: alsText(o.n, GRENZEN.pname), t, ...(o.x ? { x: 1 } : {}) });
   },
@@ -158,10 +164,10 @@ const ZEILE = {
 /* Neues vom Server laden und einarbeiten */
 async function holen(c) {
   /* Der Server vergisst Löschvermerke nach 30 Tagen. Nach so langer Pause deshalb alles laden und vergleichen.
-     Ebenso einmal nach dem Update auf v 2, weil ältere Versionen die gelernten Gänge übergangen haben. */
+     Ebenso einmal nach dem Update auf v 3, weil ältere Versionen Rezepte übergangen haben. */
   const y = c.gedaechtnis,
     first = !y.cur,
-    full = !first && (y.v !== 2 || Date.parse(y.cur) < now() - FRIST.vergleich);
+    full = !first && (y.v !== 3 || Date.parse(y.cur) < now() - FRIST.vergleich);
   const all = await zeilenLaden(
       c.liste,
       "select=id,data,deleted,t,updated_at" + (full ? "" : seit(y)) + "&order=updated_at.asc,id.asc",
@@ -181,7 +187,7 @@ async function holen(c) {
   });
   const bis = Math.max(p.bis, Date.parse(y.cur) || 0);
   if (bis) y.cur = new Date(bis).toISOString();
-  y.v = 2;
+  y.v = 3;
   saveSY(c);
   if (!istOffen(c)) return;
   /* Die neueste Zeile kommt jedes Mal wieder mit (seit). Neu gezeichnet wird nur, wenn sich etwas geändert hat: Sonst ginge ein Tipp
@@ -204,6 +210,10 @@ function einarbeiten(c, p, first) {
   const neu = personenUebernehmen(inhalt, p.ppl, e, first);
   if (p.items.length || p.stores.length || p.gone.length) uebernehmen(c, p);
   p.learn.forEach(x => gelerntUebernehmen(inhalt, ...x));
+  p.rezepte.forEach(r => {
+    if (inhalt.rezepte.length < GRENZEN.rezepte || inhalt.rezepte.some(o => o.id === r.id))
+      rezeptMischen(inhalt.rezepte, r);
+  });
   alleUmstellen(inhalt);
   /* Platzhalter-Geschäft einer frisch geteilten Liste entfernen, wenn die Liste eigene Geschäfte hat */
   const sm = first && inhalt.stores.length > 1 && geschaeftMit("sm", inhalt);
@@ -258,12 +268,9 @@ function geschaefteUebernehmen({ inhalt, gedaechtnis }, p) {
 }
 function produkteUebernehmen(c, l) {
   const { inhalt } = c,
-    erst = !c.gedaechtnis.cur,
     by = new Map(inhalt.items.map(i => [i.id, i]));
   l.forEach(({ ohneMenge, ...r }) => {
     const o = by.get(r.id);
-    /* Neu eingetragen, seit dieses Gerät zuletzt geholt hat: für die Karte „Mia hat 3 Produkte eingetragen“ */
-    if (!erst && !r.x && (o ? r.e > (o.e || 0) : true) && !inhalt.frisch.includes(r.id)) inhalt.frisch.push(r.id);
     if (o) {
       produktMischen(o, { ...r, v: ohneMenge });
       return;
@@ -362,6 +369,7 @@ function outbox({ liste, inhalt, gedaechtnis }) {
       s.t,
     ),
   );
+  inhalt.rezepte.forEach(({ id, ...r }) => put("r" + id, r, r.t, r.x));
   inhalt.stores.forEach(s => {
     const t = inhalt.lt[s.id] || 0;
     if (neu("l" + s.id, t)) {

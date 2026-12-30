@@ -287,3 +287,73 @@ function zusammenfassen(l) {
   }
   return [...da.values()];
 }
+/* ---- Rezepte speichern ----
+   Geprüft in tests/unit/rezepte.test.js */
+const ZAHL_WORT = "\\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf",
+  PERSONEN = new RegExp(
+    `(?:^|[^\\p{L}\\d])(${ZAHL_WORT})(?: ?(?:[-–]|bis) ?\\d{1,2})? ?(?:portion(?:en)?|person(?:en)?|pers\\b|leute|erwachsene|esser)|(?:portionen|personen(?:zahl)?) ?[:=]? ?(\\d{1,2})|zutaten für (${ZAHL_WORT})(?= ?[:)]|\\s*$)`,
+    "imu",
+  );
+/* Für wie viele Personen steht das Rezept da? 0 = steht nicht dabei */
+function personenLesen(text) {
+  const m = PERSONEN.exec(text),
+    w = m && (m[1] || m[2] || m[3]);
+  return w ? Number(w) || ZAHLWORT.indexOf(w.toLowerCase()) + 2 : 0;
+}
+/* Kopierter Text als {n, p, z}. Der Name steht in der ersten Zeile, wenn danach die Zutaten kommen. "" = kein Name gefunden */
+function rezeptLesen(text) {
+  const l = chatBereinigen(String(text || ""))
+      .text.split("\n")
+      .map(z => z.trim())
+      .filter(z => z && !/^https?:\/\/\S+$/.test(z)),
+    [kopf = "", ...rest] = l,
+    zahlVorn = z => /^(?:[-–•*]\s*)?(?:ca\. ?)?[\d½⅓⅔¼¾⅛]/.test(z),
+    name = !zahlVorn(kopf) && !/:$/.test(kopf) && !REZEPT_ANFANG.test(kopf) && !UEBERSCHRIFT.test(kopf),
+    folgt = rest.some(z => REZEPT_ANFANG.test(z)) || rest.slice(0, 3).some(z => zahlVorn(z) || UEBERSCHRIFT.test(z)),
+    n =
+      name && folgt
+        ? kopf
+            .replace(/^(?:rezept(?: für)?|zutaten für)[: ]+/i, "")
+            .replace(new RegExp(`[ ,(–-]*(?:für )?(?:${ZAHL_WORT})(?: ?[-–] ?\\d+)? ?(?:port|pers|leute).*$`, "i"), "")
+            .trim()
+        : "",
+    z = zeilen((name && folgt ? rest : l).join("\n"));
+  return { n: alsText(n, GRENZEN.lname), p: Math.min(personenLesen(text), GRENZEN.personen), z };
+}
+/* Menge für mehr oder weniger Personen, aufgerundet auf das, was man kaufen kann: 187,5 g → 190 g, 1,5 Dosen → 2 Dosen */
+function mengeMal(q, f) {
+  if (!q || f === 1) return q;
+  return q
+    .split(/\s*\+\s*/)
+    .map(x => {
+      const a = mengeLesen(x);
+      if (!a) return x;
+      const schritt = /^(?:g|ml)$/.test(a.u) ? 10 : /^(?:kg|l)$/.test(a.u) ? 0.05 : /^(?:EL|TL)$/.test(a.u) ? 0.5 : 1,
+        v = a.v * f,
+        /* 3 g Hefe werden nicht zu 10 g */
+        s = schritt === 10 && v < 50 ? 1 : schritt;
+      let r = Math.max(Math.ceil(v / s - 0.05) * s, s),
+        u = a.u;
+      if (/^(?:g|ml)$/.test(u) && r >= 1000) {
+        r /= 1000;
+        u = u === "g" ? "kg" : "l";
+      }
+      return mengeSchreiben(Math.round(r * 100) / 100, u);
+    })
+    .join(" + ");
+}
+/* Hat man meistens noch zu Hause */
+const VORRAT =
+    /^(?:(?:meer|jod|stein)?salz|pfeffer|zucker|öl|(?:oliven|sonnenblumen|raps|pflanzen|speise|brat)öl|(?:weizen)?mehl(?: typ \d+)?)$/i,
+  hastDuNoch = n => VORRAT.test(n.replace(/\s*\(.*/, "").replace(/^\p{Ll}+e[rsn]? (?=\p{Lu})/u, ""));
+/* Eine Zutat als Zeile zum Bearbeiten. Muss sich wieder genauso lesen lassen. */
+function zutatZeile({ n, q = "", o = "" }) {
+  const klammer = o ? ` (${o})` : "",
+    formen = [`${q} ${n}${klammer}`, `${n} ${q}${klammer}`].map(x => x.trim());
+  return (
+    formen.find(x => {
+      const p = parse(x);
+      return p.n === n && p.q === q && p.o === o;
+    }) || formen[1]
+  );
+}

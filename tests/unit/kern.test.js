@@ -10,7 +10,7 @@ const ctx = require("./umgebung").umgebung(
   "js/qr.js",
 );
 const K = vm.runInContext(
-  "({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,mengeTeilSetzen,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,kaufMerken,rhythmus,rhythmusText,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,zeit,qrMatrix,qrSvg})",
+  "({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,mengeTeilSetzen,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,kaufMerken,rhythmus,rhythmusText,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,fehltHeute,rezept,rezeptMischen,zeit,qrMatrix,qrSvg})",
   ctx,
 );
 const known = names => {

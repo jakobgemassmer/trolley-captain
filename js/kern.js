@@ -116,6 +116,35 @@ function geschaeft(id, r) {
   return g;
 }
 
+/* Ein Rezept oder eine Vorlage, oder null: n = Name, v = 1 bei einer Vorlage, p = für so viele Personen, x = gelöscht,
+   z = Zutaten [{n, q, o, s}], s = Geschäft (nur in Vorlagen). Gilt als Ganzes, die neuere Fassung gewinnt. */
+function rezept(id, r) {
+  id = alsKennung(id);
+  const n = alsText(r.n, GRENZEN.lname),
+    t = alsZeit(r.t),
+    p = Math.min(Math.floor(Number(r.p)) || 0, GRENZEN.personen);
+  if (!id || !n) return null;
+  const z = (Array.isArray(r.z) ? r.z : [])
+    .filter(isObj)
+    .slice(0, GRENZEN.zutaten)
+    .map(x => {
+      const w = { n: alsText(x.n, GRENZEN.name) },
+        mehr = { q: alsText(x.q, GRENZEN.q), o: alsText(x.o, GRENZEN.note), s: x.s ? alsKennung(x.s) : "" };
+      Object.keys(mehr).forEach(k => mehr[k] && (w[k] = mehr[k]));
+      return w;
+    })
+    .filter(x => x.n);
+  return { id, n, z, t, ...(r.v ? { v: 1 } : {}), ...(p > 0 ? { p } : {}), ...(r.x ? { x: 1 } : {}) };
+}
+/* Fassungen eines Rezepts in die Sammlung l übernehmen. Gibt zurück, ob sich etwas geändert hat. */
+function rezeptMischen(l, r) {
+  const x = l.findIndex(o => o.id === r.id);
+  if (x >= 0 && l[x].t >= r.t) return false;
+  if (x >= 0) l[x] = r;
+  else l.push(r);
+  return true;
+}
+
 /* ---- Produkt von einem anderen Gerät übernehmen ----
    Jedes Produkt hat vier Zeiten: ct = Angaben (Name, Menge, Notiz, Geschäft, Gang), dt = Haken, ft = „Gab es nicht“, t = die ganze Zeile.
    Sie gelten getrennt, jeweils die neueren. Ältere Versionen schicken f und ft nicht mit, dann bleiben die eigenen.

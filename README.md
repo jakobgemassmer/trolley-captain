@@ -13,9 +13,9 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, so
 - Zusätze werden zur Notiz: „Brot viel“, „Sahne für Kuchen“, „Butter falls im Angebot“
 - Vorschläge für oft gekaufte Produkte, gemerkt ohne Zusätze und Sonderzeichen wie „?“
 - Ein Rezept oder eine Nachricht mit mehreren Zeilen einfügen: Die App zeigt erst, was sie erkannt hat. Zubereitung („fein gehackt“) und Alternativen („oder Margarine“) werden zur Notiz, „Käse (Gouda)“ wird zu „Gouda“, Eigelb zu Eiern, Leitungswasser fällt weg.
+- Vorlagen und Rezepte (Plus gedrückt halten oder in den Einstellungen): Rezept einfügen, Personenzahl wählen, und die Zutaten kommen mit umgerechneten Mengen auf die Liste. Salz, Pfeffer, Öl, Mehl und Zucker sind erst einmal abgewählt. Die aktuelle Liste lässt sich als Vorlage für den nächsten Einkauf speichern. Alle in der Liste sehen und ändern dieselben Rezepte.
 - Nach links wischen löscht, mit „Rückgängig“. Nach rechts wischen heißt „Gab es nicht“: Alle sehen es, und nach dem Einkauf ist das Produkt wieder normal offen.
 - Einkaufsmodus über den Wagen oben: große Schrift, der Bildschirm bleibt an (wenn das Gerät es unterstützt), Eingabe und Ändern sind aus. Nach „Einkauf abschließen“ endet er von selbst. Große Schrift gibt es in den Einstellungen auch dauerhaft.
-- Eine Karte zeigt, was andere eingetragen haben, seit du sie zuletzt geschlossen hast
 - Ist alles abgehakt, räumt „Einkauf abschließen“ auf. Vergessenes im Wagen verschwindet nach sieben Tagen.
 - „Wieder einkaufen?“ schlägt vor, was du regelmäßig kaufst und bald wieder brauchst. Die App erkennt das nach drei Einkäufen selbst.
 - Mehrere Geschäfte, jedes mit passenden Kategorien: Die Drogerie hat andere als der Baumarkt. Die App erkennt den Typ am Namen, auch bei Tippfehlern, und du kannst ihn ändern. „Ohne Kategorien“ macht daraus eine schlichte Liste, Neues steht oben.
@@ -55,7 +55,7 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | `js/katalog.js` | Produkte, Kategorien und Geschäfte, gelernte Zuordnungen, Vorschläge |
 | `js/verstehen.js` | Einzahl und Mehrzahl, Tippfehler und verschiedene Namen für dasselbe Produkt |
 | `js/kategorien.js` | Geschäftstypen und ihre Kategorien, Umstellung älterer Geschäfte |
-| `js/rezept.js` | Eingefügte Rezepte und Nachrichten in Produkte zerlegen |
+| `js/rezept.js` | Eingefügte Rezepte und Nachrichten in Produkte zerlegen, Mengen für mehr oder weniger Personen umrechnen |
 | `js/speicher.js`, `js/krypto.js`, `js/abgleich.js` | Daten auf dem Gerät, Verschlüsselung, Abgleich mit Supabase |
 | `js/listen.js`, `js/produkte.js` | Was man mit Listen und Produkten tun kann |
 | `js/einkauf.js` | Im Laden: Einkaufsmodus, „Gab es nicht“, Bildschirm anlassen |

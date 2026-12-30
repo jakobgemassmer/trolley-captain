@@ -3,7 +3,7 @@
    Sie löscht keine Einträge. Getestet wird sie mit tests/datenbank.sql.
 
    Der Server kennt keine Inhalte. Er sieht nur eine Kennung je Liste, eine je Zeile und verschlüsselten Text.
-   Zeilen: i = Produkt, s = Geschäft, l = gelernte Gänge eines Geschäfts, p = Person, mlist = Liste gelöscht, mname = Listenname */
+   Zeilen: i = Produkt, s = Geschäft, l = gelernte Gänge eines Geschäfts, p = Person, r = Rezept oder Vorlage, mlist = Liste gelöscht, mname = Listenname */
 begin;
 
 create table if not exists public.items(

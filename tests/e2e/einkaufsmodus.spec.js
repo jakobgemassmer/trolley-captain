@@ -109,6 +109,7 @@ test("Einkaufsmodus: groß, ohne Eingabe und Ändern, endet mit dem Einkauf", as
   /* Dauerhaft groß: ohne Einkaufsmodus, alles bleibt änderbar */
   await phone.add("Tee");
   await phone.$("#gear").click();
+  await phone.$("#me").click();
   await phone.$('[data-gross="1"]').click();
   await phone.$("#zu").click();
   await phone.closed();
@@ -116,42 +117,6 @@ test("Einkaufsmodus: groß, ohne Eingabe und Ändern, endet mit dem Einkauf", as
   await expect(phone.$("#wg")).toHaveAttribute("aria-pressed", "false");
   await expect(phone.$("#list .mo")).toHaveCount(1);
   await expect(phone.$(".bar")).toBeVisible();
-});
-
-test("Wer etwas eingetragen hat, steht in einer Karte, bis man sie schließt", async ({ phone, newPhone }) => {
-  await phone.start();
-  await phone.add("Milch");
-  const mia = await zweites(phone, newPhone, "Mia"),
-    karte = phone.$("#list .wer");
-  /* Was schon da war, ist nicht neu, Eigenes auch nicht */
-  await expect(mia.$("#list .wer")).toHaveCount(0);
-  await mia.add("Brot");
-  await mia.synced();
-  await phone.page.evaluate(() => sync());
-  await expect(karte).toContainText("Mia hat „Brot“ eingetragen");
-  await mia.add("Tee 2, Eier 6");
-  await mia.synced();
-  await phone.page.evaluate(() => sync());
-  await expect(karte).toHaveText(/Mia hat 3 Produkte eingetragen$/);
-  await phone.$("#wra").click();
-  await expect(karte).toContainText("Tee 2");
-  await expect(karte).toContainText("Eier 6");
-  /* Geänderte Mengen zählen nicht als neu, die Karte bleibt zu */
-  await phone.$("#wrx").click();
-  await expect(karte).toHaveCount(0);
-  await mia.page.evaluate(() =>
-    mengeAendern(
-      inhalt.items.find(i => i.n === "Tee"),
-      1,
-    ),
-  );
-  await mia.synced();
-  await phone.page.evaluate(() => sync());
-  await phone.has("Milch", "Brot", "Tee|3", "Eier|6");
-  await phone.page.reload();
-  await phone.synced();
-  await expect(karte).toHaveCount(0);
-  await expect(mia.$("#list .wer")).toHaveCount(0);
 });
 
 test("Schnellstart über das Symbol der App", async ({ phone }) => {

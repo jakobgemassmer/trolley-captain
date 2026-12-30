@@ -46,7 +46,7 @@ function standZeigen() {
   /* Wartet etwas auf den Abgleich, steht das im Klartext da */
   const w =
     liste && netz && netz !== "ok"
-      ? outbox({ liste, inhalt, gedaechtnis }).filter(x => /^(i|s|mname)/.test(x[0])).length
+      ? outbox({ liste, inhalt, gedaechtnis }).filter(x => /^(i|s|r|mname)/.test(x[0])).length
       : 0;
   $("sb1").textContent = w ? "" : v.length ? d + " von " + v.length + " im Wagen" : "Bereit zum Planen";
   $("sb2").textContent = w ? NETZ_KURZ[netz] + ", " + w + (w === 1 ? " Änderung wartet" : " Änderungen warten") : "";
@@ -78,6 +78,8 @@ const ICONS = {
   left: svg('<path d="M15 5l-7 7 7 7"/>'),
   grip: svg('<path d="M5 9h14M5 15h14"/>'),
   shop: svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),
+  regler: svg('<path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/>'),
+  buch: svg('<path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2zM12 6v14"/>'),
   me: svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/>'),
   dl: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   mv: svg('<rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M12 8v7M9 12l3 3 3-3"/>'),
@@ -155,32 +157,6 @@ function gruppenHtml(s, l) {
   return h + (r.length ? gruppeHtml(SONSTIGES, r) : "");
 }
 /* Karten über der Liste */
-/* Was andere eingetragen haben, seit man die Karte zuletzt geschlossen hat, nach Personen: [Name, Produkte].
-   Gleicher Name = dieselbe Person mit mehreren Geräten. */
-let werOffen = false;
-function neuVonAnderen(v) {
-  const e = entry(aktuell),
-    ich = (meinName || "").toLowerCase(),
-    neu = new Set(inhalt.frisch),
-    m = new Map();
-  v.forEach(i => {
-    const n = (inhalt.ppl[i.w] && inhalt.ppl[i.w].n) || "Jemand";
-    if (i.d || !neu.has(i.id) || eingetragen(i) < now() - FRIST.frisch) return;
-    if ((e && i.w === e.me) || (ich && n.toLowerCase() === ich)) return;
-    m.set(n, [...(m.get(n) || []), i]);
-  });
-  return [...m];
-}
-function werHtml(v) {
-  const l = neuVonAnderen(v),
-    zahl = l.reduce((a, x) => a + x[1].length, 0),
-    text = i => esc(i.n) + (i.q ? ` <small>${esc(i.q)}</small>` : "");
-  if (!zahl) return "";
-  const einzeln = zahl === 1,
-    titel = `${esc(und(l.map(x => x[0])))} ${l.length > 1 ? "haben" : "hat"} ${einzeln ? `„${esc(l[0][1][0].n)}“` : zahl + " Produkte"} eingetragen`,
-    kopf = `${avatar(l[0][0] === "Jemand" ? "" : l[0][0])}<span>${titel}</span>`;
-  return `<section class="cd wer">${einzeln ? `<p class="wra">${kopf}</p>` : `<button class="wra" id="wra" aria-expanded="${werOffen}">${kopf}${ICONS.dn}</button>`}<button id="wrx" aria-label="Schließen">${ICONS.x}</button>${werOffen && !einzeln ? l.map(([n, p]) => `<p class="wrl">${l.length > 1 ? `<b>${esc(n)}:</b> ` : ""}${p.map(text).join(", ")}</p>`).join("") : ""}</section>`;
-}
 function wiederEinkaufenHtml() {
   const l = wiederEinkaufen(),
     wie = new Set(l.map(x => rhythmusText(x.tage)));
@@ -210,7 +186,7 @@ function listeHtml(v) {
     return l.length ? `<section>${titel}${gruppenHtml(s, l)}</section>` : "";
   };
   const zuEnde = !offen.some(i => !fehlt(i));
-  let h = einkaufsmodus ? "" : werHtml(v) + wiederEinkaufenHtml();
+  let h = einkaufsmodus ? "" : wiederEinkaufenHtml();
   if (zuEnde) h += laufwegHtml() + (v.length ? fertigHtml(done.length, offen.length) : "");
   h += inhalt.stores.map(geschaeft).join("");
   if (done.length)
@@ -339,7 +315,7 @@ function vorschlaegeZeigen() {
 const hinweisGesehen = k => speicher.get(SPEICHERNAMEN.hinweis + k) === "1";
 function coachDone(k) {
   speicher.set(SPEICHERNAMEN.hinweis + k, "1");
-  $(k === "l" ? "co" : "cq").hidden = true;
+  $({ l: "co", q: "cq", p: "cp" }[k]).hidden = true;
 }
 function coachOff() {
   $("co").hidden = true;
@@ -392,16 +368,6 @@ const gangZeigen = () => {
 const LISTE_TIPP = {
   clr: () => loeschen(imWagen()),
   fi: () => einkaufAbschliessen(),
-  wra() {
-    werOffen = !werOffen;
-    render();
-  },
-  wrx() {
-    inhalt.frisch = [];
-    werOffen = false;
-    save(true);
-    render();
-  },
   wy: () => laufwegAntwort(true),
   wn: () => laufwegAntwort(false),
   wdx() {
@@ -606,7 +572,7 @@ $("in").onblur = () =>
   }, 120);
 /* Tipp auf einen Vorschlag darf die Tastatur nicht schließen */
 ["pointerdown", "mousedown"].forEach(t =>
-  ["sg", "cq", "tb", "tg", "men"].forEach(k => $(k).addEventListener(t, e => e.preventDefault())),
+  ["sg", "cq", "cp", "tb", "tg", "men"].forEach(k => $(k).addEventListener(t, e => e.preventDefault())),
 );
 /* ---- Lange drücken ----
    Am Rechner geht es auch mit der rechten Maustaste, mit der Tastatur über die Menütaste. sel = welche Teile von el es betrifft */
@@ -727,8 +693,11 @@ const eintragen = () => {
   geschaeftsauswahl(false);
   const v = $("in").value;
   if (v.trim()) {
+    const erstes = !hinweisGesehen("q");
     coachDone("q");
     add(v);
+    /* Wer schon einiges eingetragen hat, erfährt einmal vom langen Druck */
+    if (!erstes && !hinweisGesehen("p") && inhalt.items.filter(i => !i.x && !i.d).length > 5) $("cp").hidden = false;
     $("in").value = "";
     $("in").focus();
     vorschlaegeZeigen();
@@ -742,3 +711,6 @@ $("cl").onclick = () =>
   toast(NETZ_TEXT[netz], netz === "ok" ? MITTEL : LANG, netz === "ok" ? null : { t: "Neu versuchen", f: sync });
 $("cok").onclick = () => coachDone("l");
 $("cqk").onclick = () => coachDone("q");
+$("cpk").onclick = () => coachDone("p");
+/* Plus gedrückt halten: Vorlagen und Rezepte */
+langDruecken(document.querySelector(".ir"), "#add", () => rezepteOeffnen());

@@ -130,6 +130,7 @@ test("Umzug auf ein neues Handy: alle Listen, oft Gekauftes, Laufweg und Name ko
   await phone.add("Milch");
   await phone.page.evaluate(() => speicher.set("tc-farben", "dunkel"));
   await phone.$("#gear").click();
+  await phone.$("#me").click();
   await phone.$("#mn").click();
   await phone.name("Jona");
   await phone.$("#zu").click();

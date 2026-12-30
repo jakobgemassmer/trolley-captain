@@ -126,10 +126,12 @@ test("Einstellungen: Geschäfte, Name und Datenschutz an einem Ort", async ({ ph
   const sh = phone.$("#sh");
   await expect(sh.getByRole("heading")).toHaveText("Einstellungen");
   await expect(phone.$("#ms")).toContainText("REWE, dm");
+  await phone.$("#me").click();
   await expect(phone.$("#mn")).toContainText("Noch kein Name");
   await phone.$("#mn").click();
   await phone.name("Jona");
   await expect(phone.$("#mn")).toContainText("Jona");
+  await phone.$("#zr").click();
   await phone.$("#inst").click();
   await expect(sh.getByRole("heading")).toHaveText(/^(Als App installieren|So kommt die App auf dein iPhone)$/);
   await phone.page.keyboard.press("Escape");
@@ -433,7 +435,7 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Kategorien ganz le
   await expect.poll(visible).toBeGreaterThanOrEqual(9);
 });
 
-test("Farben: folgen dem System, bis man Hell oder Dunkel wählt", async ({ newPhone }) => {
+test("Modus: folgt dem System, bis man Hell oder Dunkel wählt", async ({ newPhone }) => {
   const p = await newPhone({ colorScheme: "dark" });
   const zeigt = async (dunkel, farbe) => {
     await expect.poll(() => p.page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(farbe);
@@ -451,6 +453,7 @@ test("Farben: folgen dem System, bis man Hell oder Dunkel wählt", async ({ newP
   await p.page.emulateMedia({ colorScheme: "light" });
   await zeigt(false, HELL);
   await p.$("#gear").click();
+  await p.$("#me").click();
   const wahl = n => p.$("#sh").getByRole("radio", { name: n });
   await expect(wahl("System")).toBeChecked();
   await wahl("Dunkel").click();
@@ -460,6 +463,7 @@ test("Farben: folgen dem System, bis man Hell oder Dunkel wählt", async ({ newP
   await p.page.reload();
   await zeigt(true, DUNKEL);
   await p.$("#gear").click();
+  await p.$("#me").click();
   await wahl("Hell").click();
   await p.page.emulateMedia({ colorScheme: "dark" });
   await zeigt(false, HELL);

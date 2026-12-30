@@ -149,7 +149,7 @@ function copyStores(inhalt, items) {
     t = now(),
     stores = inhalt.stores.map(s => {
       const id = (m[s.id] = uid());
-      return { ...s, id, aisles: s.aisles.map(a => ({ ...a })), t, nt: t, at: t };
+      return { ...s, id, aisles: s.aisles.map(a => ({ ...a })), t, nt: t, at: t, ...(s.pt ? { pt: t } : {}) };
     }),
     learn = {};
   Object.keys(inhalt.learn).forEach(k => {
@@ -188,6 +188,9 @@ function copyStores(inhalt, items) {
     hist,
     nie: items ? inhalt.nie : {},
     eigen: items ? inhalt.eigen : {},
+    rezepte: (items ? inhalt.rezepte : [])
+      .filter(r => !r.x)
+      .map(r => ({ ...r, id: uid() + uid(), t, z: r.z.map(x => (x.s ? { ...x, s: m[x.s] || "" } : x)) })),
     items: (items || [])
       .filter(i => !i.x)
       /* Personen haben in der neuen Liste andere Kennungen */
@@ -256,6 +259,7 @@ const LEERE_ZEILE = {
   i: { n: "x", a: "", s: "", d: 0, x: 1, q: "" },
   s: { name: "x", f: 0, al: [], x: 1 },
   l: { x: 1 },
+  r: { n: "x", z: [], x: 1 },
   p: { n: "", x: 1 },
   m: { n: "" },
 };
@@ -336,7 +340,7 @@ function retten(l, e, zugang) {
     k: e.k,
     n: lname(e),
     zugang: zugang ? 1 : 0,
-    inhalt: { ...von, items, hist: {}, nie: {}, eigen: {}, ppl: {}, way: {}, kauf: {} },
+    inhalt: { ...von, items, hist: {}, nie: {}, eigen: {}, ppl: {}, way: {}, kauf: {}, rezepte: [] },
   };
   /* Ist der Speicher voll, macht die Liste selbst Platz: Sie wird gleich ohnehin entfernt */
   if (!speicher.set(SPEICHERNAMEN.gerettet, [...alle, rest])) {

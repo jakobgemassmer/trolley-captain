@@ -12,9 +12,12 @@ function add(txt) {
   if (l.some(p => p.teile > 2)) pasteSheet(l, txt);
   else addAll(l);
 }
-/* Produkte eintragen. l = [{n, q, o}] aus parse() oder eingabeLesen(), wohin = Kennung des Geschäfts */
-function addAll(l, wohin = inhalt.sel) {
-  const schonDa = [],
+/* Produkte eintragen. l = [{n, q, o}] aus parse() oder eingabeLesen(), wohin = Kennung des Geschäfts, still = ohne Meldung.
+   Gibt eine Funktion zurück, die alles rückgängig macht. */
+function addAll(l, wohin = inhalt.sel, still = false) {
+  const c = liste,
+    alle = [],
+    schonDa = [],
     anders = [];
   let voll = false;
   l.forEach(({ n, q, o, roh, teile, tipp }) => {
@@ -30,16 +33,27 @@ function addAll(l, wohin = inhalt.sel) {
     vorschlagErlauben(n);
     const vorher = da && { ...ergaenzen(da, q, o), als: n },
       i = da || neuerEintrag(n, q, o, wohin);
+    alle.push({ i, vorher });
     if (da) schonDa.push(vorher);
     if (tipp || teile > 1) anders.push({ i, vorher, roh, tipp, wohin });
   });
   save();
   if (voll) toast("Die Liste ist voll. Leere erst erledigte Produkte.", LANG);
+  else if (still) hervorgehoben = null;
   else if (anders.length) andersMelden(anders);
   else if (schonDa.length) schonDaMelden(schonDa);
   render();
   const zeile = hervorgehoben && rowEl(hervorgehoben);
   if (zeile) zeile.scrollIntoView({ block: "center", behavior: "smooth" });
+  return () => {
+    if (liste !== c) return;
+    alle.reverse().forEach(({ i, vorher }) => {
+      if (vorher) vorher.zurueck();
+      else alsGeloescht(i);
+    });
+    save();
+    render();
+  };
 }
 /* Steht schon auf der Liste: Menge und Notiz ergänzen. Nur eine Notiz dazu, etwa „Brot viel“, lässt die Menge, wie sie ist. */
 function ergaenzen(i, q, o) {

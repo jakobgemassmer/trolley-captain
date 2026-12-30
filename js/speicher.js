@@ -93,10 +93,10 @@ function merken(h, n, s, t = now(), c = 1) {
 }
 /* inhalt = Daten der offenen Liste. Kurze Feldnamen, weil sie so gespeichert und verschickt werden:
      items = Produkte, siehe produkt() in kern.js   stores = Geschäfte, siehe geschaeft() in kern.js   gone = gelöschte Geschäfte mit Zeit
+     rezepte = Rezepte und Vorlagen, siehe rezept() in kern.js
      learn = gelernte Gänge {Geschäft|Produkt: [Gang, Zeit]}   lt = letzte Zeit gelernter Gänge je Geschäft
      hist = früher eingetragen, für Vorschläge, siehe merken()   nie = „Nicht mehr vorschlagen“ {Name: Zeit}, nur auf diesem Gerät
      eigen = nach „Rückgängig“ so eingetragen, wie es getippt war {Text: Zeit}, nur auf diesem Gerät   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder einkaufen“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
-     frisch = Kennungen der Produkte, die andere eingetragen haben, seit die Karte darüber geschlossen wurde
    liste = Schlüssel und Kennung der offenen Liste, gedaechtnis = was der Server schon hat, aktuell = ihre Kennung im Verzeichnis */
 let inhalt = aufbereiten({}),
   offenesGeschaeft = null,
@@ -156,7 +156,7 @@ function aufbereiten(j) {
       kaufZu: alsZeit(j.kaufZu),
       voll: alsZeit(j.voll),
       ob: j.ob ? 1 : 0,
-      frisch: [],
+      rezepte: [],
     },
     seenS = new Set();
   if (isObj(j.ppl))
@@ -195,8 +195,10 @@ function aufbereiten(j) {
       const p = produkt(i.id, i);
       if (p) R.items.push(p);
     });
-  const da = new Set(R.items.filter(i => !i.x).map(i => i.id));
-  R.frisch = (Array.isArray(j.frisch) ? j.frisch : []).filter(id => da.has(id));
+  (Array.isArray(j.rezepte) ? j.rezepte : []).slice(0, GRENZEN.rezepte).forEach(x => {
+    const r = isObj(x) && rezept(x.id, x);
+    if (r) rezeptMischen(R.rezepte, r);
+  });
   if (isObj(j.learn))
     Object.keys(j.learn)
       .slice(0, GRENZEN.learn)
@@ -268,7 +270,7 @@ function aufbereiten(j) {
 }
 /* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
 /* gedaechtnis = Gedächtnis des Abgleichs: cur = bis wann geladen, k = zuletzt abgeglichener Stand je Zeile, v = Fassung */
-const newSY = () => ({ v: 2, cur: "", k: {} });
+const newSY = () => ({ v: 3, cur: "", k: {} });
 let liste = null,
   gedaechtnis = newSY(),
   aktuell = null,
@@ -283,11 +285,11 @@ function loadSY(k) {
   const y = speicher.json(speicherAbgleich(k));
   if (isObj(y) && typeof y.cur === "string" && y.cur.length <= 40 && isObj(y.k)) {
     R.cur = y.cur;
-    R.v = y.v === 2 ? 2 : 1;
+    R.v = y.v === 3 ? 3 : 1;
     Object.keys(y.k)
       .slice(0, SERVER.zeilen)
       .forEach(x => {
-        if (x !== "__proto__" && /^[ismpl][A-Za-z0-9_-]{1,23}$/.test(x) && Number.isFinite(y.k[x])) R.k[x] = y.k[x];
+        if (x !== "__proto__" && /^[ismplr][A-Za-z0-9_-]{1,23}$/.test(x) && Number.isFinite(y.k[x])) R.k[x] = y.k[x];
       });
   }
   return R;
@@ -375,6 +377,7 @@ function ablegen(k, j, y, bekannt) {
   /* Löschvermerke nach 30 Tagen vergessen, aber erst wenn der Server sie hat */
   const lim = now() - FRIST.geloescht;
   j.items = j.items.filter(i => !i.x || i.t > lim || !(y.k["i" + i.id] >= i.t));
+  j.rezepte = j.rezepte.filter(r => !r.x || r.t > lim || !(y.k["r" + r.id] >= r.t));
   const text = JSON.stringify(j);
   const ok = speicher.set(speicherListe(k), text);
   if (ok) ungesichert.delete(y);
@@ -413,6 +416,8 @@ function geloeschtesUebernehmen(inhalt, o, y) {
   };
   const items = new Set(weg("i", inhalt.items, o.items));
   inhalt.items = inhalt.items.filter(i => !items.has(i.id));
+  const rezepte = new Set(weg("r", inhalt.rezepte, o.rezepte));
+  inhalt.rezepte = inhalt.rezepte.filter(r => !rezepte.has(r.id));
   weg("s", inhalt.stores, o.stores).forEach(id => cutStore(id, inhalt));
 }
 /* Nimmt den Stand o in inhalt auf. y = was der Server von inhalt schon hat, wenn o von einem anderen Tab kommt */
@@ -473,8 +478,8 @@ function vereinen(inhalt, o, y) {
   });
   inhalt.kaufZu = Math.max(inhalt.kaufZu, o.kaufZu);
   if (!o.ob) inhalt.ob = 0;
-  if (y) inhalt.frisch = o.frisch;
-  return mehr(inhalt.items, o.items) || mehr(inhalt.stores, o.stores);
+  o.rezepte.forEach(r => rezeptMischen(inhalt.rezepte, r));
+  return mehr(inhalt.items, o.items) || mehr(inhalt.stores, o.stores) || mehr(inhalt.rezepte, o.rezepte);
 }
 const geschaeftMit = (id, j = inhalt) => j.stores.find(s => s.id === id);
 const geschaeftVon = (i, j = inhalt) => (geschaeftMit(i.s, j) ? i.s : j.stores[0] ? j.stores[0].id : "");
