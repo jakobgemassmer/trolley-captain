@@ -63,6 +63,7 @@ function listeLaden(l, start) {
     gespeichert = start ? "" : speicher.get(speicherListe(l.k)) || "";
   }
   laeuft = nochmal = zeichnenFaellig = false;
+  wischen = null;
   netz = "";
   offenesGeschaeft = aufgeklappt = null;
   geradeAbgehakt.clear();

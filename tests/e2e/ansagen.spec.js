@@ -40,8 +40,7 @@ test("Einkauf ansagen: prüfen, abwählen, in die Geschäfte eintragen, rückgä
 
 test("Ein einzelnes Produkt kommt gleich auf die Liste, der Hinweis nur einmal", async ({ phone }) => {
   await phone.start();
-  /* Nach dem Schließen geht die App im Verlauf zurück. Das bräche den Aufruf sonst ab. */
-  await expect.poll(() => phone.page.evaluate(() => eintraege === 0 && !eigenes)).toBe(true);
+  await phone.verlauf();
   await phone.page.goto("./?start=ansagen");
   await expect(phone.$("#anh")).toBeVisible();
   await phone.$("#ant").fill("Ich brauche noch zwei Packungen Reis");

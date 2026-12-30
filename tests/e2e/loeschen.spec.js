@@ -218,7 +218,7 @@ test("Ungesendetes geht nicht verloren, wenn der Zugang erneuert wird", async ({
   await anna.closed();
   await anna.page.waitForTimeout(700);
   expect(await anna.sheetOpen()).toBe(false);
-  await anna.page.reload();
+  await anna.neuLaden();
   await expect(anna.$("#rsk")).toBeVisible();
   await anna.$("#rss").click();
   await anna.closed();
@@ -338,6 +338,6 @@ test("Gerettetes in neue Liste, auch bei vollem Speicher. Bestehende Geschäfte 
     ]);
     expect(await anna.page.evaluate(() => speicher.get(SPEICHERNAMEN.gerettet))).toBe(null);
     await anna.synced();
-    await anna.page.reload();
+    await anna.neuLaden();
   }
 });

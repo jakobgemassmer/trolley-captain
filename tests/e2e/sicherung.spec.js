@@ -28,6 +28,8 @@ async function einlesen(p, knopf, pfad, passwort) {
   /* Als Inhalt, denn der Pfad enthält den Namen des Tests, und Umlaute darin findet der Browser nicht überall */
   await f.setFiles({ name: "sicherung.tcs", mimeType: "application/octet-stream", buffer: fs.readFileSync(pfad) });
   if (!passwort) return;
+  /* Das Fenster davor hat auch ein Feld für ein Passwort */
+  await expect(p.$("#sio")).toBeVisible();
   await p.$("#spw").fill(passwort);
   await p.$("#sio").click();
 }

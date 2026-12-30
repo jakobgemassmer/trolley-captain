@@ -36,7 +36,7 @@ test("Liste aus der alten Version bleibt vollständig erhalten @chromium", async
   await expect(phone.$("#lnt")).toHaveText("Einkaufsliste");
   await expect(phone.$("#coh")).toHaveText("Neu: mehrere Listen");
   await phone.$("#cok").click();
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.synced();
   await expect(phone.$("#co")).toBeHidden();
   await phone.has("Milch", "Brot|x", "Seife");
@@ -70,7 +70,7 @@ test("Listen anlegen, umbenennen und wechseln, ohne dass sich etwas vermischt", 
   await phone.has("Kaffee");
   await phone.synced();
   expect(server.lists.size).toBe(2);
-  await phone.page.reload();
+  await phone.neuLaden();
   await expect(phone.$("#lnt")).toHaveText("🛒 WG");
   await phone.has("Kaffee");
 });
@@ -91,7 +91,7 @@ test("Link direkt beim Start geöffnet: Er gewinnt gegen die zuletzt benutzte Li
     },
     await phone.secret(),
   );
-  await b.page.reload();
+  await b.neuLaden();
   await b.$("#nms").click();
   await b.has("Milch");
 });

@@ -240,13 +240,13 @@ function render() {
   standZeigen();
   $("prog").style.width = (v.length ? (v.filter(i => i.d).length / v.length) * 100 : 0) + "%";
   geschaefteZeichnen();
-  /* Während in der Liste getippt oder gewischt wird, bleibt sie stehen und wird danach neu gezeichnet */
+  /* Während in der Liste getippt wird oder ein Finger darauf liegt, bleibt sie stehen und wird danach neu gezeichnet.
+     Sonst ginge ein Tipp oder Wischen verloren, wenn gerade eine Änderung von einem anderen Handy kommt. */
   const f = $("list").contains(document.activeElement) ? document.activeElement : null;
-  zeichnenFaellig = !!((f && f.tagName === "INPUT") || (wischen && wischen.on));
+  zeichnenFaellig = !!((f && f.tagName === "INPUT") || wischen);
   if (zeichnenFaellig) return;
   const fokus = f && fokusMerken(f);
   $("list").innerHTML = listeHtml(v);
-  wischen = null; /* begonnenes Wischen gehört zu einer Zeile, die es nicht mehr gibt */
   if (fokus) fokus();
   coachWagen();
 }
@@ -499,6 +499,7 @@ $("list").addEventListener("pointermove", e => {
   if (!wischen.on) {
     if (Math.abs(dy) > WISCHEN.rollen && Math.abs(dy) > Math.abs(dx)) {
       wischen = null;
+      spaeterZeichnen();
       return;
     }
     if ((wischen.rechts ? Math.abs(dx) : -dx) < WISCHEN.start || Math.abs(dx) < Math.abs(dy) * WISCHEN.schraeg) return;
@@ -517,7 +518,7 @@ const wischenFertig = e => {
   const s = wischen;
   if (!s || e.pointerId !== s.id) return;
   wischen = null;
-  if (!s.on) return;
+  if (!s.on) return spaeterZeichnen(); /* erst nach dem Klick, der gleich kommt */
   wischEnde = dauer();
   const i = produktAus(s.t),
     ok =
@@ -534,8 +535,9 @@ const wischenFertig = e => {
     }
   }, WISCHEN.ausklang);
 };
-$("list").addEventListener("pointerup", wischenFertig);
-$("list").addEventListener("pointercancel", wischenFertig);
+/* Überall, denn losgelassen wird auch außerhalb der Liste */
+addEventListener("pointerup", wischenFertig);
+addEventListener("pointercancel", wischenFertig);
 $("tabs").onclick = e => {
   const b = e.target.closest(".tab");
   if (!b) return;

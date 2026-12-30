@@ -460,7 +460,7 @@ test("Modus: folgt dem System, bis man Hell oder Dunkel wählt", async ({ newPho
   await expect(wahl("Dunkel")).toBeChecked();
   await expect(wahl("Dunkel")).toBeFocused();
   await zeigt(true, DUNKEL);
-  await p.page.reload();
+  await p.neuLaden();
   await zeigt(true, DUNKEL);
   await p.$("#gear").click();
   await p.$("#me").click();

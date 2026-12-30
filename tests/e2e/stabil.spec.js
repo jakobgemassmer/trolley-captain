@@ -28,7 +28,7 @@ test("Startet bei hängendem Netz sofort aus dem Speicher, neue Version gilt bei
     await p.page.evaluate(() => caches.open("andere-app"));
     web.hang = false;
     web.version = "zwei";
-    await p.page.reload();
+    await p.neuLaden();
     await expect.poll(async () => (await caches_())[0].sort()).toEqual(["andere-app", "trolley-captain-zwei"]);
     web.hang = true;
     await p.page.reload({ waitUntil: "load" });
@@ -324,7 +324,7 @@ test("Ohne Netz abgehakt, danach ändert jemand die Menge: Haken und Menge bleib
   await anna.has(...all);
   await anna.synced();
   /* Beide bleiben dabei, auch nach einem Neustart */
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.has(...all);
   await phone.synced();
   expect(await phone.page.evaluate(() => inhalt.items.map(i => i.t).sort())).toEqual(
@@ -644,7 +644,7 @@ test("Zwei Tabs mit derselben Liste: nichts wird überschrieben, beide zeigen da
   await phone.synced();
   /* Liste in einem Tab verlassen: Der andere schließt sie auch und legt sie nicht wieder an, selbst wenn er sie gerade erst öffnet */
   await phone.page.addInitScript(langsameSchluessel);
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.has(...alle);
   await tab.evaluate(() => leaveList());
   await expect(phone.$("#mk")).toBeVisible();
@@ -775,7 +775,7 @@ test("Uhr geht 30 Stunden vor oder nach: Die App rechnet mit der Zeit des Server
   const weg = r => r.abort();
   const vor = n => anna.page.evaluate(n => inhalt.items.find(i => i.n === n).t, n).then(t => t - Date.now());
   await anna.page.context().route(/supabase\.co/, weg);
-  await anna.page.reload();
+  await anna.neuLaden();
   await expect(anna.$("#lnt")).toBeVisible();
   await anna.add("Honig 2");
   expect(Math.abs(await vor("Honig"))).toBeLessThan(5000);
@@ -876,7 +876,7 @@ test("Andere Listen gleichen genauso ab wie die geöffnete: Uhr, Haken und Menge
   const k = await anna.page.evaluate(() => aktuell);
   /* Ohne Netz gestartet kennt die App den Fehler noch nicht. Danach ist eine andere Liste offen. */
   await anna.page.context().route(/supabase\.co/, weg);
-  await anna.page.reload();
+  await anna.neuLaden();
   await anna.has("Milch", "Brot");
   await anna.page.evaluate(() => {
     const i = inhalt.items.find(i => i.n === "Milch");
@@ -931,7 +931,7 @@ test("Passt der Stand nicht in den Speicher, fehlt nach dem Neustart trotzdem ni
   await b.synced();
   await phone.page.evaluate(() => sync());
   await phone.has("Milch");
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.has("Milch");
 });
 
@@ -946,7 +946,7 @@ test("Neue Version übernimmt nach einer Pause von selbst, aber nie mitten in ei
     await p.add("Milch");
     await p.synced();
     await expect.poll(() => p.page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-    await p.page.reload();
+    await p.neuLaden();
     await p.has("Milch");
     /* true = noch dieselbe Seite */
     const gleich = () => p.page.evaluate(() => !!window.alt).catch(() => true);
@@ -1020,7 +1020,7 @@ test("Räumt eine andere App unter derselben Adresse den Browserspeicher auf, st
       localStorage.setItem("andere-app", "bleibt");
       await Promise.all((await caches.keys()).map(k => caches.delete(k)));
     });
-    await p.page.reload();
+    await p.neuLaden();
     await p.has("Milch");
     await expect.poll(dateien).toBe(offlineDateien().length);
     web.hang = true;

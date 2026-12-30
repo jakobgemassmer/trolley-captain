@@ -97,7 +97,7 @@ test("Einkaufsmodus: groß, ohne Eingabe und Ändern, endet mit dem Einkauf", as
       .evaluate(e => parseFloat(getComputedStyle(e).fontSize));
   expect(await groesse()).toBeGreaterThan(20);
   /* Bleibt nach dem Neuladen, Tippen hakt ab, auch auf der Menge */
-  await phone.page.reload();
+  await phone.neuLaden();
   await expect(phone.$("body.ek")).toBeVisible();
   await phone.row("Milch").locator(".qy").click();
   await phone.has("Milch|2 l|x", "Brot");
@@ -163,11 +163,11 @@ test("Tipp zum Wagen kommt mit dem ersten Produkt, einmal und nach dem ersten Hi
   await expect(tipp).toBeHidden();
   await phone.$("#zu").click();
   await expect(tipp).toBeVisible();
-  await phone.page.reload();
+  await phone.neuLaden();
   await expect(tipp).toBeVisible();
   await phone.$("#cwk").click();
   await expect(tipp).toBeHidden();
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.has("Milch");
   await expect(tipp).toBeHidden();
   /* Wer den Wagen schon gefunden hat, braucht ihn nicht */
@@ -179,4 +179,43 @@ test("Tipp zum Wagen kommt mit dem ersten Produkt, einmal und nach dem ersten Hi
   await phone.$("#wg").click();
   await phone.$("#wg").click();
   await expect(tipp).toBeHidden();
+});
+
+test("Kommt beim Ansetzen zum Wischen oder Tippen eine Änderung an, zählt die Geste trotzdem", async ({ phone }) => {
+  await phone.start();
+  await phone.add("Milch, Brot");
+  const maus = phone.page.mouse,
+    ansetzen = async n => {
+      await phone.page.waitForTimeout(400);
+      const r = await phone.row(n).locator(".it").boundingBox(),
+        [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+      await maus.move(x, y);
+      await maus.down();
+      return [x, y];
+    },
+    /* So wie nach dem Abgleich mit einem anderen Handy */
+    fremdes = n =>
+      phone.page.evaluate(n => {
+        neuerEintrag(n, "", "", inhalt.sel);
+        render();
+      }, n);
+  const [x, y] = await ansetzen("Milch");
+  await fremdes("Tee");
+  await maus.move(x + 200, y, { steps: 8 });
+  await maus.up();
+  await expect(phone.row("Milch").locator(".gn0")).toBeVisible();
+  await phone.has("Milch", "Brot", "Tee");
+  await expect(phone.row("Tee")).toBeVisible();
+  await ansetzen("Brot");
+  await fremdes("Reis");
+  await maus.up();
+  await phone.has("Milch", "Brot|x", "Tee", "Reis");
+  /* Außerhalb der Liste losgelassen: Danach zeichnet sie wieder */
+  await ansetzen("Milch");
+  await fremdes("Salz");
+  await maus.move(x, 5);
+  await maus.up();
+  await expect(phone.row("Salz")).toBeVisible();
+  await fremdes("Mehl");
+  await expect(phone.row("Mehl")).toBeVisible();
 });

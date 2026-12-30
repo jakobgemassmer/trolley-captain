@@ -110,8 +110,17 @@ class Phone {
     this.page = page;
     this.errors = [];
     page.on("pageerror", e => this.errors.push(e.message));
+    this.abgebrochen = [];
+    page.on("requestfailed", r => this.abgebrochen.push(r.url()));
     page.on("console", m => {
       if (/Content Security Policy|Uncaught/.test(m.text())) this.errors.push(m.text());
+    });
+  }
+  /* Safari meldet manchmal auch eine Anfrage, die der Test selbst abbricht („Kein Netz“), als Fehler der Seite. Nur die zählt nicht. */
+  fehler() {
+    return this.errors.filter(e => {
+      const m = /^\/*(\S+) due to access control checks\.$/.exec(e);
+      return !(m && this.abgebrochen.some(u => u.endsWith(m[1])));
     });
   }
   $(s) {
@@ -171,6 +180,14 @@ class Phone {
     await expect.poll(() => this.sheetOpen()).toBe(false);
     await this.page.waitForTimeout(150);
   }
+  /* Nach dem Schließen geht die App im Verlauf zurück. Das bräche ein Neuladen gleich danach ab. */
+  async verlauf() {
+    await expect.poll(() => this.page.evaluate(() => !eigenes && eintraege <= ebenen())).toBe(true);
+  }
+  async neuLaden() {
+    await this.verlauf();
+    await this.page.reload();
+  }
   async name(n) {
     await this.$("#nmi").fill(n);
     await this.$("#nmk").click();
@@ -215,7 +232,7 @@ const test = base.test.extend({
       return p;
     });
     for (const [c, p] of all) {
-      expect(p.errors, "Fehler in der App").toEqual([]);
+      expect(p.fehler(), "Fehler in der App").toEqual([]);
       expect(server.bad, "Unerlaubte Anfragen").toEqual([]);
       await c.close();
     }

@@ -61,7 +61,7 @@ test("Rezept einfügen, für mehr Personen auf die Liste, rückgängig", async (
   await phone.$("#ts button").click();
   await phone.has("Zwiebeln|1");
   /* Nach dem Neustart ist es noch da, auch über die Einstellungen */
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.$("#gear").click();
   await expect(phone.$("#mr")).toContainText("1 gespeichert");
   await phone.$("#mr").click();
@@ -228,7 +228,7 @@ test("Rezepte überstehen eine ältere Version, einen neuen Zugang und viele Zut
     speicher.set(speicherAbgleich(k), y);
     speicher.set(speicherListe(k), j);
   });
-  await b.page.reload();
+  await b.neuLaden();
   await expect.poll(() => rezepte(b), { timeout: 10_000 }).toMatch(/^Groß\|4\|\d+,Klein\|2\|1$/);
   /* Neuer Zugang nimmt sie mit */
   await phone.page.evaluate(() => renew());

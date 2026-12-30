@@ -8,7 +8,7 @@ test("Mengen beim Eintragen, Hinweis nur beim ersten Mal", async ({ phone }) => 
   await expect(phone.$("#in")).toBeFocused();
   await phone.add("1,5 l Apfelsaft, Eier 6, 2x Joghurt; Mehl Typ 405");
   await phone.has("Apfelsaft|1,5 l", "Eier|6", "Joghurt|2", "Mehl Typ 405");
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.$("#in").click();
   await expect(phone.$("#cq")).toBeHidden();
 });
@@ -191,8 +191,10 @@ test("Wischen löscht mit Rückgängig, kurzes Wischen und Scrollen nicht @chrom
   await move(...(await at()), -10, -120);
   await move(...(await at()), 120, 0);
   await phone.has("Milch", "Brot", "Butter");
-  /* Die Liste wird neu gezeichnet, während der Finger schon aufliegt (Änderung von einem anderen Handy) */
+  /* Kommt eine Änderung von einem anderen Handy, während der Finger schon aufliegt, zählt das Wischen trotzdem */
   await move(...(await at()), -200, 0, () => phone.page.evaluate(() => render()));
+  await phone.has("Milch", "Butter");
+  await phone.$("#ts button").click();
   await phone.has("Milch", "Brot", "Butter");
   await phone.page.waitForTimeout(400);
   await move(...(await at()), -200, 0);

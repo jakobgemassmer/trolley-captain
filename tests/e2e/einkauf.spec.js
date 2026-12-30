@@ -73,7 +73,7 @@ test("Laufweg: nach drei Einkäufen ein Vorschlag, Nein gilt dauerhaft", async (
   await expect(phone.$("#wy")).toHaveCount(0);
   await shop();
   await expect(phone.$("#list .cd")).toContainText("Du holst „Brot & Backwaren“ meist vor „Obst“");
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.$("#wy").click();
   /* Milch, Brot, Obst tauschen untereinander, alle anderen Kategorien bleiben an ihrem Platz */
   const after = await order(),
@@ -670,7 +670,7 @@ test("Gleich nach dem Start eingetragen: Erst mit dem Katalog steht fest, was un
     await warten;
     await r.continue();
   });
-  await phone.page.reload();
+  await phone.neuLaden();
   await expect(phone.$("#lnt")).toBeVisible();
   await phone.add("Tee, Dingsbums");
   await phone.has("Tee", "Dingsbums");
