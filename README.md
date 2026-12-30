@@ -2,8 +2,6 @@
 
 App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, sortiert nach Kategorien. Änderungen erscheinen sofort bei allen, die die Liste nutzen.
 
-**App öffnen:** https://jakobgemassmer.github.io/trolley-captain/
-
 ## Funktionen
 
 - Mehrere Listen, jede einzeln mit anderen Personen teilbar
@@ -86,7 +84,7 @@ Die Skripte teilen sich ihre Namen, ohne Import. ESLint kennt sie alle und melde
 
 ### Andere Apps unter derselben Adresse
 
-Alle Seiten unter `jakobgemassmer.github.io` teilen sich im Browser einen Speicher. Trolley Captain benutzt darin nur Namen mit `tc-` und Offline-Speicher mit `trolley-captain-`, löscht nur diese und lädt den eigenen Offline-Speicher neu, falls eine andere App ihn entfernt hat. Ein Test achtet darauf. Andere Apps dürfen dort ebenfalls nur Eigenes löschen. Ganz getrennt sind sie nur mit einer eigenen Adresse.
+Alle Apps unter derselben github.io-Adresse teilen sich im Browser einen Speicher. Trolley Captain benutzt darin nur Namen mit `tc-` und Offline-Speicher mit `trolley-captain-`, löscht nur diese und lädt den eigenen Offline-Speicher neu, falls eine andere App ihn entfernt hat. Ein Test achtet darauf. Andere Apps dürfen dort ebenfalls nur Eigenes löschen. Ganz getrennt sind sie nur mit einer eigenen Adresse.
 
 ### Datenbank
 

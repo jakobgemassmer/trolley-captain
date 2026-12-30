@@ -1,6 +1,6 @@
 /* Einstellungen: Namen und feste Texte */
 /* Namen im Speicher des Browsers. Nie ändern, sonst sind die Listen auf den Geräten weg. Alle beginnen mit tc-, weil sich die Apps
-   unter jakobgemassmer.github.io einen Speicher teilen. */
+   unter derselben github.io-Adresse einen Speicher teilen. */
 const SPEICHERNAMEN = fest({
   liste: "tc-v1",
   abgleich: "tc-sy",
