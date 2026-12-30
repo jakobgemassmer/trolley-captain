@@ -47,7 +47,7 @@ function aboutSheet() {
         "Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.",
       ) +
       `<a class="lr on" id="abm" href="mailto:${MAIL}"><span class="le">${ICONS.me}</span><span class="lt"><small>Wer dahintersteckt</small><b>${AUTOR}</b><small class="ml">${MAIL}</small></span></a><p class="hint sm lz">Open-Source-Projekt auf <a id="abg" href="${REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>, Lizenz: AGPL-3.0</p>` +
-      `<button class="add2" id="abd">Datenschutzerklärung</button><button class="fin" id="ok">Fertig</button>`,
+      `<button class="add2" id="abd">Datenschutzerklärung</button>`,
   );
   $("sh").scrollTop = 0;
 }
@@ -87,7 +87,7 @@ function privacySheet() {
         "Deine Rechte",
         "Auskunft, Berichtigung, Löschung, Einschränkung und Beschwerde bei einer Aufsichtsbehörde. Der Verarbeitung kannst du aus Gründen deiner besonderen Situation jederzeit widersprechen.",
       ) +
-      `<p class="dt">Stand: Dezember 2026</p></div><button class="fin" id="abk">Zurück</button>`,
+      `<p class="dt">Stand: Dezember 2026</p></div>`,
   );
   $("sh").scrollTop = 0;
 }
@@ -191,16 +191,14 @@ $("ib").onclick = e => {
 };
 $("gear").onclick = menuSheet;
 Object.assign(TIPP, {
-  mn() {
-    nameSheet(menuSheet);
-  },
+  mn: () => weiter(() => nameSheet(zurueck), menuSheet),
   ".farbe"(f) {
     speicher.set(SPEICHERNAMEN.farben, f);
     farbenZeigen();
     menuSheet();
     $("sh").querySelector(`[data-farbe="${f}"]`).focus({ preventScroll: true });
   },
-  mv: moveSheet,
+  mv: () => weiter(moveSheet, menuSheet),
   mvl() {
     shareLink(moveUrl(umzugCode), "Meine Einkaufslisten");
   },
@@ -208,7 +206,6 @@ Object.assign(TIPP, {
     closeSheet();
     setTimeout(installGo, 80);
   },
-  ab: aboutSheet,
-  abk: aboutSheet,
-  abd: privacySheet,
+  ab: () => weiter(aboutSheet, menuSheet),
+  abd: () => weiter(privacySheet, aboutSheet),
 });

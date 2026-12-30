@@ -77,7 +77,7 @@ const restInhalt = r => aufbereiten(isObj(r.inhalt) ? r.inhalt : {}),
   restName = r => alsText(r.n, GRENZEN.lname) || TEXTE.liste;
 function restSheet() {
   const r = restLesen()[0];
-  if (!r || !restZeigen || beigetreten || document.body.classList.contains("so")) return;
+  if (!r || !restZeigen || beigetreten || fensterOffen()) return;
   restZeigen = false;
   const l = restInhalt(r).items,
     n = l.length,
@@ -167,7 +167,7 @@ function umbenennen() {
     save();
     render();
   } else flushOthers();
-  listSheet();
+  zurueck();
 }
 $("ln").onclick = () => {
   if (liste) listSheet();
@@ -178,7 +178,7 @@ Object.assign(TIPP, {
     closeSheet();
     if (e) openList(e.sec);
   },
-  ".lr": umbenennenSheet,
+  ".lr": k => weiter(() => umbenennenSheet(k), listSheet),
   ".le": (e, b) => {
     listenEmoji = e;
     b.parentNode.querySelectorAll("button").forEach(x => {
@@ -192,7 +192,7 @@ Object.assign(TIPP, {
     b.classList.toggle("on", geschaefteMitnehmen);
     b.setAttribute("aria-checked", geschaefteMitnehmen);
   },
-  nl: newListSheet,
+  nl: () => weiter(newListSheet, listSheet),
   nlk: neueListeAnlegen,
   rsk: restUebernehmen,
   rsx: restVerwerfen,
@@ -205,8 +205,6 @@ Object.assign(TIPP, {
     });
   },
   rnk: umbenennen,
-  sc() {
-    scanSheet();
-  },
+  sc: () => weiter(scanSheet, listSheet),
 });
 Object.assign(EINGABE, { nln: neueListeAnlegen, rnn: umbenennen });

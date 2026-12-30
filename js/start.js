@@ -97,7 +97,7 @@ try {
    Eine neue Version lädt im Hintergrund. Sie übernimmt beim nächsten Start, oder wenn man nach einer Pause zurückkommt und gerade
    nichts offen ist. Bleibt die App lange offen, sucht sie höchstens stündlich danach. */
 const nichtsOffen = () =>
-  !document.body.classList.contains("so") &&
+  !fensterOffen() &&
   !$("in").value.trim() &&
   !aufgeklappt &&
   !(document.activeElement && document.activeElement.tagName === "INPUT") &&

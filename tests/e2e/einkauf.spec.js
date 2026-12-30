@@ -132,7 +132,7 @@ test("Umzug auf ein neues Handy: alle Listen, oft Gekauftes, Laufweg und Name ko
   await phone.$("#gear").click();
   await phone.$("#mn").click();
   await phone.name("Jona");
-  await phone.page.keyboard.press("Escape");
+  await phone.$("#zu").click();
   await phone.closed();
   await gelernt(phone);
   await phone.synced();
@@ -219,7 +219,7 @@ test("Umzug mit vielen Listen: Der QR-Code reicht immer, auch auf ein Handy, das
   await b.page.evaluate(h => (location.hash = h), umzug);
   await expect(b.$("#ts")).toContainText("schon benutzt");
   /* Ohne Netz auf dem alten Handy: Der Link nimmt wenigstens die Listen mit */
-  await phone.$("#qok").click();
+  await phone.$("#zu").click();
   await phone.closed();
   server.offline = true;
   await phone.$("#gear").click();
@@ -232,7 +232,7 @@ test("Zugang erneuern: Inhalt bleibt, der alte Schlüssel ist wertlos", async ({
   await phone.start(["REWE", "dm"]);
   await phone.$("#shr").click();
   await phone.name("Jona");
-  await phone.page.keyboard.press("Escape");
+  await phone.$("#zu").click();
   await phone.closed();
   await phone.add("Milch 2, Brot");
   await phone.synced();
@@ -301,7 +301,7 @@ test("Bricht das Erneuern ab, wird der alte Zugang später gesperrt", async ({ p
   await phone.has("Milch");
   await phone.$("#ln").click();
   await expect(phone.$("#sh .lb")).toHaveCount(1);
-  await phone.page.keyboard.press("Escape");
+  await phone.$("#zu").click();
   await phone.closed();
   server.offline = false;
   await phone.page.evaluate(() => dispatchEvent(new Event("online")));
@@ -371,7 +371,7 @@ test("Geschäfte und Gänge: anlegen, umbenennen, verschieben ohne Ziehen, neuer
   await gang(phone, "Kaffee & Kekse").locator("[data-h]").click();
   await phone.$("#sh").getByRole("button", { name: "Gang löschen" }).click();
   expect((await names(phone)).at(-1)).toBe("Zeitschriften & Bücher");
-  await phone.$("#back").click();
+  await phone.$("#zr").click();
   /* Neues Geschäft */
   await phone.$("#ns").click();
   await phone.$("#nsn").fill("Hofladen");
@@ -381,18 +381,18 @@ test("Geschäfte und Gänge: anlegen, umbenennen, verschieben ohne Ziehen, neuer
   await expect(neu).toHaveValue("Hofladen");
   await neu.fill("Hofladen Müller");
   await neu.press("Tab");
-  await phone.$("#ok").click();
+  await phone.$("#zu").click();
   await phone.closed();
   await expect(phone.$("#tabs")).toContainText("Hofladen Müller");
   await expect(phone.$("#list .gn").first()).toHaveText("Früchte");
   await expect(phone.$("#list .gs").first()).toHaveAccessibleName("Früchte");
-  /* Unbekanntes Produkt: einmal fragen, danach merken */
+  /* Unbekanntes Produkt: kein Fenster, sondern eine Auswahl in der Zeile. Danach weiß die App Bescheid. */
   await phone.add("Kicker");
-  await expect(phone.$("#sh h2")).toHaveText("Wo findest du „Kicker“?");
-  const c = phone.$("#sh .chip").filter({ hasText: "Zeitschriften" });
+  expect(await phone.sheetOpen()).toBe(false);
+  await phone.row("Kicker").locator(".kw").click();
+  const c = phone.$("#list .chip").filter({ hasText: "Zeitschriften" });
   await expect(c).toHaveText("📰📚📖Zeitschriften & Bücher");
   await c.click();
-  await phone.closed();
   await phone.page.evaluate(() => loeschen(inhalt.items.filter(i => i.n === "Kicker")));
   await phone.add("Kicker");
   await expect(
@@ -538,7 +538,7 @@ test("Drei Emojis je Gang, sortiert auch mit Namen", async ({ phone }) => {
   await phone.$("#gear").click();
   await phone.$("#ms").click();
   await phone.$(".sr [data-g]").click();
-  await phone.$("#ok").click();
+  await phone.$("#zu").click();
   await phone.closed();
   const order = await phone.page.evaluate(() => sichtbare().map(i => i.n));
   expect((await signs()).flatMap(s => s.split(" ").slice(1))).toEqual(order);
@@ -627,7 +627,7 @@ test("Wieder einkaufen: Die App erkennt den Rhythmus, auch wenn andere einkaufen
   expect(await zahl()).toBe(0);
 });
 
-test("Gleich nach dem Start eingetragen: Ohne Katalog fragt die App nicht nach dem Gang", async ({ phone }) => {
+test("Gleich nach dem Start eingetragen: Erst mit dem Katalog steht fest, was unbekannt ist", async ({ phone }) => {
   await phone.start();
   await phone.closed();
   await phone.synced();
@@ -641,11 +641,8 @@ test("Gleich nach dem Start eingetragen: Ohne Katalog fragt die App nicht nach d
   await expect(phone.$("#lnt")).toBeVisible();
   await phone.add("Tee, Dingsbums");
   await phone.has("Tee", "Dingsbums");
-  await phone.page.waitForTimeout(300);
-  expect(await phone.sheetOpen()).toBe(false);
-  /* Sobald der Katalog da ist, fragt sie nur nach dem wirklich unbekannten Produkt */
+  await expect(phone.$(".kw")).toHaveCount(0);
   los();
-  await expect(phone.$("#sh h2")).toHaveText("Wo findest du „Dingsbums“?");
-  await phone.$("#qskip").click();
-  await phone.closed();
+  await expect(phone.row("Dingsbums").locator(".kw")).toBeVisible();
+  await expect(phone.$(".kw")).toHaveCount(1);
 });

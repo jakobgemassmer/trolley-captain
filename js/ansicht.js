@@ -76,6 +76,7 @@ const ICONS = {
   up: svg('<path d="M6 15l6-6 6 6"/>'),
   dn: svg('<path d="M6 9l6 6 6-6"/>'),
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  left: svg('<path d="M15 5l-7 7 7 7"/>'),
   grip: svg('<path d="M5 9h14M5 15h14"/>'),
   cmp: svg('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'),
   shop: svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),
@@ -99,8 +100,10 @@ let aufgeklappt = null,
   hervorgehoben = null,
   zeichnenFaellig = false;
 const geradeAbgehakt = new Set();
+/* Unbekanntes steht unter „Sonstiges“. Statt nachzufragen, bietet die Zeile die Auswahl an. */
+const ohneGang = i => !i.d && katalog.a.length > 0 && !!geschaeftMit(geschaeftVon(i)).s && !gangVon(i);
 const zeileHtml = i =>
-  `<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true">Löschen</div><div class="it${i.d ? " d" : ""}${hervorgehoben === i.id ? " hi" : ""}"><button class="ck" role="checkbox" aria-checked="${i.d ? "true" : "false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d && inhalt.view === "all" && !geradeAbgehakt.has(i.id) ? `<small> · ${esc(geschaeftMit(geschaeftVon(i)).name)}</small>` : ""}${i.o ? `<small class="nt">${esc(i.o)}</small>` : ""}</span>${i.q ? `<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>` : ""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${aufgeklappt === i.id}">${ICONS.more}</button></div>${aufgeklappt === i.id ? produktHtml(i) : ""}</div>`;
+  `<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true">Löschen</div><div class="it${i.d ? " d" : ""}${hervorgehoben === i.id ? " hi" : ""}"><button class="ck" role="checkbox" aria-checked="${i.d ? "true" : "false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d && inhalt.view === "all" && !geradeAbgehakt.has(i.id) ? `<small> · ${esc(geschaeftMit(geschaeftVon(i)).name)}</small>` : ""}${i.o ? `<small class="nt">${esc(i.o)}</small>` : ""}${ohneGang(i) ? `<button class="kw">Gang wählen</button>` : ""}</span>${i.q ? `<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>` : ""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${aufgeklappt === i.id}">${ICONS.more}</button></div>${aufgeklappt === i.id ? produktHtml(i) : ""}</div>`;
 function produktHtml(i) {
   const s = geschaeftMit(geschaeftVon(i)),
     g = gangVon(i),
@@ -317,7 +320,7 @@ function coachOff() {
   $("co").hidden = true;
 }
 function coachList() {
-  if (!(NEWVER || CNEW) || !liste || hinweisGesehen("l") || inhalt.ob || document.body.classList.contains("so")) return;
+  if (!(NEWVER || CNEW) || !liste || hinweisGesehen("l") || inhalt.ob || fensterOffen()) return;
   $("coh").textContent = NEWVER ? "Neu: mehrere Listen" : "Das ist deine erste Liste";
   $("cot").textContent =
     "Tippe auf den Namen, um ihn zu ändern oder weitere Listen anzulegen, zum Beispiel für die WG. Jede Liste kannst du mit anderen Personen teilen.";
@@ -330,9 +333,10 @@ const produktAus = t => {
   const r = t.closest(".sw");
   return r ? inhalt.items.find(x => x.id === r.dataset.id && !x.x) : null;
 };
-const aufklappen = id => {
-  aufgeklappt = aufgeklappt === id ? null : id;
-  gangWahl = false;
+/* waehlen = gleich mit der Auswahl des Gangs */
+const aufklappen = (id, waehlen = false) => {
+  aufgeklappt = aufgeklappt === id && !waehlen ? null : id;
+  gangWahl = waehlen;
   if (document.activeElement && $("list").contains(document.activeElement)) document.activeElement.blur();
   render();
   const r = aufgeklappt && rowEl(aufgeklappt);
@@ -407,6 +411,7 @@ $("list").onclick = e => {
   else if (!i) return;
   else if (PRODUKT_TIPP[k]) PRODUKT_TIPP[k](i, d && b.dataset[d]);
   else if (e.target.closest(".ex")) return;
+  else if (e.target.closest(".kw")) aufklappen(i.id, true);
   else if (e.target.closest(".mo, .qy")) aufklappen(i.id);
   else tick(i);
 };

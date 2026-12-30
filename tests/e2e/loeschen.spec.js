@@ -64,6 +64,8 @@ test("Liste für alle löschen: Rückfrage, danach überall weg, andere Listen b
   await expect(phone.$("#sh")).toContainText("Bist du sicher?");
   await expect(phone.$("#sh")).toContainText("auch bei Anna");
   await phone.$("#qok").click();
+  await expect(phone.$("#gqr")).toBeVisible();
+  await phone.$("#zu").click();
   await phone.closed();
   await phone.has("Milch");
 

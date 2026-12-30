@@ -7,7 +7,7 @@ let neuesGeschaeftOffen = false,
   gewaehlteGeschaefte = [];
 /* Erste Frage einer neuen Liste: Welche Geschäfte? (sobald der Katalog da ist) */
 function ersteFrage() {
-  if (!liste || !inhalt.ob || !katalog.s.length || document.body.classList.contains("so")) return;
+  if (!liste || !inhalt.ob || !katalog.s.length || fensterOffen()) return;
   geschaefteFrageSheet();
 }
 function geschaefteFrageSheet() {
@@ -94,7 +94,7 @@ function newStore(n) {
 function geschaefteSheet() {
   const m = inhalt.stores.length;
   sheet(
-    `<h2>Geschäfte</h2><p class="hint">Mit dem Kompass-Schalter werden die Produkte eines Geschäfts nach Gängen sortiert. Die Reihenfolge der Gänge stellst du für jedes Geschäft einzeln ein.</p>${inhalt.stores.map(s => `<div class="ar sr" data-s="${esc(s.id)}"><input value="${esc(s.name)}" aria-label="Name des Geschäfts"><button data-g="1"${s.s ? "" : ' class="off"'} aria-pressed="${s.s ? "true" : "false"}" aria-label="Nach Gängen sortieren">${ICONS.cmp}</button>${s.s ? `<button data-e="1" class="gb">Gänge ›</button>` : ""}<button data-m="x" aria-label="Geschäft löschen"${m > 1 ? "" : " disabled"}>${ICONS.x}</button></div>`).join("")}${neuesGeschaeftOffen ? `<div class="nsb"><input class="fi" id="nsn" placeholder="Name, z. B. REWE" autocomplete="off" aria-label="Name des neuen Geschäfts"><div class="chips" id="nss">${storeSug("")}</div><button class="add2" id="nsa">Hinzufügen</button></div>` : `<button class="add2" id="ns">+ Neues Geschäft</button>`}<button class="fin" id="ok">Fertig</button>`,
+    `<h2>Geschäfte</h2><p class="hint">Mit dem Kompass-Schalter werden die Produkte eines Geschäfts nach Gängen sortiert. Die Reihenfolge der Gänge stellst du für jedes Geschäft einzeln ein.</p>${inhalt.stores.map(s => `<div class="ar sr" data-s="${esc(s.id)}"><input value="${esc(s.name)}" aria-label="Name des Geschäfts"><button data-g="1"${s.s ? "" : ' class="off"'} aria-pressed="${s.s ? "true" : "false"}" aria-label="Nach Gängen sortieren">${ICONS.cmp}</button>${s.s ? `<button data-e="1" class="gb">Gänge ›</button>` : ""}<button data-m="x" aria-label="Geschäft löschen"${m > 1 ? "" : " disabled"}>${ICONS.x}</button></div>`).join("")}${neuesGeschaeftOffen ? `<div class="nsb"><input class="fi" id="nsn" placeholder="Name, z. B. REWE" autocomplete="off" aria-label="Name des neuen Geschäfts"><div class="chips" id="nss">${storeSug("")}</div><button class="add2" id="nsa">Hinzufügen</button></div>` : `<button class="add2" id="ns">+ Neues Geschäft</button>`}`,
   );
   if (neuesGeschaeftOffen) {
     const x = $("nsn");
@@ -105,7 +105,7 @@ function geschaefteSheet() {
 function aisleSheet(id) {
   offenesGeschaeft = id;
   const s = geschaeftMit(id);
-  if (!s) return geschaefteSheet(); /* inzwischen von jemand anderem gelöscht */
+  if (!s) return zurueck(); /* inzwischen von jemand anderem gelöscht */
   const n = s.aisles.length;
   const zeile = (a, x) => {
     const tx = splitName(a.name)[1],
@@ -121,7 +121,7 @@ function aisleSheet(id) {
     );
   };
   sheet(
-    `<h2>Gänge: ${esc(s.name)}</h2><p class="hint">So läufst du durch ${esc(s.name)}. Halte den Griff rechts und zieh den Gang an seinen Platz. Ein Tipp darauf zeigt weitere Knöpfe.</p><div id="gl">${s.aisles.map(zeile).join("")}</div><button class="add2" id="na">+ Neuen Gang hinzufügen</button><button class="add2" id="nd">Standard-Gänge ergänzen</button><button class="fin" id="back">Fertig</button>`,
+    `<h2>Gänge: ${esc(s.name)}</h2><p class="hint">So läufst du durch ${esc(s.name)}. Halte den Griff rechts und zieh den Gang an seinen Platz. Ein Tipp darauf zeigt weitere Knöpfe.</p><div id="gl">${s.aisles.map(zeile).join("")}</div><button class="add2" id="na">+ Neuen Gang hinzufügen</button><button class="add2" id="nd">Standard-Gänge ergänzen</button>`,
   );
 }
 /* Emojis eines Gangs ändern: oben fertige Sets, darunter jeden der drei Plätze einzeln */
@@ -174,8 +174,7 @@ function emoDraw() {
 /* Neuer Gang: passende Vorschläge beim Tippen, sonst ein eigener Name */
 function newAisleSheet() {
   const s = geschaeftMit(offenesGeschaeft);
-  if (!s) return geschaefteSheet();
-  if (s.aisles.length >= GRENZEN.aisles) return toast("Höchstens " + GRENZEN.aisles + " Gänge");
+  if (!s) return zurueck();
   emojisOffen = knoepfeOffen = null;
   sheet(
     `<h2>Neuer Gang</h2><p class="hint">Für ${esc(s.name)}. Du kannst ihn danach an seinen Platz ziehen.</p><input class="fi" id="ann" placeholder="Name, z. B. Käsetheke" maxlength="${GRENZEN.gangtext}" autocomplete="off" enterkeyhint="done" aria-label="Name des Gangs"><div id="ans">${aisleSug("")}</div><button class="skip" id="anx">Abbrechen</button>`,
@@ -210,7 +209,7 @@ function aisleSug(q) {
 /* Zu einem vorhandenen Gang springen, mit offenen Knöpfen zum Verschieben */
 function aisleShow(id) {
   knoepfeOffen = id;
-  aisleSheet(offenesGeschaeft);
+  zurueck();
   const z = [...$("gl").children].find(x => x.dataset.a === id);
   if (z) z.scrollIntoView({ block: "center" });
 }
@@ -233,7 +232,7 @@ function aisleAdd(n) {
   sorted(s);
   save();
   render();
-  aisleSheet(offenesGeschaeft);
+  zurueck();
   $("gl").lastElementChild.scrollIntoView({ block: "center" });
 }
 /* ---- Gang am Griff ziehen ----
@@ -366,7 +365,7 @@ function sortToggle(s) {
   if (first) s.aisles = standardGaenge();
   save();
   render();
-  if (first) aisleSheet(s.id);
+  if (first) gaengeOeffnen(s.id);
   else geschaefteSheet();
 }
 function storeDel(s) {
@@ -415,6 +414,10 @@ function aisleMove(m, id, f = `[data-m="${m}"]`) {
     g.scrollIntoView({ block: "nearest" });
   }
 }
+const gaengeOeffnen = id => {
+  emojisOffen = knoepfeOffen = null;
+  weiter(() => aisleSheet(id), geschaefteSheet);
+};
 const storeAt = b => geschaeftMit(b.closest(".sr").dataset.s);
 Object.assign(TIPP, {
   ".ob": n => {
@@ -439,7 +442,10 @@ Object.assign(TIPP, {
     closeSheet();
     coachList();
   },
-  ms: geschaefteSheet,
+  ms() {
+    neuesGeschaeftOffen = false;
+    weiter(geschaefteSheet, menuSheet);
+  },
   ns() {
     neuesGeschaeftOffen = true;
     geschaefteSheet();
@@ -448,7 +454,7 @@ Object.assign(TIPP, {
   nsa() {
     newStore($("nsn").value);
   },
-  ".e": (_, b) => aisleSheet(b.closest(".sr").dataset.s),
+  ".e": (_, b) => gaengeOeffnen(b.closest(".sr").dataset.s),
   ".g": (_, b) => {
     const s = storeAt(b);
     if (s) sortToggle(s);
@@ -463,19 +469,17 @@ Object.assign(TIPP, {
       else geschaefteSheet();
     }
   },
-  na: newAisleSheet,
-  anx() {
-    aisleSheet(offenesGeschaeft);
+  na() {
+    const s = geschaeftMit(offenesGeschaeft);
+    if (s && s.aisles.length >= GRENZEN.aisles) toast("Höchstens " + GRENZEN.aisles + " Gänge");
+    else weiter(newAisleSheet, () => aisleSheet(offenesGeschaeft));
   },
+  anx: zurueck,
   ".an": aisleAdd,
   ".ad": aisleShow,
-  back() {
-    emojisOffen = knoepfeOffen = null;
-    geschaefteSheet();
-  },
   nd() {
     const s = geschaeftMit(offenesGeschaeft);
-    if (!s) return geschaefteSheet();
+    if (!s) return zurueck();
     standardGaenge().forEach(a => {
       if (!hatGang(s, a.id) && s.aisles.length < GRENZEN.aisles) s.aisles.push(a);
     });

@@ -152,9 +152,9 @@ test("Gelernter Gang gilt für alle, auch für gerade erst Dazugekommene", async
   await anna.$("#nms").click();
   await anna.closed();
   await phone.add("Dingsbums");
-  await expect(phone.$("#sh")).toContainText("Wo findest du „Dingsbums“?");
-  await phone.$('#sh [data-q="ko"]').click();
-  await phone.closed();
+  await phone.row("Dingsbums").locator(".kw").click();
+  await phone.$('#list [data-a="ko"]').click();
+  await expect(phone.row("Dingsbums").locator(".kw")).toHaveCount(0);
   await phone.synced();
   await expect.poll(() => anna.page.evaluate(() => gangVermuten("dingsbums", inhalt.sel))).toBe("ko");
   /* Beide lernen gleichzeitig etwas anderes: nichts geht verloren */
@@ -415,18 +415,18 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
     });
     const row = k => $("gl").children[3].querySelector(k),
       open = {
-        Gänge: () => aisleSheet(id),
+        Gänge: () => gaengeOeffnen(id),
         Emojis: () => {
-          aisleSheet(id);
+          gaengeOeffnen(id);
           TIPP[".em"](0, row("[data-em]"));
         },
         Griff: () => {
-          aisleSheet(id);
+          gaengeOeffnen(id);
           TIPP[".h"](0, row("[data-h]"));
         },
         neu: () => {
-          aisleSheet(id);
-          newAisleSheet();
+          gaengeOeffnen(id);
+          TIPP.na();
         },
         Geschäfte: geschaefteSheet,
       };
@@ -445,6 +445,7 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
           emojisOffen = knoepfeOffen = null;
           neuesGeschaeftOffen = false;
           ziehEnde = 0;
+          stapel = [];
           open[o]();
           gone[g]();
           const l = [...$("sh").querySelectorAll("button:not(:disabled),input")],
@@ -841,7 +842,7 @@ test("Geschäft gleichzeitig umbenannt und umsortiert: beides bleibt", async ({ 
   await phone.$("#ms").click();
   await phone.$("#sh .sr input").fill("REWE Mitte");
   await phone.$("#sh .sr input").blur();
-  await phone.$("#ok").click();
+  await phone.$("#zu").click();
   await phone.closed();
   await phone.synced();
   await anna.page.context().unroute(/supabase\.co/, weg);

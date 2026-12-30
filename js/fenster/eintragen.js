@@ -1,27 +1,4 @@
-/* Fenster: Gang erfragen, mehrere Zeilen einfügen */
-let gangFragen = [];
-/* Ohne Katalog wäre jedes Produkt unbekannt. Kurz nach dem Start warten die Fragen deshalb, bis er geladen ist. */
-function gangFragenStellen() {
-  if (gangFragen.length && katalog.a.length && !document.body.classList.contains("so")) askNext();
-}
-/* Unbekanntes Produkt: nach dem Gang fragen */
-function askNext() {
-  while (gangFragen.length) {
-    const i = inhalt.items.find(x => x.id === gangFragen[0]),
-      s = i && geschaeftMit(geschaeftVon(i));
-    if (i && !i.x && s && s.s && !gangVon(i)) break;
-    gangFragen.shift();
-  }
-  if (!gangFragen.length) {
-    if (document.body.classList.contains("so") && /data-q=/.test($("sh").innerHTML)) closeSheet();
-    return;
-  }
-  const i = inhalt.items.find(x => x.id === gangFragen[0]),
-    s = geschaeftMit(geschaeftVon(i));
-  sheet(
-    `<h2>Wo findest du „${esc(i.n)}“?</h2><p class="hint">${esc(s.name)}: In welchem Gang liegt das Produkt? Die App merkt sich deine Wahl.</p><div class="chips">${s.aisles.map(a => `<button class="chip" data-q="${esc(a.id)}">${aisleHtml(a)}</button>`).join("")}</div><button class="skip" id="qskip">Überspringen${gangFragen.length > 1 ? ` (noch ${gangFragen.length - 1})` : ""}</button>`,
-  );
-}
+/* Fenster: mehrere Zeilen einfügen */
 /* Eingefügter Text mit mehreren Zeilen: erst zeigen, was erkannt wurde */
 let eingefuegt = [];
 function pasteSheet(l) {
@@ -56,23 +33,6 @@ function einfuegenFertig() {
   if (l.length) addAll(l);
 }
 Object.assign(TIPP, {
-  ".q": id => {
-    const i = inhalt.items.find(x => x.id === gangFragen[0]),
-      s = i && geschaeftMit(geschaeftVon(i));
-    if (s && hatGang(s, id)) {
-      i.a = id;
-      edited(i);
-      gangLernen(i, id);
-      save();
-      render();
-    }
-    gangFragen.shift();
-    askNext();
-  },
-  qskip() {
-    gangFragen.shift();
-    askNext();
-  },
   ".pi": (x, b) => {
     const p = eingefuegt[x];
     p.on = !p.on;

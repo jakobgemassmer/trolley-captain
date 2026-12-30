@@ -17,6 +17,40 @@ test("Zurück und Escape schließen Fenster, nicht die App", async ({ phone }) =
   expect(new URL(phone.page.url()).hash).toBe("#secret=" + (await phone.secret()));
 });
 
+test("Unterseiten: Pfeil, Zurück-Geste und Escape gehen eine Ebene zurück, das x schließt alles", async ({ phone }) => {
+  await phone.start();
+  const titel = phone.$("#sh .ko h2"),
+    tief = async () => {
+      await phone.$("#gear").click();
+      await phone.$("#ms").click();
+      await phone.$("[data-e]").click();
+      await phone.$("#na").click();
+      await expect(titel).toHaveText("Neuer Gang");
+    };
+  await tief();
+  await phone.$("#zr").click();
+  await expect(titel).toHaveText("Gänge: REWE");
+  await phone.page.waitForTimeout(150);
+  /* Zweimal zurück, ohne dazwischen etwas anzutippen */
+  await phone.page.goBack();
+  await expect(titel).toHaveText("Geschäfte");
+  await phone.page.goBack();
+  await expect(titel).toHaveText("Einstellungen");
+  await expect(phone.$("#zr")).toHaveCount(0);
+  await phone.page.goBack();
+  await phone.closed();
+  await expect(phone.$("#lnt")).toBeVisible();
+  await tief();
+  await phone.page.keyboard.press("Escape");
+  await expect(titel).toHaveText("Gänge: REWE");
+  await phone.$("#zu").click();
+  await phone.closed();
+  /* Danach ist auch der Verlauf wieder am Anfang */
+  await phone.page.waitForTimeout(150);
+  expect(await phone.page.evaluate(() => [eintraege, history.state && history.state.tc])).toEqual([0, null]);
+  await tief();
+});
+
 test("Wolke zeigt den Abgleich, mit rotem X ohne Verbindung", async ({ phone, server }) => {
   await phone.start();
   const cloud = phone.$("#cl"),
@@ -102,7 +136,7 @@ test("Einstellungen: Geschäfte, Name und Datenschutz an einem Ort", async ({ ph
   await phone.$("#gear").click();
   await phone.$("#ms").click();
   await expect(phone.$(".sr")).toHaveCount(2);
-  await phone.$("#ok").click();
+  await phone.$("#zu").click();
   await phone.closed();
 });
 
@@ -128,9 +162,9 @@ test("Über & Datenschutz ist auch ohne Liste erreichbar @chromium", async ({ ph
   await expect(sh).toContainText("„Liste für alle löschen“");
   await expect(sh).toContainText("Safari");
   expect(await phone.$("#sh a").evaluateAll(l => l.map(a => a.getAttribute("href")))).toEqual([mail]);
-  await phone.$("#abk").click();
+  await phone.$("#zr").click();
   await expect(sh.getByRole("heading")).toHaveText("Über & Datenschutz");
-  await phone.$("#ok").click();
+  await phone.$("#zu").click();
   await phone.closed();
   await expect(phone.$("#mk")).toBeVisible();
 });
@@ -387,9 +421,9 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Gänge ganz lesbar
   expect(
     await p.$(".gg input").evaluateAll(l => l.filter(i => i.scrollWidth > i.clientWidth + 1).map(i => i.value)),
   ).toEqual([]);
-  await p.$("#back").click();
+  await p.$("#zr").click();
   await p.$(".sr [data-g]").first().click();
-  await p.$("#ok").click();
+  await p.$("#zu").click();
   await p.closed();
   await p.page.evaluate(() => scrollTo(0, 0));
   await expect.poll(visible).toBeGreaterThanOrEqual(9);

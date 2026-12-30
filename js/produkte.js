@@ -10,8 +10,7 @@ const same = (a, b) => (clean(a) || a).toLowerCase() === (clean(b) || b).toLower
 const add = txt => addAll(aufteilen(txt).map(parse).map(alsKonserve));
 /* Produkte eintragen. l = [{n, q, o}] aus parse(), wohin = Kennung des Geschäfts */
 function addAll(l, wohin = inhalt.sel) {
-  const unklar = [],
-    schonDa = [];
+  const schonDa = [];
   let voll = false;
   l.forEach(({ n, q, o }) => {
     n = alsText(n[0].toUpperCase() + n.slice(1), GRENZEN.name);
@@ -28,9 +27,7 @@ function addAll(l, wohin = inhalt.sel) {
       schonDa.push(ergaenzen(da, q, o));
       return;
     }
-    const i = neuerEintrag(n, q, o, wohin),
-      s = geschaeftMit(wohin);
-    if (s && s.s && s.aisles.length && !i.a) unklar.push(i.id);
+    neuerEintrag(n, q, o, wohin);
   });
   save();
   if (voll) toast("Die Liste ist voll. Leere erst erledigte Produkte.", LANG);
@@ -38,10 +35,6 @@ function addAll(l, wohin = inhalt.sel) {
   render();
   const zeile = hervorgehoben && rowEl(hervorgehoben);
   if (zeile) zeile.scrollIntoView({ block: "center", behavior: "smooth" });
-  if (unklar.length) {
-    gangFragen = gangFragen.concat(unklar);
-    gangFragenStellen();
-  }
 }
 /* Steht schon auf der Liste: Menge und Notiz ergänzen. Nur eine Notiz dazu, etwa „Brot viel“, lässt die Menge, wie sie ist. */
 function ergaenzen(i, q, o) {

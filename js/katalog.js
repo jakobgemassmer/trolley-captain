@@ -54,7 +54,6 @@ async function katalogLaden() {
     katalogSetzen(await r.json());
     render();
     ersteFrage();
-    gangFragenStellen();
   } catch (e) {} /* start.js versucht es wieder, sobald Netz da ist */
 }
 /* „Ananas (Dose)“, „Kirschen im Glas“: Konserven statt Frische. Bier, Honig oder Katzenfutter bleiben, wo sie sind. */

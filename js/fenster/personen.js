@@ -57,7 +57,7 @@ function joined(l) {
     n.length ? und(n) + (n.length > 1 ? " sind" : " ist") + " jetzt dabei" : "Ein neues Gerät ist jetzt dabei",
     MITTEL,
   );
-  if (qrOn) personenSheet();
+  if (qrOn) zurueck();
 }
 /* Der Code liegt nur im Adress-Fragment (wird nie an einen Server gesendet) */
 const qrBild = url => {
@@ -136,24 +136,22 @@ $("shr").onclick = () => {
   else personenSheet();
 };
 Object.assign(TIPP, {
-  nmb() {
-    nameSheet(personenSheet);
-  },
+  nmb: () => weiter(() => nameSheet(zurueck), personenSheet),
   nmk() {
     nameSpeichern();
   },
   nms() {
     nameSpeichern(true);
   },
-  gqr: qrSheet,
+  gqr: () => weiter(qrSheet, personenSheet),
   lks() {
     shareLink();
   },
-  rnw: renewSheet,
+  rnw: () => weiter(renewSheet, personenSheet),
   rnz: renew,
-  gx: leaveSheet,
+  gx: () => weiter(leaveSheet, personenSheet),
   lvk: leaveList,
-  dl: deleteSheet,
+  dl: () => weiter(deleteSheet, personenSheet),
   dlk: deleteList,
 });
 EINGABE.nmi = TIPP.nmk;
