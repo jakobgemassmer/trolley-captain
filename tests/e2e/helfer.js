@@ -118,6 +118,13 @@ class Phone {
     return this.page.locator(s);
   }
   async open(hash = "") {
+    /* Der Tipp zum Wagen verdeckt den Anfang der Liste. Er hat einen eigenen Test. */
+    if (!this.mitTipp)
+      await this.page.addInitScript(() => {
+        try {
+          localStorage.setItem("tc-h-w", "1");
+        } catch (e) {}
+      });
     await this.page.goto("./" + hash);
     await expect(this.$("body.st #mk, #lnt:visible").first()).toBeVisible();
   }

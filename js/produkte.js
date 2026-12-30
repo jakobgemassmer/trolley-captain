@@ -198,7 +198,7 @@ function rueckgaengig(items, nurX) {
     render();
   };
 }
-/* Abhaken: bleibt drei Sekunden an seinem Platz, dann rutscht alles gemeinsam nach unten */
+/* Abhaken: bleibt kurz an seinem Platz (TAKT.abgehakt), dann rutscht alles gemeinsam nach unten */
 let hakenTimer;
 /* ---- Laufweg lernen ----
    inhalt.way je Geschäft, nur auf diesem Gerät: c = Gänge des laufenden Einkaufs in der Reihenfolge des Abhakens, ct = letzter Haken,

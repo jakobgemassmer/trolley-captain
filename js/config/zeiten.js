@@ -13,7 +13,7 @@ const TAKT = fest({
   herzschlag: 25 * SEKUNDE,
   andere: 4 * SEKUNDE, // nach dem Start: Ungesendetes der anderen Listen nachreichen
   version: STUNDE, // so oft höchstens nach einer neuen Version suchen
-  abgehakt: 3 * SEKUNDE, // Abgehaktes bleibt so lange an seinem Platz
+  abgehakt: 1.5 * SEKUNDE, // Abgehaktes bleibt so lange an seinem Platz
   lang: 500, // so lange halten zählt als langer Druck
   hervor: 1.8 * SEKUNDE, // neu Eingetragenes so lange hervorheben
   bildschirm: 20 * MINUTE, // Bildschirm anlassen ohne weiteren Haken

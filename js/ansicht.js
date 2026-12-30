@@ -248,6 +248,7 @@ function render() {
   $("list").innerHTML = listeHtml(v);
   wischen = null; /* begonnenes Wischen gehört zu einer Zeile, die es nicht mehr gibt */
   if (fokus) fokus();
+  coachWagen();
 }
 const rowEl = id => [...$("list").querySelectorAll(".sw")].find(x => x.dataset.id === id) || null;
 const spaeterZeichnen = () =>
@@ -315,20 +316,33 @@ function vorschlaegeZeigen() {
 const hinweisGesehen = k => speicher.get(SPEICHERNAMEN.hinweis + k) === "1";
 function coachDone(k) {
   speicher.set(SPEICHERNAMEN.hinweis + k, "1");
-  $({ l: "co", q: "cq", p: "cp" }[k]).hidden = true;
+  $({ l: "co", q: "cq", p: "cp", w: "cw" }[k]).hidden = true;
+  coachWagen();
 }
 function coachOff() {
-  $("co").hidden = true;
+  $("co").hidden = $("cw").hidden = true;
+}
+/* Tipp zum Einkaufsmodus, sobald das erste Produkt auf der Liste steht. Wartet, bis kein anderer Hinweis und kein Fenster offen ist. */
+function coachWagen() {
+  $("cw").hidden =
+    !liste ||
+    einkaufsmodus ||
+    hinweisGesehen("w") ||
+    fensterOffen() ||
+    ["co", "cq", "cp"].some(k => !$(k).hidden) ||
+    !inhalt.items.some(i => !i.x);
 }
 function coachList() {
-  if (!(NEWVER || CNEW) || !liste || hinweisGesehen("l") || inhalt.ob || fensterOffen()) return;
+  if (!(NEWVER || CNEW) || !liste || hinweisGesehen("l") || inhalt.ob || fensterOffen()) return coachWagen();
   $("coh").textContent = NEWVER ? "Neu: mehrere Listen" : "Das ist deine erste Liste";
   $("cot").textContent =
     "Tippe auf den Namen, um ihn zu ändern oder weitere Listen anzulegen. Jede Liste kannst du mit anderen Personen teilen.";
   $("co").hidden = false;
+  coachWagen();
 }
 function coachQty() {
   if (liste && !hinweisGesehen("q")) $("cq").hidden = false;
+  coachWagen();
 }
 const produktAus = t => {
   const r = t.closest(".sw");
@@ -344,8 +358,9 @@ const aufklappen = (id, waehlen = false) => {
   if (!r) return;
   r.lastElementChild.classList.add("neu"); /* nur beim Öffnen einblenden, nicht bei jedem Neuzeichnen */
   const q = r.getBoundingClientRect(),
-    u = document.querySelector(".bar").getBoundingClientRect().top - 10;
-  if (q.bottom > u) scrollBy({ top: Math.min(q.bottom - u, q.top - 10), behavior: "smooth" });
+    u = document.querySelector(".bar").getBoundingClientRect().top - 10,
+    o = Math.max(document.querySelector("header").getBoundingClientRect().bottom, 0) + 10;
+  if (q.bottom > u) scrollBy({ top: Math.min(q.bottom - u, q.top - o), behavior: "smooth" });
 };
 /* Knöpfe in der Liste: „xf“ = Knopf mit dieser id, „.a“ = Knopf mit data-a="…". i = Produkt der Zeile, w = Wert von data-… */
 const imWagen = () => sichtbare().filter(i => i.d && !geradeAbgehakt.has(i.id));
@@ -697,7 +712,8 @@ const eintragen = () => {
     coachDone("q");
     add(v);
     /* Wer schon einiges eingetragen hat, erfährt einmal vom langen Druck */
-    if (!erstes && !hinweisGesehen("p") && inhalt.items.filter(i => !i.x && !i.d).length > 5) $("cp").hidden = false;
+    if (!erstes && $("cw").hidden && !hinweisGesehen("p") && inhalt.items.filter(i => !i.x && !i.d).length > 5)
+      $("cp").hidden = false;
     $("in").value = "";
     $("in").focus();
     vorschlaegeZeigen();
@@ -712,5 +728,6 @@ $("cl").onclick = () =>
 $("cok").onclick = () => coachDone("l");
 $("cqk").onclick = () => coachDone("q");
 $("cpk").onclick = () => coachDone("p");
+$("cwk").onclick = () => coachDone("w");
 /* Plus gedrückt halten: Vorlagen und Rezepte */
 langDruecken(document.querySelector(".ir"), "#add", () => rezepteOeffnen());

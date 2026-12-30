@@ -65,6 +65,7 @@ function einkaufsmodusSetzen(an) {
   groesseZeigen();
 }
 $("wg").onclick = () => {
+  coachDone("w");
   einkaufsmodusSetzen(!einkaufsmodus);
   render();
   if (!einkaufsmodus) return toast("Einkaufsmodus aus");

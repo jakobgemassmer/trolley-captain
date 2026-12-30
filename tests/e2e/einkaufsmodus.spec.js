@@ -134,3 +134,49 @@ test("Schnellstart über das Symbol der App", async ({ phone }) => {
   await phone.page.goto("./?start=neu");
   await expect(phone.$("#mk")).toBeVisible();
 });
+
+test("Kopf bleibt beim Scrollen stehen, nur im Einkaufsmodus nicht", async ({ phone }) => {
+  await phone.start();
+  await phone.page.evaluate(() => addAll(Array.from({ length: 40 }, (_, x) => parse("Ding Nummer" + "x".repeat(x)))));
+  const oben = () =>
+      phone.page.evaluate(() => Math.round(document.querySelector("header").getBoundingClientRect().top)),
+    runter = () => phone.page.evaluate(() => scrollTo(0, 900));
+  await runter();
+  expect(await oben()).toBe(0);
+  await phone.$("#ln").click();
+  await phone.$("#zu").click();
+  await phone.closed();
+  await phone.$("#wg").click();
+  await runter();
+  expect(await oben()).toBeLessThan(-100);
+});
+
+test("Tipp zum Wagen kommt mit dem ersten Produkt, einmal und nach dem ersten Hinweis", async ({ phone }) => {
+  phone.mitTipp = true;
+  await phone.start();
+  const tipp = phone.$("#cw");
+  await expect(tipp).toBeHidden();
+  await phone.add("Milch");
+  await expect(tipp).toBeVisible();
+  /* Ein Fenster verdeckt ihn, danach ist er wieder da, auch nach einem Neustart */
+  await phone.$("#gear").click();
+  await expect(tipp).toBeHidden();
+  await phone.$("#zu").click();
+  await expect(tipp).toBeVisible();
+  await phone.page.reload();
+  await expect(tipp).toBeVisible();
+  await phone.$("#cwk").click();
+  await expect(tipp).toBeHidden();
+  await phone.page.reload();
+  await phone.has("Milch");
+  await expect(tipp).toBeHidden();
+  /* Wer den Wagen schon gefunden hat, braucht ihn nicht */
+  await phone.page.evaluate(() => {
+    speicher.del(SPEICHERNAMEN.hinweis + "w");
+    render();
+  });
+  await expect(tipp).toBeVisible();
+  await phone.$("#wg").click();
+  await phone.$("#wg").click();
+  await expect(tipp).toBeHidden();
+});
