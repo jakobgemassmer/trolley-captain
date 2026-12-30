@@ -2,7 +2,7 @@
 const { name: AUTOR, mail: MAIL, repo: REPO } = KONTAKT;
 function menuSheet() {
   sheet(
-    `<h2>Einstellungen</h2>${zeile("ms", ICONS.shop, "Geschäfte und Gänge", inhalt.stores.map(s => s.name).join(", "))}${zeile("mn", ICONS.me, "Dein Name", meinName || "Noch kein Name")}${liste ? zeile("mv", ICONS.mv, "Auf neues Gerät mitnehmen", lists().length > 1 ? "Alle " + lists().length + " Listen auf einmal" : "Mit QR-Code oder Link") : ""}${STANDALONE ? "" : zeile("inst", ICONS.dl, "Als App installieren", "Auch ohne Netz nutzen")}${zeile("ab", ICONS.lock, "Über & Datenschutz", "Was gespeichert wird")}<div class="nb" role="radiogroup" aria-label="Farben">${Object.keys(
+    `<h2>Einstellungen</h2>${zeile("ms", ICONS.shop, "Geschäfte und Kategorien", inhalt.stores.map(s => s.name).join(", "))}${zeile("mn", ICONS.me, "Dein Name", meinName || "Noch kein Name")}${liste ? zeile("mv", ICONS.mv, "Auf neues Gerät mitnehmen", lists().length > 1 ? "Alle " + lists().length + " Listen auf einmal" : "Mit QR-Code oder Link") : ""}${STANDALONE ? "" : zeile("inst", ICONS.dl, "Als App installieren", "Auch ohne Netz nutzen")}${zeile("ab", ICONS.lock, "Über & Datenschutz", "Was gespeichert wird")}<div class="nb" role="radiogroup" aria-label="Farben">${Object.keys(
       FARBEN,
     )
       .map(f => `<button role="radio" aria-checked="${f === farbenLesen()}" data-farbe="${f}">${FARBEN[f]}</button>`)
@@ -64,7 +64,7 @@ function privacySheet() {
       ) +
       t(
         "Abgleich",
-        "Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Gezählt wird, wie viele neue Listen es je Stunde gibt, ohne Bezug zu dir. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Geschäfte, Gänge und die gelernte Zuordnung der Produkte werden verschlüsselt gespeichert. Dein Laufweg und wie oft du etwas kaufst, bleiben auf deinem Gerät.",
+        "Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Gezählt wird, wie viele neue Listen es je Stunde gibt, ohne Bezug zu dir. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Geschäfte, Kategorien und die gelernte Zuordnung der Produkte werden verschlüsselt gespeichert. Dein Laufweg und wie oft du etwas kaufst, bleiben auf deinem Gerät.",
       ) +
       t(
         "Neues Gerät",

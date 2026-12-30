@@ -108,7 +108,7 @@ function renewSheet() {
   const e = entry(aktuell),
     nm = others(inhalt, e).map(p => p.n || "Ohne Namen");
   sheet(
-    `<h2>Zugang zu „${esc(lname(e))}“ erneuern?</h2><p class="hint">Der alte Link und QR-Code gelten danach nicht mehr. Produkte, Geschäfte und Gänge bleiben. ${nm.length ? `${esc(und(nm))} ${nm.length > 1 ? "brauchen" : "braucht"} eine neue Einladung.` : "Alle anderen brauchen eine neue Einladung."}</p>` +
+    `<h2>Zugang zu „${esc(lname(e))}“ erneuern?</h2><p class="hint">Der alte Link und QR-Code gelten danach nicht mehr. Produkte, Geschäfte und Kategorien bleiben. ${nm.length ? `${esc(und(nm))} ${nm.length > 1 ? "brauchen" : "braucht"} eine neue Einladung.` : "Alle anderen brauchen eine neue Einladung."}</p>` +
       `<button class="fin m0" id="rnz">Zugang erneuern</button><button class="skip" id="qok">Abbrechen</button>`,
   );
 }

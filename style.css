@@ -420,88 +420,37 @@ h3 button {
   font-weight: 700;
   letter-spacing: -0.01em;
 }
-/* Gruppe: links das Zeichen des Gangs, rechts die Produkte */
+/* Kategorie: Emoji und Name über ihren Produkten */
 .gp {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  gap: 0 8px;
-  margin-bottom: 7px;
+  margin-bottom: 9px;
 }
-.gp h3 {
-  margin: 0 0 5px;
-  display: block;
-  border-right: 2px solid var(--line);
+.gp h3.gn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 8px 4px;
+  font-size: 0.86rem;
+  font-weight: 650;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--mut);
 }
-h3 .gs {
-  display: block;
-  width: 100%;
-  height: 46px;
-  min-height: 0;
-  padding: 0;
-  margin: 0;
-}
-.gs .tri {
-  margin-left: 1px;
-}
-/* Die Emojis eines Gangs: drei passen auf denselben Platz wie eins */
-.tri,
-h3 .tri {
-  position: relative;
+.em {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 26px;
-  padding: 0;
-  background: none;
-  font-size: 1.15rem;
+  font-style: normal;
   font-weight: 400;
   line-height: 1;
-  letter-spacing: 0;
 }
-.tri i {
-  font-style: normal;
+.gn .em {
+  font-size: 1.1rem;
 }
 .bild {
   display: block;
   margin: auto;
 }
-.em2 i,
-.em3 i {
-  position: absolute;
-  font-size: 0.86rem;
-}
-.em2 i:nth-child(1) {
-  top: 0;
-  left: 0;
-}
-.em2 i:nth-child(2) {
-  bottom: 0;
-  right: 0;
-}
-.em3 i:nth-child(1) {
-  top: 0;
-  left: 8px;
-}
-.em3 i:nth-child(2) {
-  bottom: 0;
-  left: 0;
-}
-.em3 i:nth-child(3) {
-  bottom: 0;
-  right: 0;
-}
-.chip:has(.tri) {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding-left: 10px;
-}
-.gn {
-  margin: 3px 4px 4px;
-  font-size: 0.8rem;
-  font-weight: 650;
-  color: var(--mut);
+.chip:has(.em) {
+  gap: 6px;
+  padding-left: 12px;
 }
 .sw {
   position: relative;
@@ -621,9 +570,9 @@ h3 .tri {
   border-radius: 17px;
   font-size: 0.86rem;
 }
-.ex .chip:has(.tri) {
-  gap: 4px;
-  padding-left: 7px;
+.ex .chip:has(.em) {
+  gap: 5px;
+  padding-left: 9px;
 }
 /* Trotzdem gut zu treffen */
 .ex .chip::after {
@@ -1298,8 +1247,9 @@ h3 .tri {
 .gg input {
   padding: 0 8px;
 }
-.gg button.em {
+.gg button.ez {
   width: 44px;
+  font-size: 1.35rem;
 }
 /* Griff zum Ziehen und die Knöpfe dahinter */
 .ar button.hd {
@@ -1350,15 +1300,6 @@ h3 .tri {
 }
 .ar button[data-m="x"] {
   color: var(--dan);
-}
-.ar button[data-g] {
-  background: var(--acc2);
-  color: var(--acc);
-}
-.ar button[data-g].off {
-  background: var(--raise);
-  color: var(--mut);
-  opacity: 1;
 }
 .ar button.gb {
   width: auto;
@@ -1630,15 +1571,6 @@ body.st #start {
   display: inline-flex;
   align-items: center;
 }
-.nsb {
-  margin-top: 6px;
-}
-.nsb .chips {
-  margin: 4px 0 6px;
-}
-.sc {
-  min-height: 44px;
-}
 /* Unauffälliger Knopf, etwa „Später“ oder „Überspringen“ */
 .skip {
   display: block;
@@ -1651,11 +1583,118 @@ body.st #start {
   font-weight: 600;
   margin-top: 4px;
 }
-/* Emoji-Auswahl für Gänge */
-.ar button.em {
+/* Geschäft: Zeile in der Übersicht, Name und Typ auf seiner Seite */
+.ar button.lad {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  min-height: 52px;
+  display: block;
+  padding: 7px 14px;
+  text-align: left;
+  font: inherit;
+}
+.lad b,
+.lad small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lad b {
+  font-weight: 650;
+}
+.lad small {
+  color: var(--mut);
+  font-size: 0.82rem;
+}
+.lna {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+.lna b {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lna .ic {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  color: var(--mut);
+}
+.lty {
+  margin-bottom: 16px;
+}
+.lty span {
+  flex: 1;
+  padding-left: 2px;
+}
+/* Typ wählen: vier Felder je Zeile, zum Scrollen. „Ohne Kategorien“ steht extra darunter */
+.tyg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 15.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.tyg button,
+.tyo {
+  border: 0;
+  border-radius: 12px;
+  background: var(--raise);
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.15;
+}
+.tyg button {
+  min-height: 68px;
+  padding: 7px 2px;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+.tyg i {
+  display: block;
+  margin-bottom: 4px;
+  font-style: normal;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.tyo {
+  display: block;
+  width: calc(100% - 4px);
+  min-height: 44px;
+  margin: 8px 2px 10px;
+  background: none;
+  border: 1.5px dashed var(--ring);
+}
+.tyg [aria-pressed="true"],
+.tyo[aria-pressed="true"] {
+  background: var(--acc2);
+  color: var(--acc);
+  font-weight: 650;
+  box-shadow: inset 0 0 0 2px var(--acc);
+}
+#nst .hint {
+  margin-bottom: 0;
+}
+/* Emoji-Auswahl für Kategorien */
+.ar button.ez {
   background: var(--raise);
 }
-.ar button.em.on {
+.ar button.ez.on {
   background: var(--acc2);
   box-shadow: 0 0 0 2px var(--acc);
 }
@@ -1673,23 +1712,6 @@ body.st #start {
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
-.emg .set {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.emg .set button {
-  width: 52px;
-  height: 48px;
-  background: var(--card);
-  border: 1.5px solid var(--line);
-  display: grid;
-  place-items: center;
-}
-.emg .set button.on {
-  border-color: var(--acc);
-  background: var(--acc2);
-}
 .emg .all {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
@@ -1706,6 +1728,7 @@ body.st #start {
   font-size: 1.4rem;
   line-height: 1;
 }
+.emg button.on,
 .emg button:active {
   background: var(--acc2);
 }

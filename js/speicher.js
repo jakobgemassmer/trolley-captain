@@ -29,11 +29,19 @@ const edited = i => {
   },
   sorted = s => {
     s.t = s.at = newer(s.t);
-  };
-const newStoreRow = name => {
+  },
+  /* Reihenfolge der Geschäfte geändert: Jedes, das jetzt woanders steht, merkt sich seinen Platz */
+  plaetze = l =>
+    l.forEach((s, p) => {
+      if (s.p === p) return;
+      s.p = p;
+      s.t = s.pt = newer(s.t);
+    });
+/* ty = Geschäftstyp, sonst erkennt ihn die App am Namen. Ohne Katalog (erster Start ohne Netz) kommen die Kategorien später dazu. */
+const newStoreRow = (name, ty = typVermuten(name) || "supermarkt") => {
   const t = now(),
-    aisles = startGaenge(name);
-  return { id: uid(), name, s: aisles.length ? 1 : 0, aisles, t, nt: t, at: t };
+    aisles = kategorienVon(ty);
+  return { id: uid(), name, s: aisles.length ? 1 : 0, aisles, t, nt: t, at: t, ...(katalog.a.length ? { ty } : {}) };
 };
 /* Speicher des Browsers. Ist er voll oder gesperrt, läuft die App trotzdem weiter. */
 const speicher = {
@@ -114,7 +122,7 @@ function migrate(j) {
   if (!Array.isArray(j.items)) j.items = [];
   if (!Array.isArray(j.stores)) j.stores = platzhalterGeschaeft();
   if (!j.v || j.v < 4) {
-    const ga = Array.isArray(j.aisles) ? j.aisles : standardGaenge();
+    const ga = Array.isArray(j.aisles) ? j.aisles : ALTE_GAENGE.map(([id, name]) => ({ id, name }));
     j.stores.forEach(s => {
       s.aisles = s.s ? ga.map(a => ({ ...a })) : [];
     });
@@ -173,6 +181,7 @@ function aufbereiten(j) {
       R.stores.push(g);
     }
   });
+  geschaefteOrdnen(R.stores);
   if (!R.stores.length) R.stores = platzhalterGeschaeft();
   /* Löschvermerke zuletzt: Passt nicht alles hinein, fallen zuerst sie weg */
   const all = (Array.isArray(j.items) ? j.items : []).filter(isObj);
@@ -424,6 +433,7 @@ function vereinen(inhalt, o, y) {
     if (da) geschaeftMischen(da, s);
     else if (!(inhalt.gone[s.id] >= s.t) && s.t) inhalt.stores.push(s);
   });
+  geschaefteOrdnen(inhalt.stores);
   inhalt.stores.filter(s => inhalt.gone[s.id] >= s.t).forEach(s => cutStore(s.id, inhalt));
   if (inhalt.stores.length > 1 && geschaeftMit("sm", inhalt) && !geschaeftMit("sm", inhalt).t)
     cutStore("sm", inhalt); /* Platzhalter */

@@ -78,7 +78,6 @@ const ICONS = {
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   left: svg('<path d="M15 5l-7 7 7 7"/>'),
   grip: svg('<path d="M5 9h14M5 15h14"/>'),
-  cmp: svg('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'),
   shop: svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),
   me: svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/>'),
   dl: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
@@ -94,16 +93,21 @@ const ICONS = {
     '<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>',
   ),
 };
-/* aufgeklappt = aufgeklapptes Produkt, gangWahl = Gang-Auswahl darin offen, geradeAbgehakt = gerade abgehakt (bleibt noch kurz stehen), hervorgehoben = kurz hervorheben */
+/* aufgeklappt = aufgeklapptes Produkt, gangWahl = Auswahl der Kategorie darin offen, geradeAbgehakt = gerade abgehakt (bleibt noch kurz stehen), hervorgehoben = kurz hervorheben */
 let aufgeklappt = null,
   gangWahl = false,
   hervorgehoben = null,
   zeichnenFaellig = false;
 const geradeAbgehakt = new Set();
 /* Unbekanntes steht unter „Sonstiges“. Statt nachzufragen, bietet die Zeile die Auswahl an. */
-const ohneGang = i => !i.d && katalog.a.length > 0 && !!geschaeftMit(geschaeftVon(i)).s && !gangVon(i);
+const ohneGang = i =>
+  !i.d &&
+  katalog.a.length > 0 &&
+  !!geschaeftMit(geschaeftVon(i)).s &&
+  !gangVon(i) &&
+  geschaeftMit(geschaeftVon(i)).aisles.length > 2;
 const zeileHtml = i =>
-  `<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true">Löschen</div><div class="it${i.d ? " d" : ""}${hervorgehoben === i.id ? " hi" : ""}"><button class="ck" role="checkbox" aria-checked="${i.d ? "true" : "false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d && inhalt.view === "all" && !geradeAbgehakt.has(i.id) ? `<small> · ${esc(geschaeftMit(geschaeftVon(i)).name)}</small>` : ""}${i.o ? `<small class="nt">${esc(i.o)}</small>` : ""}${ohneGang(i) ? `<button class="kw">Gang wählen</button>` : ""}</span>${i.q ? `<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>` : ""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${aufgeklappt === i.id}">${ICONS.more}</button></div>${aufgeklappt === i.id ? produktHtml(i) : ""}</div>`;
+  `<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true">Löschen</div><div class="it${i.d ? " d" : ""}${hervorgehoben === i.id ? " hi" : ""}"><button class="ck" role="checkbox" aria-checked="${i.d ? "true" : "false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d && inhalt.view === "all" && !geradeAbgehakt.has(i.id) ? `<small> · ${esc(geschaeftMit(geschaeftVon(i)).name)}</small>` : ""}${i.o ? `<small class="nt">${esc(i.o)}</small>` : ""}${ohneGang(i) ? `<button class="kw">Kategorie wählen</button>` : ""}</span>${i.q ? `<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>` : ""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${aufgeklappt === i.id}">${ICONS.more}</button></div>${aufgeklappt === i.id ? produktHtml(i) : ""}</div>`;
 function produktHtml(i) {
   const s = geschaeftMit(geschaeftVon(i)),
     g = gangVon(i),
@@ -122,40 +126,33 @@ function produktHtml(i) {
       ? `<p class="fl">Geschäft</p><div class="chips">${inhalt.stores.map(x => `<button class="chip${x.id === s.id ? " on" : ""}" data-s="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`
       : "") +
     (s.s
-      ? `<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${gangWahl ? s.aisles.map(x => `<button class="chip${x.id === g ? " on" : ""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join("") : `<button class="chip on" id="xg">${aisleHtml(a || { id: "so", name: TEXTE.rest })}</button><button class="chip" id="xg2">Ändern</button>`}</div>`
+      ? `<p class="fl">Kategorie in ${esc(s.name)}</p><div class="chips">${gangWahl ? s.aisles.map(x => `<button class="chip${x.id === g ? " on" : ""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join("") : `<button class="chip on" id="xg">${aisleHtml(a || SONSTIGES)}</button><button class="chip" id="xg2">Ändern</button>`}</div>`
       : "") +
     `<div class="exb"><button class="del" id="xd">Löschen</button><button class="fin" id="xf">Fertig</button></div></div>`
   );
 }
 const anzahlOffen = l => l.filter(i => !i.d).length;
-/* Gruppe mit den Emojis des Gangs links, bei sortierten Geschäften (named) mit seinem Namen darüber. Ein Tipp auf die Emojis nennt ihn. */
-function gruppeHtml(id, name, l, e, named) {
-  const n = esc(splitName(name)[1] || name);
-  return `<div class="gp"><h3><button class="gs" data-gn="${n}" aria-label="${n}">${signHtml(aisleSign(id, name, e))}</button></h3><div>${named ? `<p class="gn" aria-hidden="true">${n}</p>` : ""}${l.map(zeileHtml).join("")}</div></div>`;
-}
+/* Kategorie mit ihrem Emoji und Namen, darunter die Produkte */
+const gruppeHtml = (a, l) => `<div class="gp"><h3 class="gn">${aisleHtml(a)}</h3>${l.map(zeileHtml).join("")}</div>`;
+const SONSTIGES = { id: "so", name: TEXTE.rest };
+const eingetragen = i => i.e || i.ct;
 function gruppenHtml(s, l) {
+  /* Ohne Kategorien: eine schlichte Liste, Neues steht oben */
+  if (!s.s)
+    return [...l]
+      .reverse()
+      .sort((a, b) => eingetragen(b) - eingetragen(a))
+      .map(zeileHtml)
+      .join("");
+  const g = new Map(l.map(i => [i, gangVon(i)])),
+    so = s.aisles.find(a => a.id === "so");
   let h = "";
-  if (s.s) {
-    const g = new Map(l.map(i => [i, gangVon(i)]));
-    s.aisles.forEach(a => {
-      const x = l.filter(i => g.get(i) === a.id);
-      if (x.length) h += gruppeHtml(a.id, a.name, x, a.e, true);
-    });
-    const r = l.filter(i => !g.get(i));
-    if (r.length) h += gruppeHtml("so", TEXTE.rest, r, "", true);
-    return h;
-  }
-  /* Ohne Sortierung bleibt die Reihenfolge. Nur was ohnehin untereinander steht und zusammengehört, teilt sich ein Zeichen. */
-  for (let x = 0; x < l.length;) {
-    const g = i => katalogGang(clean(i.n)) || "so",
-      id = g(l[x]),
-      d = katalog.a.find(y => y[0] === id);
-    let y = x + 1;
-    while (y < l.length && g(l[y]) === id) y++;
-    h += gruppeHtml(id, d ? d[1] + " " + d[2] : TEXTE.rest, l.slice(x, y));
-    x = y;
-  }
-  return h;
+  s.aisles.forEach(a => {
+    const x = l.filter(i => (g.get(i) || (so ? "so" : "")) === a.id);
+    if (x.length) h += gruppeHtml(a, x);
+  });
+  const r = so ? [] : l.filter(i => !g.get(i));
+  return h + (r.length ? gruppeHtml(SONSTIGES, r) : "");
 }
 /* Karten über der Liste */
 function wiederEinkaufenHtml() {
@@ -333,7 +330,7 @@ const produktAus = t => {
   const r = t.closest(".sw");
   return r ? inhalt.items.find(x => x.id === r.dataset.id && !x.x) : null;
 };
-/* waehlen = gleich mit der Auswahl des Gangs */
+/* waehlen = gleich mit der Auswahl der Kategorie */
 const aufklappen = (id, waehlen = false) => {
   aufgeklappt = aufgeklappt === id && !waehlen ? null : id;
   gangWahl = waehlen;
@@ -378,7 +375,6 @@ const LISTE_TIPP = {
     const x = wiederEinkaufen().find(x => x.k === k);
     if (x) addAll([{ n: x.n, q: "", o: "" }], x.s);
   },
-  ".gn": (_, name) => toast(name),
 };
 /* Nur mit einem Produkt dazu */
 const PRODUKT_TIPP = {

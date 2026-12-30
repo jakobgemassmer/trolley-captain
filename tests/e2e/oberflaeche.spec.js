@@ -23,13 +23,13 @@ test("Unterseiten: Pfeil, Zurück-Geste und Escape gehen eine Ebene zurück, das
     tief = async () => {
       await phone.$("#gear").click();
       await phone.$("#ms").click();
-      await phone.$("[data-e]").click();
+      await phone.$(".lad").click();
       await phone.$("#na").click();
-      await expect(titel).toHaveText("Neuer Gang");
+      await expect(titel).toHaveText("Neue Kategorie");
     };
   await tief();
   await phone.$("#zr").click();
-  await expect(titel).toHaveText("Gänge: REWE");
+  await expect(titel).toHaveText("Geschäft");
   await phone.page.waitForTimeout(150);
   /* Zweimal zurück, ohne dazwischen etwas anzutippen */
   await phone.page.goBack();
@@ -42,7 +42,7 @@ test("Unterseiten: Pfeil, Zurück-Geste und Escape gehen eine Ebene zurück, das
   await expect(phone.$("#lnt")).toBeVisible();
   await tief();
   await phone.page.keyboard.press("Escape");
-  await expect(titel).toHaveText("Gänge: REWE");
+  await expect(titel).toHaveText("Geschäft");
   await phone.$("#zu").click();
   await phone.closed();
   /* Danach ist auch der Verlauf wieder am Anfang */
@@ -77,10 +77,11 @@ test("Geschäft löschen ist umkehrbar", async ({ phone }) => {
   await phone.start(["REWE", "dm"]);
   await phone.$("#gear").click();
   await phone.$("#ms").click();
-  await phone.$('.sr [data-m="x"]').nth(1).click();
-  await expect(phone.$(".sr")).toHaveCount(1);
+  await phone.$(".gw .hd").nth(1).click();
+  await phone.$('.gw [data-m="x"]').click();
+  await expect(phone.$(".lad")).toHaveCount(1);
   await phone.$("#ts button").click();
-  await expect(phone.$(".sr")).toHaveCount(2);
+  await expect(phone.$(".lad")).toHaveCount(2);
 });
 
 for (const [name, o] of [
@@ -135,7 +136,7 @@ test("Einstellungen: Geschäfte, Name und Datenschutz an einem Ort", async ({ ph
   await phone.closed();
   await phone.$("#gear").click();
   await phone.$("#ms").click();
-  await expect(phone.$(".sr")).toHaveCount(2);
+  await expect(phone.$(".lad")).toHaveCount(2);
   await phone.$("#zu").click();
   await phone.closed();
 });
@@ -383,7 +384,7 @@ test("Ohne Kamera-Erlaubnis bleibt das Einfügen des Links", async ({ phone }) =
   await expect(phone.$("#lk")).toBeVisible();
 });
 
-test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Gänge ganz lesbar, kein Zoom auf dem iPhone", async ({
+test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Kategorien ganz lesbar, kein Zoom auf dem iPhone", async ({
   newPhone,
 }) => {
   const p = await newPhone({ viewport: { width: 390, height: 800 } });
@@ -398,7 +399,7 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Gänge ganz lesbar
       const y = document.querySelector(".bar").getBoundingClientRect().top;
       return [...document.querySelectorAll("#list .sw")].filter(e => e.getBoundingClientRect().bottom <= y).length;
     });
-  /* Mit den Namen der Gänge passt etwas weniger ins Bild */
+  /* Mit den Namen der Kategorien passt etwas weniger ins Bild */
   await expect.poll(visible).toBeGreaterThanOrEqual(8);
   for (const s of ["#list .it", "#list .mo", "#gear", "#shr", "#add"])
     expect((await p.$(s).first().boundingBox()).height, s).toBeGreaterThanOrEqual(44);
@@ -415,14 +416,17 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Gänge ganz lesbar
   await p.$("#gear").click();
   await p.$("#ms").click();
   expect(await inputs()).toEqual([]);
-  await p.$(".sr [data-e]").first().click();
+  await p.$(".lad").first().click();
   await expect(p.$(".gg input").first()).toBeVisible();
   expect(await inputs()).toEqual([]);
   expect(
     await p.$(".gg input").evaluateAll(l => l.filter(i => i.scrollWidth > i.clientWidth + 1).map(i => i.value)),
   ).toEqual([]);
   await p.$("#zr").click();
-  await p.$(".sr [data-g]").first().click();
+  await p.page.evaluate(() => {
+    offenesGeschaeft = inhalt.stores[0].id;
+    typSetzen("-");
+  });
   await p.$("#zu").click();
   await p.closed();
   await p.page.evaluate(() => scrollTo(0, 0));
@@ -499,7 +503,7 @@ for (const scheme of ["light", "dark"])
     await p.page.evaluate(() => {
       const s = inhalt.stores[0];
       s.s = 1;
-      s.aisles = standardGaenge();
+      s.aisles = kategorienVon("supermarkt");
       sorted(s);
       save();
       render();
@@ -544,7 +548,11 @@ for (const scheme of ["light", "dark"])
       "aboutSheet()",
       "privacySheet()",
       "geschaefteSheet()",
-      "aisleSheet(inhalt.stores[0].id)",
+      "ladenSheet(inhalt.stores[0].id)",
+      "TIPP.lnb()",
+      "typSheet()",
+      "neuesGeschaeftSheet()",
+      "ladenSheet(inhalt.stores[0].id)",
       'TIPP[".em"](0,$("gl").querySelector("[data-em]"))',
       'TIPP[".h"](0,$("gl").querySelector("[data-h]"))',
       "newAisleSheet()",

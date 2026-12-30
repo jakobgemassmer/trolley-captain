@@ -44,23 +44,11 @@ function splitName(n) {
   return m ? [m[1], n.slice(m[0].length)] : ["", n || ""];
 }
 
-/* Emojis eines Gangs: höchstens drei, durch Leerzeichen getrennt, sonst "" */
-const emojisPruefen = x => {
-  const l = typeof x === "string" && x.length < 60 ? x.split(" ") : [];
-  return l.length < 4 &&
-    l.every(e => {
-      const m = EMOJI_VORN.exec(e);
-      return m && m[1] === e;
-    })
-    ? l.join(" ")
-    : "";
-};
-/* Ein Gang aus fremden Daten, oder null */
-function gang(id, name, e) {
+/* Eine Kategorie aus fremden Daten, oder null. Bis Version 4 der Zeile stand hinter dem Namen noch eine Dreiergruppe Emojis. */
+function gang(id, name) {
   id = alsKennung(id);
   name = alsText(name, GRENZEN.aname);
-  e = emojisPruefen(e);
-  return id && name ? { id, name, ...(e ? { e } : {}) } : null;
+  return id && name ? { id, name } : null;
 }
 
 /* Zeiten für Teile einer Zeile (Angaben, Haken, Name, Gänge). Ältere Versionen schreiben nur t, dann gilt es für alle. */
@@ -94,7 +82,8 @@ function produkt(id, r) {
   if (e) i.e = e;
   return i;
 }
-/* Ein Geschäft, oder null: s = nach Gängen sortiert, t/nt/at = Zeiten, siehe geschaeftMischen() */
+/* Ein Geschäft, oder null: s = hat Kategorien, ty = Geschäftstyp (js/kategorien.js), p = Platz in der Reihenfolge,
+   t/nt/at/pt = Zeiten, siehe geschaeftMischen() */
 function geschaeft(id, r) {
   id = alsKennung(id);
   const name = alsText(r.name, GRENZEN.sname),
@@ -103,13 +92,20 @@ function geschaeft(id, r) {
     seen = new Set();
   if (!id || !name) return null;
   (Array.isArray(r.aisles) ? r.aisles : []).slice(0, GRENZEN.aisles).forEach(a => {
-    const g = isObj(a) && gang(a.id, a.name, a.e);
+    const g = isObj(a) && gang(a.id, a.name);
     if (g && !seen.has(g.id)) {
       seen.add(g.id);
       aisles.push(g);
     }
   });
-  return { id, name, s: r.s ? 1 : 0, aisles, t, nt: zeit(r.nt, t), at: zeit(r.at, t) };
+  const g = { id, name, s: r.s ? 1 : 0, aisles, t, nt: zeit(r.nt, t), at: zeit(r.at, t) },
+    ty = typeof r.ty === "string" && /^(?:-|[a-z]{1,20})$/.test(r.ty) ? r.ty : "";
+  if (ty) g.ty = ty;
+  if (Number.isInteger(r.p) && r.p >= 0 && r.p < 1000 && r.pt) {
+    g.p = r.p;
+    g.pt = zeit(r.pt, t);
+  }
+  return g;
 }
 
 /* ---- Produkt von einem anderen Gerät übernehmen ----
@@ -148,11 +144,13 @@ function produktMischen(o, r) {
 }
 /* Neue Zeit der Zeile. own = hier ist etwas neuer als dort, neu = von dort kam etwas dazu */
 const neueZeilenzeit = (o, r, own, neu) => (r.t >= o.t ? r.t + (own ? 1 : 0) : o.t + (neu ? 1 : 0));
-/* Dasselbe für ein Geschäft: nt = Name, at = Gänge samt Reihenfolge und Schalter */
+/* Dasselbe für ein Geschäft: nt = Name, at = Kategorien samt Reihenfolge und Typ, pt = Platz des Geschäfts.
+   Ältere Versionen schicken Typ und Platz nicht mit, dann bleiben die eigenen. */
 function geschaeftMischen(o, r) {
-  const own = o.nt > r.nt || o.at > r.at,
-    n = r.nt > o.nt,
-    g = r.at > o.at;
+  const n = r.nt > o.nt,
+    g = r.at > o.at,
+    p = (r.pt || 0) > (o.pt || 0),
+    own = o.nt > r.nt || o.at > r.at || (o.pt || 0) > (r.pt || 0) || (g && !!o.ty && !r.ty);
   if (n) {
     o.name = r.name;
     o.nt = r.nt;
@@ -161,9 +159,16 @@ function geschaeftMischen(o, r) {
     o.s = r.s;
     o.aisles = r.aisles.map(a => ({ ...a }));
     o.at = r.at;
+    if (r.ty) o.ty = r.ty;
   }
-  o.t = neueZeilenzeit(o, r, own, n || g);
+  if (p) {
+    o.p = r.p;
+    o.pt = r.pt;
+  }
+  o.t = neueZeilenzeit(o, r, own, n || g || p);
 }
+/* Geschäfte in die gemeinsame Reihenfolge bringen. Neue ohne Platz stehen hinten. */
+const geschaefteOrdnen = l => l.sort((a, b) => (a.p ?? 1000) - (b.p ?? 1000));
 
 /* Produktnamen aus dem Katalog, die trotz Zahl keine Menge enthalten (setzt katalog.js) */
 let bekannteNamen = new Map();

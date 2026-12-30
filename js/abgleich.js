@@ -52,7 +52,7 @@ function zeitenVerschieben(inhalt, y, um) {
       o[x] = neu(o[x], rid);
     });
   inhalt.items.forEach(i => alles(i, "i" + i.id, "t", "ct", "dt"));
-  inhalt.stores.forEach(s => alles(s, "s" + s.id, "t", "nt", "at"));
+  inhalt.stores.forEach(s => alles(s, "s" + s.id, "t", "nt", "at", ...(s.pt ? ["pt"] : [])));
   Object.keys(inhalt.ppl).forEach(id => alles(inhalt.ppl[id], "p" + id, "t"));
   Object.keys(inhalt.gone).forEach(id => alles(inhalt.gone, "s" + id, id));
   Object.keys(inhalt.learn).forEach(k => alles(inhalt.learn[k], "l" + k.slice(0, k.indexOf("|")), 1));
@@ -144,7 +144,7 @@ const ZEILE = {
   s(p, id, o, t) {
     if (o.x) p.gone.push([id, t]);
     if (o.x || !Array.isArray(o.al)) return;
-    const aisles = o.al.map(a => (Array.isArray(a) ? { id: a[0], name: a[1], e: a[2] } : null)),
+    const aisles = o.al.map(a => (Array.isArray(a) ? { id: a[0], name: a[1] } : null)),
       s = geschaeft(id, { ...o, s: o.f, aisles });
     if (s) p.stores.push(s);
   },
@@ -204,6 +204,7 @@ function einarbeiten(c, p, first) {
   const neu = personenUebernehmen(inhalt, p.ppl, e, first);
   if (p.items.length || p.stores.length || p.gone.length) uebernehmen(c, p);
   p.learn.forEach(x => gelerntUebernehmen(inhalt, ...x));
+  alleUmstellen(inhalt);
   /* Platzhalter-Geschäft einer frisch geteilten Liste entfernen, wenn die Liste eigene Geschäfte hat */
   const sm = first && inhalt.stores.length > 1 && geschaeftMit("sm", inhalt);
   if (sm && !sm.t && !p.stores.some(s => s.id === "sm")) dropStore("sm", inhalt);
@@ -253,6 +254,7 @@ function geschaefteUebernehmen({ inhalt, gedaechtnis }, p) {
         if (g) s.aisles.push({ ...g });
       });
   });
+  geschaefteOrdnen(inhalt.stores);
 }
 function produkteUebernehmen(c, l) {
   const { inhalt } = c,
@@ -346,10 +348,12 @@ function outbox({ liste, inhalt, gedaechtnis }) {
       {
         name: s.name,
         f: s.s ? 1 : 0,
-        al: s.aisles.map(a => [a.id, a.name, ...(a.e ? [a.e] : [])]),
+        al: s.aisles.map(a => [a.id, a.name]),
+        ...(s.ty ? { ty: s.ty } : {}),
         t: s.t,
         ...(s.nt < s.t ? { nt: s.nt } : {}),
         ...(s.at < s.t ? { at: s.at } : {}),
+        ...(s.pt ? { p: s.p, pt: s.pt } : {}),
       },
       s.t,
     ),

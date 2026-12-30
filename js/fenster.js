@@ -95,7 +95,6 @@ function closeSheet() {
     sync();
   }
   scanner.stop();
-  neuesGeschaeftOffen = false;
   emojisOffen = knoepfeOffen = null;
   HINTERGRUND.forEach(q => {
     const e = document.querySelector(q);

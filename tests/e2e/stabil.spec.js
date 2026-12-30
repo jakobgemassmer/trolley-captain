@@ -136,12 +136,12 @@ test("Geht die Uhr eines anderen Handys vor, geht keine Änderung verloren", asy
   await phone.has("Milch|2");
 });
 
-test("Gelernter Gang gilt für alle, auch für gerade erst Dazugekommene", async ({ phone, newPhone }) => {
+test("Gelernte Kategorie gilt für alle, auch für gerade erst Dazugekommene", async ({ phone, newPhone }) => {
   await phone.start();
   await phone.page.evaluate(() => {
     const s = inhalt.stores[0];
     s.s = 1;
-    s.aisles = standardGaenge();
+    s.aisles = kategorienVon("supermarkt");
     sorted(s);
     save();
     render();
@@ -396,7 +396,7 @@ test("Rückgängig lässt den Haken stehen, den inzwischen jemand anderes gesetz
   await anna.has("Milch|2|x", "Brot|5");
 });
 
-test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", async ({ phone }) => {
+test("Offenes Fenster, während jemand anderes Kategorie oder Geschäft löscht", async ({ phone }) => {
   await phone.start(["REWE", "dm"]);
   await phone.add("Milch");
   await phone.synced();
@@ -405,7 +405,7 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
       errs = [],
       out = [];
     s0.s = 1;
-    s0.aisles = standardGaenge();
+    s0.aisles = kategorienVon("supermarkt");
     save = () => {};
     const base = JSON.stringify(inhalt),
       id = s0.id;
@@ -415,23 +415,23 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
     });
     const row = k => $("gl").children[3].querySelector(k),
       open = {
-        Gänge: () => gaengeOeffnen(id),
+        Kategorien: () => ladenOeffnen(id),
         Emojis: () => {
-          gaengeOeffnen(id);
+          ladenOeffnen(id);
           TIPP[".em"](0, row("[data-em]"));
         },
         Griff: () => {
-          gaengeOeffnen(id);
+          ladenOeffnen(id);
           TIPP[".h"](0, row("[data-h]"));
         },
         neu: () => {
-          gaengeOeffnen(id);
+          ladenOeffnen(id);
           TIPP.na();
         },
         Geschäfte: geschaefteSheet,
       };
     const gone = {
-      Gang: () => inhalt.stores[0].aisles.splice(3, 1),
+      Kategorie: () => inhalt.stores[0].aisles.splice(3, 1),
       Geschäft: () => {
         inhalt.gone[id] = now();
         dropStore(id);
@@ -443,7 +443,6 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
         for (let k = 0, n = 1; k < Math.min(n, 60); k++) {
           inhalt = aufbereiten(JSON.parse(base));
           emojisOffen = knoepfeOffen = null;
-          neuesGeschaeftOffen = false;
           ziehEnde = 0;
           stapel = [];
           open[o]();
@@ -457,19 +456,23 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
             e.dispatchEvent(new Event("change", { bubbles: true }));
           } else e.click();
           if (errs.length) out.push([o, g, e.id || JSON.stringify(e.dataset), ...errs].join(" "));
-          if (o === "Griff" && g === "Gang" && inhalt.stores[0].aisles.length < 11) out.push("falscher Gang gelöscht");
+          if (o === "Griff" && g === "Kategorie" && inhalt.stores[0].aisles.length < 15)
+            out.push("falsche Kategorie gelöscht");
         }
     return out;
   });
   expect(r).toEqual([]);
 });
 
-test("Gang oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen bleiben", async ({ phone, newPhone }) => {
+test("Kategorie oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen bleiben", async ({
+  phone,
+  newPhone,
+}) => {
   await phone.start(["REWE", "dm"]);
   await phone.page.evaluate(() => {
     const s = inhalt.stores[0];
     s.s = 1;
-    s.aisles = standardGaenge();
+    s.aisles = kategorienVon("supermarkt");
     sorted(s);
     inhalt.sel = inhalt.stores[1].id;
     save();
@@ -495,7 +498,7 @@ test("Gang oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen b
       }),
     da = await gang(phone);
   expect(da[0]).toBeTruthy();
-  /* Gang weg und wieder da: überall wie vorher */
+  /* Kategorie weg und wieder da: überall wie vorher */
   await phone.page.evaluate(id => {
     const s = inhalt.stores[0];
     s.aisles = s.aisles.filter(a => a.id !== id);
@@ -538,12 +541,12 @@ test("Gang oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen b
   await phone.has("Seife|4", "Milch");
 });
 
-test("Neuer Gang bleibt, wenn gleichzeitig jemand ohne Netz umsortiert", async ({ phone, newPhone }) => {
+test("Neue Kategorie bleibt, wenn gleichzeitig jemand ohne Netz umsortiert", async ({ phone, newPhone }) => {
   await phone.start(["REWE"]);
   await phone.page.evaluate(() => {
     const s = inhalt.stores[0];
     s.s = 1;
-    s.aisles = standardGaenge();
+    s.aisles = kategorienVon("supermarkt");
     sorted(s);
     save();
     render();
@@ -816,7 +819,7 @@ test("Geschäft gleichzeitig umbenannt und umsortiert: beides bleibt", async ({ 
   await phone.page.evaluate(() => {
     const s = inhalt.stores[0];
     s.s = 1;
-    s.aisles = standardGaenge();
+    s.aisles = kategorienVon("supermarkt");
     sorted(s);
     save();
     render();
@@ -826,31 +829,33 @@ test("Geschäft gleichzeitig umbenannt und umsortiert: beides bleibt", async ({ 
   await anna.open("#secret=" + (await phone.secret()));
   await anna.$("#nms").click();
   await anna.closed();
-  await expect.poll(() => anna.page.evaluate(() => inhalt.stores[0].aisles.length)).toBe(12);
+  await expect.poll(() => anna.page.evaluate(() => inhalt.stores[0].aisles.length)).toBe(16);
   await anna.synced();
   const weg = r => r.abort(),
     stand = p => p.page.evaluate(() => [inhalt.stores[0].name, inhalt.stores[0].aisles[0].id]);
   await anna.page.context().route(/supabase\.co/, weg);
   await anna.page.evaluate(() => {
     offenesGeschaeft = inhalt.stores[0].id;
-    aisleSheet(offenesGeschaeft);
-    aisleMove("1", "ob");
+    ladenSheet(offenesGeschaeft);
+    verschieben("1", "ob");
     closeSheet();
   });
   await anna.page.waitForTimeout(20);
   await phone.$("#gear").click();
   await phone.$("#ms").click();
-  await phone.$("#sh .sr input").fill("REWE Mitte");
-  await phone.$("#sh .sr input").blur();
+  await phone.$(".lad").click();
+  await phone.$("#lnb").click();
+  await phone.$("#lnn").fill("REWE Mitte");
+  await phone.$("#lnn").press("Enter");
   await phone.$("#zu").click();
   await phone.closed();
   await phone.synced();
   await anna.page.context().unroute(/supabase\.co/, weg);
   await anna.page.evaluate(() => sync());
-  await expect.poll(() => stand(anna)).toEqual(["REWE Mitte", "br"]);
+  await expect.poll(() => stand(anna)).toEqual(["REWE Mitte", "gm"]);
   await anna.synced();
   await phone.page.evaluate(() => sync());
-  await expect.poll(() => stand(phone)).toEqual(["REWE Mitte", "br"]);
+  await expect.poll(() => stand(phone)).toEqual(["REWE Mitte", "gm"]);
 });
 
 test("Andere Listen gleichen genauso ab wie die geöffnete: Uhr, Haken und Mengen", async ({ phone, newPhone }) => {

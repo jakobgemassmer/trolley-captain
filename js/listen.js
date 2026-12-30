@@ -68,7 +68,7 @@ function listeLaden(l, start) {
   geradeAbgehakt.clear();
 }
 function listeZeigen() {
-  save(true);
+  save(!alleUmstellen(inhalt));
   setHash();
   document.body.classList.remove("st");
   render();

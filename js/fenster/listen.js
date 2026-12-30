@@ -52,7 +52,7 @@ function newListSheet() {
               .slice(0, 3)
               .map(s => s.name)
               .join(", ") + (own.length > 3 ? " und " + (own.length - 3) + " weitere" : ""),
-          )}, samt Gängen</small></span></button>`
+          )}, samt Kategorien</small></span></button>`
         : "") +
       `<button class="fin" id="nlk">Erstellen</button>`,
   );

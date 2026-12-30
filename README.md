@@ -1,6 +1,6 @@
 # Trolley Captain <img src="icons/favicon.svg" alt="" height="36" align="absmiddle">
 
-App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, sortiert nach Gängen. Änderungen erscheinen sofort bei allen, die die Liste nutzen.
+App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, sortiert nach Kategorien. Änderungen erscheinen sofort bei allen, die die Liste nutzen.
 
 **App öffnen:** https://jakobgemassmer.github.io/trolley-captain/
 
@@ -16,10 +16,10 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, so
 - Nach links wischen löscht, mit „Rückgängig“
 - Ist alles abgehakt, räumt „Einkauf abschließen“ auf. Vergessenes im Wagen verschwindet nach sieben Tagen.
 - „Wieder einkaufen?“ schlägt vor, was du regelmäßig kaufst und bald wieder brauchst. Die App erkennt das nach drei Einkäufen selbst.
-- Mehrere Geschäfte, von Anfang an nach Gängen sortiert, für jedes Geschäft abschaltbar. Bäckerei, Baumarkt, Kleidung und Ähnliches starten ohne Sortierung. Geschäfte, Gänge und die Zuordnung der Produkte lassen sich anpassen. Gelernte Zuordnungen gelten für alle.
-- Drei kleine Emojis zeigen links, was zusammengehört, etwa 🍎🍌🍇 für Obst. Bei sortierten Geschäften steht der Name des Gangs darüber.
-- Gänge am Griff in die richtige Reihenfolge ziehen. Für neue Gänge schlägt die App beim Tippen Namen und drei passende Emojis vor, jedes lässt sich tauschen.
-- Nach drei Einkäufen schlägt die App eine Reihenfolge der Gänge vor, die zu deinem Laufweg passt
+- Mehrere Geschäfte, jedes mit passenden Kategorien: Die Drogerie hat andere als der Baumarkt. Die App erkennt den Typ am Namen, auch bei Tippfehlern, und du kannst ihn ändern. „Ohne Kategorien“ macht daraus eine schlichte Liste, Neues steht oben.
+- Kategorien, ihre Emojis und die Zuordnung der Produkte lassen sich anpassen. Gelernte Zuordnungen gelten für alle.
+- Geschäfte und Kategorien am Griff in die richtige Reihenfolge ziehen, das gilt für alle. Für neue Kategorien schlägt die App beim Tippen Namen und Emoji vor.
+- Nach drei Einkäufen schlägt die App eine Reihenfolge der Kategorien vor, die zu deinem Laufweg passt
 - Der Bildschirm bleibt beim Einkaufen an, wenn das Gerät es unterstützt
 - Funktioniert auch ohne Netz und gleicht später ab. Oben steht, wie viele Änderungen noch warten. Löscht jemand die Liste oder erneuert den Zugang, fragt die App, in welche Liste noch nicht Gesendetes soll.
 - Auf dem iPhone erinnert eine Karte daran, die Listen zu sichern, solange die App nicht installiert ist. Safari kann sie sonst löschen.
@@ -40,7 +40,7 @@ Einträge, Listennamen und Personennamen werden im Browser verschlüsselt, bevor
 
 Die Datenbank liegt bei Supabase (Irland), die App wird über GitHub Pages ausgeliefert. Die ganze Datenschutzerklärung steht in der App unter Einstellungen > „Über & Datenschutz“.
 
-Laufweg, oft Gekauftes und Rhythmus für „Wieder einkaufen?“ bleiben auf dem Gerät. Nur beim Umzug auf ein neues Gerät liegen sie kurz verschlüsselt in der Datenbank, bis das neue Gerät sie abholt, höchstens etwa 30 Tage. Das Fehlerprotokoll bleibt immer auf dem Gerät. Das Protokoll enthält keine Namen von Produkten, Listen oder Personen und wird nie gesendet.
+Laufweg, oft Gekauftes und Rhythmus für „Wieder einkaufen?“ bleiben auf dem Gerät. Nur beim Umzug auf ein neues Gerät liegen sie kurz verschlüsselt in der Datenbank, bis das neue Gerät sie abholt, höchstens etwa 30 Tage.
 
 ## Entwicklung
 
@@ -51,14 +51,16 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | `js/config/` | Alle festen Werte nach Thema: Server, Zeiten, Grenzen, Bedienung, Namen. Nur Werte mit Erklärung, keine Logik. |
 | `js/farben.js` | Hell, Dunkel oder System. Läuft vor dem ersten Bild. |
 | `js/kern.js`, `js/qr.js` | Reine Funktionen: Mengen und Notizen lesen, Daten prüfen, Laufweg und Rhythmus berechnen, QR-Code erzeugen |
-| `js/katalog.js` | Produkte, Gänge und Geschäfte, gelernte Gänge, Vorschläge |
+| `js/katalog.js` | Produkte, Kategorien und Geschäfte, gelernte Zuordnungen, Vorschläge |
+| `js/verstehen.js` | Einzahl und Mehrzahl, Tippfehler und verschiedene Namen für dasselbe Produkt |
+| `js/kategorien.js` | Geschäftstypen und ihre Kategorien, Umstellung älterer Geschäfte |
 | `js/rezept.js` | Eingefügte Rezepte und Nachrichten in Produkte zerlegen |
 | `js/speicher.js`, `js/krypto.js`, `js/abgleich.js` | Daten auf dem Gerät, Verschlüsselung, Abgleich mit Supabase |
 | `js/listen.js`, `js/produkte.js` | Was man mit Listen und Produkten tun kann |
 | `js/umzug.js` | Umzug auf ein neues Gerät |
 | `js/ansicht.js`, `js/fenster.js`, `js/fenster/` | Die Seite selbst und die Fenster. Jedes Fenster meldet seine Knöpfe selbst an. |
 | `js/start.js` | Start der App |
-| `daten/katalog.json` | Katalog der Produkte, Gänge, Geschäfte und Emojis. Eine `1` hinter einem Produkt heißt: erkennen, aber nicht vorschlagen (Marken und umständliche Namen). `gangideen` sind die Vorschläge für Gänge mit je zwei Sets aus drei Emojis. |
+| `daten/katalog.json` | Katalog der Produkte, Geschäfte, Geschäftstypen mit ihren Kategorien und Emojis. Eine `1` hinter einem Produkt heißt: erkennen, aber nicht vorschlagen (Marken und umständliche Namen). `gangideen` sind die Vorschläge für neue Kategorien, das erste Emoji zählt. |
 | `datenbank/` | Aufbau der Datenbank und die tägliche Abfrage, die sie wach hält |
 | `manifest.webmanifest`, `manifest-dunkel.webmanifest` | Beschreibung der App zum Installieren, gleich bis auf die Farbe des Startbildschirms |
 | `sw.js` | Offline-Speicher: startet sofort und lädt neue Versionen im Hintergrund |

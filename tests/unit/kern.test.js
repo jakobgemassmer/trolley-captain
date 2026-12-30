@@ -273,11 +273,8 @@ test("Fremde Daten säubern", () => {
   assert.equal(K.isObj(null), false);
   assert.equal(K.isObj({}), true);
 });
-test("Gang aus fremden Daten: höchstens drei Emojis, sonst nichts", () => {
-  same(K.gang("a1", "🧀 Käse", "🧀 🐄 ❄️"), { id: "a1", name: "🧀 Käse", e: "🧀 🐄 ❄️" });
-  same(K.gang("a1", "Käse"), { id: "a1", name: "Käse" });
-  for (const e of ["🧀 🐄 🔪 🥖", "<b>", "🧀 x", "🧀  🐄", "", " ", 5, null, {}])
-    same(K.gang("a1", "Käse", e), { id: "a1", name: "Käse" }, String(e));
+test("Kategorie aus fremden Daten: nur Kennung und Name", () => {
+  same(K.gang("a1", "🧀 Käse"), { id: "a1", name: "🧀 Käse" });
   for (const [id, n] of [
     ["", "Käse"],
     ["a b", "Käse"],

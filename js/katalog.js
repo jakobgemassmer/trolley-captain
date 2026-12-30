@@ -1,6 +1,18 @@
 /* Katalog: Produkte, Gänge, Geschäfte und Emojis aus daten/katalog.json. Dazu gelernte Gänge und Vorschläge */
 let katalog = { s: [], a: [] },
-  katalogIndex = { ex: new Map(), kw: [], sug: [], st: new Map(), dkw: {}, emo: [], idee: [], namen: [], gleich: [] },
+  katalogIndex = {
+    ex: new Map(),
+    kw: [],
+    sug: [],
+    st: new Map(),
+    dkw: {},
+    emo: [],
+    idee: [],
+    namen: [],
+    gleich: [],
+    typen: [],
+    typVon: new Map(),
+  },
   gangVorrat = new Map(); /* schon gesuchte Namen, denn die Suche läuft bei jedem Zeichnen für jedes Produkt */
 const vergleichsform = s =>
   String(s)
@@ -46,6 +58,21 @@ function katalogSetzen(c) {
     /* Alle Namen, die vorgeschlagenen zuerst, und Wörter für dasselbe Produkt, siehe js/verstehen.js */
     namen: [...c.produkte].sort((a, b) => (a[2] || 0) - (b[2] || 0)).map(x => x[0]),
     gleich: c.gleich || [],
+    /* Geschäftstypen, siehe js/kategorien.js. b = Beispiele, w = Stichwörter, nur = Stichwörter gelten nur für Produkte aus diesen
+       Gängen des Katalogs, grob = diese Gänge des Katalogs gehören dazu, wenn kein Stichwort passt */
+    typen: (c.typen || []).map(([id, n, e, kat]) => ({
+      id,
+      n,
+      e,
+      kat: kat.map(([id, n, e, b, w = "", nur = "", grob = ""]) => ({
+        id,
+        n,
+        e,
+        b,
+        ...Object.fromEntries(Object.entries({ w, nur, grob }).map(([k, x]) => [k, x.split(" ").filter(Boolean)])),
+      })),
+    })),
+    typVon: new Map(Object.entries(c.typVon || {}).flatMap(([t, l]) => l.map(n => [n, t]))),
   };
 }
 /* Kommt aus dem Offline-Speicher, beim allerersten Besuch aus dem Netz */
@@ -55,6 +82,7 @@ async function katalogLaden() {
     const r = await fetch("daten/katalog.json");
     if (!r.ok) return;
     katalogSetzen(await r.json());
+    if (liste && alleUmstellen(inhalt)) save();
     render();
     ersteFrage();
   } catch (e) {} /* start.js versucht es wieder, sobald Netz da ist */
@@ -126,9 +154,8 @@ function gangZuordnen(s, a) {
   const f = s.aisles.find(x => w.some(k => nm(x).startsWith(k))) || s.aisles.find(x => w.some(k => nm(x).includes(k)));
   return f ? f.id : "";
 }
-const standardGaenge = () => katalog.a.map(([id, e, n]) => ({ id, name: (e ? e + " " : "") + n }));
-/* ---- Emojis der Gänge ----
-   Jeder Gang zeigt drei. Selbst gewählte stehen in a.e („🧀 🐄 🔪“). Sonst sucht emoPool() passende zum Namen. */
+/* ---- Emojis der Kategorien ----
+   Jede hat eins, es steht vorn im Namen: „🧀 Käsetheke“. emoPool() sucht passende zum Namen. */
 const words = t =>
   t
     .toLowerCase()
@@ -177,22 +204,11 @@ function emoPool(name) {
   if (katalogIndex.idee.length) emojiVorrat.set(key, out);
   return out;
 }
-/* Bis zu drei fertige Sets aus je drei Emojis */
-const emoSets = name => {
-  const p = emoPool(name);
-  return [0, 3, 6].map(x => p.slice(x, x + 3)).filter(x => x.length === 3);
+/* Emoji einer Kategorie. Ohne eigenes das erste passende, sonst ein Einkaufswagen. */
+const zeichenVon = a => {
+  const [e, n] = splitName(a.name);
+  return (e !== "🛒" && e) || emoPool(n)[0] || "🛒";
 };
-/* Emojis eines Gangs als Liste. Ein einzelnes, das nicht zum Namen passt, hat jemand selbst gewählt: Dann bleibt es allein. */
-function aisleSign(id, name, e) {
-  if (e) return e.split(" ");
-  const [em, t] = splitName(name),
-    d = katalog.a.find(x => x[0] === id),
-    p = emoPool(d && (!em || em === d[1]) ? d[2] : t),
-    own = em && em !== "🛒" && !(d && em === d[1]);
-  if (p.length < 3 || (own && !p.includes(em))) return [em || "🛒"];
-  return own && !p.slice(0, 3).includes(em) ? [em, p[0], p[1]] : p.slice(0, 3);
-}
-const signOf = a => aisleSign(a.id, a.name, a.e);
 /* Eigene kleine Bilder, weil es sie als Emoji nicht oder nur als Trinkpäckchen gibt. Gespeichert wird ein gewöhnliches Emoji.
    Die Wasserflasche ist als 🍾 und 💧 mit Verbinder gespeichert, ältere Versionen zeigen dann beide. */
 const bildHtml = (n, s) =>
@@ -208,34 +224,37 @@ const BILDER = {
   ),
 };
 const emojiHtml = e => BILDER[e] || esc(e);
-const signHtml = l =>
-  `<span class="tri em${l.length}" aria-hidden="true">${l.map(x => `<i>${emojiHtml(x)}</i>`).join("")}</span>`;
-/* Emojis und Name, etwa für die Auswahl eines Gangs */
-const aisleHtml = a => signHtml(signOf(a)) + esc(splitName(a.name)[1] || a.name);
-/* Das erste Emoji steht zusätzlich im Namen, damit ältere Versionen der App etwas anzeigen */
-function setSign(a, l, tx = splitName(a.name)[1]) {
-  a.e = l.join(" ");
-  a.name = alsText(l[0] + " " + tx, GRENZEN.aname);
-}
-/* Gang umbenennen. Die Emojis ziehen mit, solange sie niemand selbst gewählt hat. */
+/* Emoji und Name einer Kategorie */
+const zeichenHtml = e => `<i class="em" aria-hidden="true">${emojiHtml(e)}</i>`;
+const aisleHtml = a => zeichenHtml(zeichenVon(a)) + esc(splitName(a.name)[1] || a.name);
+const setSign = (a, e, tx = splitName(a.name)[1]) => {
+  a.name = alsText(e + " " + tx, GRENZEN.aname);
+};
+/* Kategorie umbenennen. Das Emoji zieht mit, solange es zum alten Namen gehört und nicht zum neuen. */
 function renameAisle(a, tx) {
-  const [em, old] = splitName(a.name),
-    auto = signOf(a).join(" ") === emoPool(old).slice(0, 3).join(" ") || em === "🛒" || !em,
-    p = emoPool(tx);
-  if (auto && p.length > 2) setSign(a, p.slice(0, 3), tx);
-  else a.name = (em ? em + " " : "") + tx;
+  const [em, alt] = splitName(a.name),
+    p = emoPool(tx),
+    auto = !em || em === "🛒" || (emoPool(alt).includes(em) && !p.includes(em));
+  setSign(a, auto && p.length ? p[0] : em || "🛒", tx);
 }
-/* Vorschläge für einen neuen Gang: was zum Getippten passt, ohne die vorhandenen. Die Standard-Gänge zuerst, dann was so beginnt. */
+/* Vorschläge für eine neue Kategorie [Name, Emoji]: was zum Getippten passt, ohne die vorhandenen. Zuerst was zum Geschäftstyp gehört,
+   dann was so beginnt. */
 const passt = (t, k) => words(t).some(w => w.startsWith(k));
 function aisleIdeas(q, s) {
   const have = new Set(s.aisles.map(a => vergleichsform(splitName(a.name)[1]))),
     k = q.trim().toLowerCase(),
-    l = katalogIndex.idee.filter(x => !have.has(vergleichsform(x[0])));
+    t = typMit(typVon(s)),
+    typisch = (t ? t.kat : []).map(x => [x.n, x.e, x.b]),
+    namen = new Set(typisch.map(x => vergleichsform(x[0]))),
+    l = [
+      ...typisch,
+      ...katalogIndex.idee.filter(x => !namen.has(vergleichsform(x[0]))).map(([n, w, e]) => [n, e.split(" ")[0], w]),
+    ].filter(x => !have.has(vergleichsform(x[0])));
   if (!k) return l.slice(0, 8);
-  const rang = x => (katalog.a.some(a => a[2] === x[0]) ? 0 : x[0].toLowerCase().startsWith(k) ? 1 : 2);
+  const vorn = x => x[0].toLowerCase().startsWith(k);
   return l
-    .filter(x => x[0].toLowerCase().startsWith(k) || passt(x[0], k) || passt(x[1], k))
-    .sort((a, b) => rang(a) - rang(b))
+    .filter(x => vorn(x) || passt(x[0], k) || passt(x[2], k))
+    .sort((a, b) => vorn(b) - vorn(a))
     .slice(0, 5);
 }
 /* Vorhandene Gänge, die zum Getippten passen */
@@ -252,27 +271,24 @@ function aislesWith(q, s) {
 /* Ersatz, solange noch keine Geschäfte gewählt sind (z. B. ohne Internet beim ersten Start) */
 const platzhalterGeschaeft = () => [{ id: "sm", name: "Supermarkt", s: 0, aisles: [], t: 0, nt: 0, at: 0 }];
 const storeCat = n => katalogIndex.st.get(vergleichsform(n)) || null;
-/* Neue Geschäfte sind gleich nach Gängen sortiert. In Bäckerei, Baumarkt oder Kleidung gibt es keine der Standard-Gänge, dort stünde
-   alles unter „Sonstiges“. */
-const OHNE_GAENGE = ["Läden um die Ecke", "Baumarkt", "Kleidung", "Technik", "Buchhandlung", "Weitere Geschäfte"];
-const startGaenge = name => {
-  const e = storeCat(name);
-  return e && OHNE_GAENGE.includes(e[1]) ? [] : standardGaenge();
-};
 const hatGang = (s, id) => s.aisles.some(a => a.id === id);
+/* Was für dieses Geschäft gelernt wurde, sonst "" */
+const gelernt = (n, s, j = inhalt) => {
+  const l = j.learn[s.id + "|" + clean(n).toLowerCase()];
+  return l && hatGang(s, l[0]) ? l[0] : "";
+};
 function gangVermuten(n, sd, j = inhalt) {
   const s = geschaeftMit(sd, j);
-  if (!s || !s.s) return "";
-  n = clean(n);
-  const l = j.learn[sd + "|" + n.toLowerCase()];
-  if (l && hatGang(s, l[0])) return l[0];
-  return gangZuordnen(s, katalogGang(n));
+  return s && s.s ? gelernt(n, s, j) || kategorieVermuten(s, clean(n)) : "";
 }
-/* Gang, in dem ein Produkt steht. Gibt es seinen Gang nicht (mehr), zählt die Vermutung. Sie wird nie gespeichert:
-   Alle Handys rechnen sie aus denselben Daten aus und zeigen deshalb dasselbe. */
+/* Kategorie, in der ein Produkt steht. Gibt es seine nicht (mehr), zählt die Vermutung. Sie wird nie gespeichert:
+   Alle Handys rechnen sie aus denselben Daten aus und zeigen deshalb dasselbe. Ältere Versionen der App tragen immer den groben
+   Gang aus dem Katalog ein, auch wenn es eine genauere Kategorie gibt. Der zählt nur, wenn ihn jemand gewählt hat. */
 const gangVon = i => {
   const s = geschaeftMit(geschaeftVon(i));
-  return s && s.s ? (hatGang(s, i.a) ? i.a : gangVermuten(i.n, s.id)) : "";
+  if (!s || !s.s) return "";
+  if (hatGang(s, i.a) && (i.a !== katalogGang(clean(i.n)) || gelernt(i.n, s) === i.a)) return i.a;
+  return gangVermuten(i.n, s.id) || (hatGang(s, i.a) ? i.a : "");
 };
 /* Gang eines Produkts merken. Gilt je Geschäft und für alle, die die Liste nutzen. */
 function gangLernen(i, aisle) {
