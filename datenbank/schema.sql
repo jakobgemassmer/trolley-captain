@@ -91,6 +91,5 @@ grant execute on function public.aufraeumen() to anon;
 
 commit;
 
-/* Erst ausführen, wenn die Version mit daten/katalog.json überall läuft. Ältere Versionen laden den Katalog noch von hier:
-   drop table if exists public.product_catalog,public.store_catalog,public.default_aisles,public.emoji_choices;
+/* Die früheren Tabellen für den Katalog sind gelöscht, er liegt in daten/katalog.json. Übrig ist eine Funktion, die die App nicht mehr benutzt:
    drop function if exists public.has_list(); */

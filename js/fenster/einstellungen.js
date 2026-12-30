@@ -84,7 +84,7 @@ function privacySheet() {
       ) +
       t(
         "Abgleich",
-        "Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, Zeitpunkte und Löschvermerke. Gezählt wird, wie viele neue Listen es je Stunde gibt, ohne Bezug zu dir. Supabase verarbeitet außerdem deine IP-Adresse. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Rezepte, Vorlagen, Geschäfte, Kategorien und die gelernte Zuordnung der Produkte werden verschlüsselt gespeichert. Dein Laufweg und wie oft du etwas kaufst, bleiben auf deinem Gerät.",
+        "Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, die Art eines Eintrags (zum Beispiel Produkt, Geschäft oder Person), seine Größe, Zeitpunkte und Löschvermerke. Gezählt wird, wie viele neue Listen es je Stunde gibt, ohne Bezug zu dir. Supabase verarbeitet außerdem deine IP-Adresse, den daraus geschätzten Ort und Angaben zu Browser und Gerät. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Rezepte, Vorlagen, Geschäfte, Kategorien und die gelernte Zuordnung der Produkte werden verschlüsselt gespeichert. Dein Laufweg und wie oft du etwas kaufst, bleiben auf deinem Gerät.",
       ) +
       t(
         "Ansagen",
@@ -108,7 +108,7 @@ function privacySheet() {
       ) +
       t(
         "Speicherdauer",
-        `Erledigte Produkte werden nach ${FRIST.erledigt / TAG} Tagen gelöscht, Listen nach 24 Monaten, in denen sie niemand benutzt. Gelöschte Einträge werden nach ${FRIST.geloescht / TAG} Tagen entfernt. „Liste verlassen“ löscht nur die Daten auf deinem Gerät. „Liste für alle löschen“ (über das Teilen-Symbol) überschreibt alle Inhalte auf dem Server sofort. Von den anderen Geräten verschwindet die Liste, sobald sie dort mit Netz geöffnet wird. Hat dort jemand noch nicht gesendete Einträge, bleiben diese auf dem Gerät, bis die Person sie übernimmt oder verwirft. Leere technische Einträge werden ebenfalls nach ${FRIST.geloescht / TAG} Tagen entfernt. Dauerhaft bleibt nur der Vermerk, dass die Liste gelöscht ist. Wie lange Supabase und GitHub IP-Adressen aufbewahren, legen sie selbst fest.`,
+        `Erledigte Produkte werden nach ${FRIST.erledigt / TAG} Tagen gelöscht, Listen nach 24 Monaten, in denen sie niemand benutzt. Gelöschte Einträge bleiben verschlüsselt noch ${FRIST.geloescht / TAG} Tage in der Datenbank, damit alle Geräte davon erfahren, und werden dann entfernt. „Liste verlassen“ löscht nur die Daten auf deinem Gerät. „Liste für alle löschen“ (über das Teilen-Symbol) überschreibt alle Inhalte auf dem Server sofort. Von den anderen Geräten verschwindet die Liste, sobald sie dort mit Netz geöffnet wird. Hat dort jemand noch nicht gesendete Einträge, bleiben diese auf dem Gerät, bis die Person sie übernimmt oder verwirft. Leere technische Einträge werden ebenfalls nach ${FRIST.geloescht / TAG} Tagen entfernt. Der Vermerk, dass die Liste gelöscht ist, wird nach 24 Monaten entfernt. Wie lange Supabase und GitHub IP-Adressen und andere Zugriffsdaten aufbewahren, legen sie selbst fest.`,
       ) +
       t("Rechtsgrundlage", "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse am Betrieb der App).") +
       t(
