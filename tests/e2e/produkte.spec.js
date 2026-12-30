@@ -45,7 +45,7 @@ test("Sonderzeichen bleiben auf der Liste, werden aber nicht gemerkt", async ({ 
   /* Früher so Gemerktes wird beim Laden aufgeräumt und zusammengezählt */
   const n = await phone.page.evaluate(() => {
     const h = aufbereiten({ hist: { "brot?": ["Brot?", 3], brot: ["Brot", 2], "!": ["!", 1] } }).hist;
-    return [Object.keys(h), h.brot];
+    return [Object.keys(h), h.brot.slice(0, 2)];
   });
   expect(n).toEqual([["brot"], ["Brot", 5]]);
 });
@@ -207,4 +207,57 @@ test("Fenster am Griff herunterziehen schließt es @chromium", async ({ phone })
     await finger(phone.page)
   )(b.x + 10, b.y + 2, 0, 180);
   await phone.closed();
+});
+
+test("Zwei Mengen, die sich nicht zusammenzählen lassen: jede mit eigenen Knöpfen", async ({ phone }) => {
+  await phone.start();
+  await phone.add("Milch 800 ml");
+  await phone.add("Milch 2");
+  await phone.add("Milch 200ml");
+  await phone.has("Milch|1 l + 2");
+  await phone.row("Milch").locator(".qy").click();
+  await phone.$("#xp1").click();
+  await phone.has("Milch|1 l + 3");
+  await phone.$("#xp").click();
+  await phone.has("Milch|1,5 l + 3");
+  await phone.$("#xq1").fill("5");
+  await phone.$("#xq1").press("Enter");
+  await phone.has("Milch|1,5 l + 5");
+  await expect(phone.$("#xq1")).toHaveValue("5");
+  await phone.$("#xq1").fill("");
+  await phone.$("#xq1").press("Enter");
+  await phone.has("Milch|1,5 l");
+  await expect(phone.$("#xq1")).toHaveCount(0);
+});
+
+test("Vorschläge: Genaues zuerst, lange drücken blendet aus, nach einem Monat nur in diesem Geschäft weg", async ({
+  phone,
+}) => {
+  await phone.start(["REWE", "dm"]);
+  const erster = phone.$("#sg button").first();
+  await phone.$("#in").fill("milch");
+  await expect(erster).toHaveText("Milch");
+  await erster.click({ delay: 700 });
+  await expect(phone.$("#men button")).toHaveText("Nicht mehr vorschlagen");
+  await phone.$("#men button").click();
+  await expect(erster).not.toHaveText("Milch");
+  await expect(phone.$("#in")).toHaveValue("milch");
+  await phone.$("#ts button").click();
+  await expect(erster).toHaveText("Milch");
+  /* Eigene Produkte: nur dort, wo man sie im letzten Monat gekauft hat */
+  await phone.add("Zimtkringel");
+  const [rewe, dm] = await phone.page.evaluate(() => inhalt.stores.map(s => s.id)),
+    dabei = s =>
+      phone.page.evaluate(s => {
+        inhalt.sel = s;
+        return oftGekauft().includes("Zimtkringel");
+      }, s);
+  await phone.page.evaluate(() => (inhalt.items.find(i => i.n === "Zimtkringel").x = 1));
+  expect(await dabei(rewe)).toBe(true);
+  expect(await dabei(dm)).toBe(false);
+  await phone.page.evaluate(s => (inhalt.hist.zimtkringel[2][s] -= 31 * 864e5), rewe);
+  expect(await dabei(rewe)).toBe(false);
+  /* Ganze Sätze merkt sich die App nicht */
+  await phone.add("Für den Brezelteig nehmen wir lauwarmes Wasser aus der Leitung");
+  expect(await phone.page.evaluate(() => Object.keys(inhalt.hist).filter(k => k.length > 30))).toEqual([]);
 });

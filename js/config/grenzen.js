@@ -8,9 +8,10 @@ const GRENZEN = fest({
   ppl: 60,
   learn: 3000,
   hist: 400, // Produkte in „Oft gekauft“
+  merken: 40, // längere Namen merkt sich die App nicht als Vorschlag
+  merkenWoerter: 5, // solche mit mehr Wörtern auch nicht
   kauf: 300, // Produkte mit gemerkten Einkäufen („Wieder einkaufen“)
   gone: 200, // Löschvermerke von Geschäften
-  fehler: 30, // Einträge im Fehlerprotokoll
   vorschlaege: 6, // über dem Eingabefeld und in „Wieder einkaufen“
   oft: 12, // „Oft“ über dem leeren Eingabefeld
   zeilenLesen: 200, // so viele Zeilen eines eingefügten Textes ansehen
@@ -23,7 +24,6 @@ const GRENZEN = fest({
   gangtext: 48, // Gang ohne Emojis
   lname: 40, // Liste
   pname: 24, // Person
-  q: 20, // Menge
+  q: 30, // Menge, auch aus mehreren Teilen: „1 l + 2“
   note: 100,
-  meldung: 160, // Eintrag im Fehlerprotokoll
 });

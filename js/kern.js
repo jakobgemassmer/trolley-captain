@@ -66,7 +66,8 @@ function gang(id, name, e) {
 /* Zeiten für Teile einer Zeile (Angaben, Haken, Name, Gänge). Ältere Versionen schreiben nur t, dann gilt es für alle. */
 const zeit = (x, t) => (x == null ? t : Math.min(alsZeit(x), t));
 /* Ein Produkt aus dem Speicher oder vom Server, oder null. Beide benutzen dieselben Namen:
-   n = Name, a = Gang, s = Geschäft, d = im Wagen, q = Menge, o = Notiz, x = gelöscht, t/ct/dt = Zeiten, siehe produktMischen() */
+   n = Name, a = Gang, s = Geschäft, d = im Wagen, q = Menge, o = Notiz, x = gelöscht,
+   w = von wem eingetragen (Kennung der Person), e = wann eingetragen, t/ct/dt = Zeiten, siehe produktMischen() */
 function produkt(id, r) {
   id = alsKennung(id);
   const n = alsText(r.n, GRENZEN.name),
@@ -83,10 +84,14 @@ function produkt(id, r) {
       dt: zeit(r.dt, t),
     },
     q = alsText(r.q, GRENZEN.q),
-    o = alsText(r.o, GRENZEN.note);
+    o = alsText(r.o, GRENZEN.note),
+    w = r.w ? alsKennung(r.w) : "",
+    e = r.e ? Math.min(alsZeit(r.e), t) : 0;
   if (r.x) i.x = 1;
   if (q) i.q = q;
   if (o) i.o = o;
+  if (w) i.w = w;
+  if (e) i.e = e;
   return i;
 }
 /* Ein Geschäft, oder null: s = nach Gängen sortiert, t/nt/at = Zeiten, siehe geschaeftMischen() */
@@ -120,6 +125,9 @@ function produktMischen(o, r) {
     o.n = r.n;
     o.a = r.a;
     if (r.s) o.s = r.s;
+    /* Ältere Versionen schicken w und e nicht mit */
+    if (r.w) o.w = r.w;
+    if (r.e) o.e = r.e;
     o.ct = r.ct;
     if (!r.v) {
       if (r.q) o.q = r.q;
@@ -538,6 +546,12 @@ function parse(t) {
     const r = parse(m[2]);
     if (r.q) return { ...r, q: mengenAddieren(m[1], r.q) };
   }
+  /* „Milch 1 l + 2“ */
+  m = /^(.*\S) ?\+ ?(\d[^+]*)$/.exec(t);
+  if (m && mengeLesen(m[2])) {
+    const r = parse(m[1]);
+    if (r.q) return { ...r, q: mengenAddieren(r.q, m[2]) };
+  }
   let { n, o } = notizTrennen(t),
     q = "",
     r = artTrennen(n) || mengeTrennen(n);
@@ -570,46 +584,84 @@ const ausGrundeinheit = (v, u) =>
     : u === "ml" && v >= 1000
       ? mengeSchreiben(v / 1000, "l")
       : mengeSchreiben(v, u);
-/* zweimal dasselbe Produkt: Mengen zusammenzählen (ohne Angabe = 1) */
+/* ---- Mengen aus mehreren Teilen: „1 l + 2“ ----
+   Was sich nicht zusammenzählen lässt, bleibt nebeneinander stehen. Jeder Teil hat beim Bearbeiten eigene Knöpfe. */
+const mengenTeile = q => String(q || "1").split(/\s*\+\s*/);
+/* Alle Teile gelesen, oder null, wenn einer keine Menge ist („viel“) */
+const teileLesen = q => {
+  const l = mengenTeile(q).map(mengeLesen);
+  return l.every(Boolean) ? l : null;
+};
+const zusammenzaehlen = (x, y) => {
+  if (x.u === y.u && !["g", "ml"].includes(x.u)) return { v: x.v + y.v, u: x.u };
+  const p = inGrundeinheit(x),
+    q = inGrundeinheit(y);
+  return p.u === q.u ? mengeLesen(ausGrundeinheit(p.v + q.v, p.u)) : null;
+};
+const teileSchreiben = l => l.map(a => mengeSchreiben(a.v, a.u)).join(" + ");
+/* Zweimal dasselbe Produkt: Mengen zusammenzählen. Steht auf der Liste keine Menge, gilt die neue. Kommt eine ohne Menge dazu,
+   zählt sie als 1: „500 g“ und noch einmal ergibt „500 g + 1“. */
 function mengenAddieren(a, b) {
-  const x = mengeLesen(a || "1"),
-    y = mengeLesen(b || "1");
-  if (!x || !y) return a || b;
-  if (x.u === y.u) return mengeSchreiben(x.v + y.v, x.u);
-  const p = inGrundeinheit(x),
-    q = inGrundeinheit(y);
-  if (p.u === q.u) return ausGrundeinheit(p.v + q.v, p.u);
-  if (!a) return b;
-  if (!b) return a;
-  const j = a + " + " + b;
-  return j.length <= GRENZEN.q ? j : a;
+  if (!a && b) return b;
+  const l = teileLesen(a),
+    dazu = teileLesen(b);
+  if (!l || !dazu) return a || b;
+  dazu.forEach(y => {
+    const x = l.findIndex(z => zusammenzaehlen(z, y));
+    if (x < 0) l.push(y);
+    else l[x] = zusammenzaehlen(l[x], y);
+  });
+  const text = teileSchreiben(l);
+  return text.length <= GRENZEN.q ? text : a || b;
 }
-/* gleichzeitig auf zwei Geräten eingetragen: größere Menge behalten */
+/* gleichzeitig auf zwei Geräten eingetragen: je Teil die größere Menge behalten */
 function groessereMenge(a, b) {
-  const x = mengeLesen(a),
-    y = mengeLesen(b);
+  const l = teileLesen(a),
+    andere = teileLesen(b);
   if (!a) return b;
-  if (!b || !x || !y) return a;
-  const p = inGrundeinheit(x),
-    q = inGrundeinheit(y);
-  return p.u === q.u && q.v > p.v ? b : a;
+  if (!b || !l || !andere) return a;
+  const neu = l.map(x => {
+    const y = andere.find(z => zusammenzaehlen(x, z));
+    return y && inGrundeinheit(y).v > inGrundeinheit(x).v ? y : x;
+  });
+  return neu.every((x, n) => x === l[n]) ? a : teileSchreiben(neu);
 }
-function mengeSchritt(q, d) {
-  const a = mengeLesen(q || "1");
+/* Einen Schritt mehr (d = 1) oder weniger (-1). welcher = Nummer des Teils bei „1 l + 2“ */
+function mengeSchritt(q, d, welcher = 0) {
+  const teile = mengenTeile(q),
+    a = mengeLesen(teile[welcher]);
   if (!a) return q;
-  const s =
-    a.u === "g" || a.u === "ml"
-      ? a.v < 100 || (d < 0 && a.v <= 100)
-        ? 50
-        : 100
-      : a.u === "kg" || a.u === "l"
-        ? 0.5
-        : a.u === "cl"
-          ? 10
-          : 1;
-  const v = a.v + d * s;
-  if (v <= 0 || (v === 1 && !a.u)) return v <= 0 && !a.u ? q : "";
-  return mengeSchreiben(v, a.u);
+  const klein = d < 0 && (a.u === "kg" || a.u === "l") && a.v <= 0.5 ? inGrundeinheit(a) : a,
+    s =
+      klein.u === "g" || klein.u === "ml"
+        ? klein.v < 100 || (d < 0 && klein.v <= 100)
+          ? 50
+          : 100
+        : klein.u === "kg" || klein.u === "l"
+          ? 0.5
+          : klein.u === "cl"
+            ? 10
+            : 1,
+    v = klein.v + d * s;
+  if (teile.length > 1) {
+    teile[welcher] = v > 0 ? ausGrundeinheit(v, klein.u) : "";
+    const rest = teile.filter(Boolean).join(" + ");
+    return rest === "1" ? "" : rest;
+  }
+  if (v <= 0 || (v === 1 && !klein.u)) return v <= 0 && !klein.u ? q : "";
+  return ausGrundeinheit(v, klein.u);
+}
+/* Einen Teil von Hand ändern. Unlesbares wie „viel“ bleibt, wie es getippt ist. */
+function mengeTeilSetzen(q, welcher, text) {
+  const teile = mengenTeile(q),
+    neu = mengenTeile(text.trim() || " ").map(x => {
+      const a = mengeLesen(x);
+      return a ? mengeSchreiben(a.v, a.u) : x.trim();
+    });
+  teile.splice(welcher, 1, ...neu);
+  const l = teile.filter(Boolean),
+    alle = l.length > 1 && l.every(mengeLesen) ? l.reduce(mengenAddieren) : l.join(" + ");
+  return alle === "1" ? "" : alsText(alle, GRENZEN.q);
 }
 /* Eingabe an Kommas trennen, aber nicht in Zahlen wie 1,5 und nicht in Klammern: „Minze (frisch, TK oder gerebelt)“ */
 const trennerSchuetzen = v =>

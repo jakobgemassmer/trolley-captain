@@ -81,6 +81,8 @@ const GRUPPEN = {
     500g Hackfleisch | Hackfleisch | 500 g
     Hackfleisch 500 g | Hackfleisch | 500 g
     250 g Butter | Butter | 250 g
+    Milch 1 l + 2 | Milch | 1 l + 2
+    Milch 1 l + 500ml + 2 | Milch | 1,5 l + 2
     1.000 g Zucker | Zucker | 1000 g
     Äpfel 1,5kg | Äpfel | 1,5 kg
     1,5 l Apfelsaft | Apfelsaft | 1,5 l
@@ -139,7 +141,7 @@ for (const [gruppe, text] of Object.entries(GRUPPEN))
   });
 test("Mit Mehrfachpackungen rechnen", () => {
   assert.equal(mengenAddieren("6 × 1,5 l", "6 × 1,5 l"), "12 × 1,5 l");
-  assert.equal(mengenAddieren("6 × 1,5 l", ""), "6 × 1,5 l");
+  assert.equal(mengenAddieren("6 × 1,5 l", ""), "6 × 1,5 l + 1");
   assert.equal(mengeSchritt("6 × 1,5 l", 1), "7 × 1,5 l");
   assert.equal(mengeSchritt("1 × 1,5 l", -1), "");
   assert.equal(groessereMenge("6 × 1,5 l", "12 × 1,5 l"), "12 × 1,5 l");

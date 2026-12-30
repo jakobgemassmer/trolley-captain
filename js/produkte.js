@@ -22,7 +22,8 @@ function addAll(l, wohin = inhalt.sel) {
       voll = true;
       return;
     }
-    merken(inhalt.hist, n);
+    merken(inhalt.hist, n, wohin);
+    vorschlagErlauben(n);
     if (da) {
       schonDa.push(ergaenzen(da, q, o));
       return;
@@ -53,6 +54,12 @@ function ergaenzen(i, q, o) {
   if (vorher.neu) edited(i);
   return vorher;
 }
+/* Wer das Produkt eingetragen hat und wann */
+function vonMir(i) {
+  const e = entry(aktuell);
+  if (e) i.w = e.me;
+  i.e = now();
+}
 /* Neu eintragen. Liegt das Produkt noch vom letzten Einkauf im Wagen, wird dieser Eintrag wieder geöffnet. */
 function neuerEintrag(n, q, o, wohin) {
   const s = geschaeftMit(wohin);
@@ -69,6 +76,7 @@ function neuerEintrag(n, q, o, wohin) {
     i.n = n;
     i.d = false;
     if (!s || !hatGang(s, i.a)) i.a = gangVermuten(n, wohin);
+    vonMir(i);
     delete i.q;
     delete i.o;
     edited(i);
@@ -77,6 +85,7 @@ function neuerEintrag(n, q, o, wohin) {
     platzSchaffen({ inhalt, gedaechtnis });
     const t = now();
     i = { id: uid() + uid(), n, a: gangVermuten(n, wohin), s: wohin, d: false, t, ct: t, dt: t };
+    vonMir(i);
     inhalt.items.push(i);
   }
   if (q) i.q = q;
@@ -229,7 +238,7 @@ function wiederEinkaufen() {
   if (sichtbare().some(i => i.d && jetzt - i.dt < FRIST.einkauf)) return [];
   return Object.entries(inhalt.kauf)
     .map(([k, [n, s, ...z]]) => {
-      const tage = da.has(k) ? 0 : rhythmus(z, jetzt);
+      const tage = da.has(k) || inhalt.nie[k] ? 0 : rhythmus(z, jetzt);
       return {
         k,
         n,
@@ -250,6 +259,7 @@ function tick(i) {
     navigator.vibrate && navigator.vibrate(10);
   } catch (_) {}
   if (i.d) {
+    merken(inhalt.hist, i.n, geschaeftVon(i), i.dt, 0);
     geradeAbgehakt.add(i.id);
     bildschirm.go();
     laufwegMerken(i);

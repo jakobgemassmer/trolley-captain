@@ -55,9 +55,7 @@ async function katalogLaden() {
     render();
     ersteFrage();
     gangFragenStellen();
-  } catch (e) {
-    fehlerMerken("Katalog", e);
-  }
+  } catch (e) {} /* start.js versucht es wieder, sobald Netz da ist */
 }
 /* „Ananas (Dose)“, „Kirschen im Glas“: Konserven statt Frische. Bier, Honig oder Katzenfutter bleiben, wo sie sind. */
 const IN_DOSE = /(^|[\s(])(dosen?|glas|gläser)([\s)]|$)/,
@@ -319,12 +317,23 @@ function gelerntUebernehmen(inhalt, id, l, t) {
   inhalt.lt[id] = more ? newer(Math.max(t, inhalt.lt[id] || 0)) : Math.max(t, inhalt.lt[id] || 0);
 }
 const openHas = n => inhalt.items.some(i => !i.x && !i.d && same(i.n, n));
-/* Gemerkte Produkte ohne ältere Einträge, in denen noch Menge oder Notiz steckt */
-const remembered = () =>
-  Object.values(inhalt.hist).filter(([n]) => {
+/* „Nicht mehr vorschlagen“ gilt, bis man das Produkt selbst wieder einträgt */
+const vorschlagGesperrt = n => clean(n).toLowerCase() in inhalt.nie;
+function vorschlagSperren(n) {
+  inhalt.nie[clean(n).toLowerCase()] = now();
+  save(true);
+}
+const vorschlagErlauben = n => delete inhalt.nie[clean(n).toLowerCase()];
+/* Gemerkte Produkte für das gewählte Geschäft: zuletzt vor höchstens einem Monat dort eingetragen oder gekauft. Ohne ältere Einträge,
+   in denen noch Menge oder Notiz steckt. */
+const remembered = () => {
+  const ab = now() - FRIST.vorschlag;
+  return Object.values(inhalt.hist).filter(([n, , wann]) => {
+    if (Math.max(wann[inhalt.sel] || 0, wann["*"] || 0) < ab || vorschlagGesperrt(n)) return false;
     const p = parse(n);
     return !p.q && !p.o;
   });
+};
 function vorschlaege(f) {
   f = clean(f).toLowerCase();
   if (!f) return [];
@@ -332,12 +341,13 @@ function vorschlaege(f) {
     seen = new Set();
   const push = (n, sc) => {
     const k = n.toLowerCase();
-    if (seen.has(k) || k === f) return;
+    if (seen.has(k) || vorschlagGesperrt(n)) return;
     seen.add(k);
-    out.push([sc, n]);
+    /* Genau das Getippte steht ganz vorn */
+    out.push([k === f ? 1e9 : sc, n]);
   };
   remembered()
-    .concat(inhalt.items.map(i => [clean(i.n), 1]))
+    .concat(inhalt.items.filter(i => !i.x && merkbar(clean(i.n))).map(i => [clean(i.n), 1]))
     .forEach(([n, c]) => {
       const k = n.toLowerCase();
       if (k.startsWith(f)) push(n, 1000 + c);
@@ -363,7 +373,7 @@ function oftGekauft() {
     .concat(katalogIndex.sug)
     .filter(n => {
       const k = n.toLowerCase();
-      if (seen.has(k) || openHas(n)) return false;
+      if (seen.has(k) || openHas(n) || vorschlagGesperrt(n)) return false;
       seen.add(k);
       return true;
     })

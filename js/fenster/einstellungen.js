@@ -47,33 +47,9 @@ function aboutSheet() {
         "Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.",
       ) +
       `<a class="lr on" id="abm" href="mailto:${MAIL}"><span class="le">${ICONS.me}</span><span class="lt"><small>Wer dahintersteckt</small><b>${AUTOR}</b><small class="ml">${MAIL}</small></span></a><p class="hint sm lz">Open-Source-Projekt auf <a id="abg" href="${REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>, Lizenz: AGPL-3.0</p>` +
-      `<button class="add2" id="abd">Ganze Datenschutzerklärung</button><button class="add2" id="abf">Fehlerprotokoll</button><button class="fin" id="ok">Fertig</button>`,
+      `<button class="add2" id="abd">Datenschutzerklärung</button><button class="fin" id="ok">Fertig</button>`,
   );
   $("sh").scrollTop = 0;
-}
-/* ---- Fehlerprotokoll, siehe js/protokoll.js ---- */
-const fehlerZeile = x =>
-  new Date(x.t).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) +
-  (x.n > 1 ? ", " + x.n + "-mal" : "");
-function fehlerSheet() {
-  const l = fehlerLesen().reverse();
-  sheet(
-    `<h2>Fehlerprotokoll</h2><p class="hint">Die letzten ${GRENZEN.fehler} Fehler auf diesem Gerät, ohne Namen von Produkten, Listen oder Personen. Nichts davon wird gesendet. Klappt etwas nicht, kannst du es kopieren und mir schicken.</p>` +
-      (l.length
-        ? `<div class="tx">${l.map(x => `<p><b>${esc(fehlerZeile(x))}</b><br>${esc(x.m)}</p>`).join("")}</div><button class="add2" id="fek">Kopieren</button><button class="skip" id="fel">Leeren</button>`
-        : `<p>Bisher ist nichts schiefgegangen.</p>`) +
-      `<button class="fin" id="abk">Zurück</button>`,
-  );
-  $("sh").scrollTop = 0;
-}
-async function fehlerKopieren() {
-  const sp = await caches.keys().catch(() => []),
-    v = sp.find(x => x.startsWith("trolley-captain-")) || "ohne Offline-Speicher",
-    text = [v, UA, ...fehlerLesen().map(x => fehlerZeile(x) + ": " + x.m)].join("\n");
-  navigator.clipboard
-    .writeText(text)
-    .then(() => toast("Kopiert"))
-    .catch(() => toast("Kopieren nicht möglich"));
 }
 /* Beschreibt, was die App wirklich tut. Bei Änderungen an Speicher, Abgleich oder Anbietern mit anpassen. */
 function privacySheet() {
@@ -84,7 +60,7 @@ function privacySheet() {
       t("Kurz gesagt", "Kein Konto, keine Werbung, keine Tracker, keine Cookies.") +
       t(
         "Auf deinem Gerät",
-        "Listen, Schlüssel, dein Name und Einstellungen liegen im Browser, bis du sie löschst. Auf dem iPhone kann Safari sie vorher löschen, wenn du die Seite sieben Tage nicht öffnest und die App nicht installiert ist. Das ist technisch erforderlich (§ 25 Abs. 2 TDDDG). Beim Scannen eines QR-Codes wird das Kamerabild nur auf deinem Gerät ausgewertet und nicht gespeichert. Ein Fehlerprotokoll bleibt ebenfalls auf dem Gerät und wird nie gesendet. Du findest es unter „Über & Datenschutz“.",
+        "Listen, Schlüssel, dein Name und Einstellungen liegen im Browser, bis du sie löschst. Auf dem iPhone kann Safari sie vorher löschen, wenn du die Seite sieben Tage nicht öffnest und die App nicht installiert ist. Das ist technisch erforderlich (§ 25 Abs. 2 TDDDG). Beim Scannen eines QR-Codes wird das Kamerabild nur auf deinem Gerät ausgewertet und nicht gespeichert.",
       ) +
       t(
         "Abgleich",
@@ -235,10 +211,4 @@ Object.assign(TIPP, {
   ab: aboutSheet,
   abk: aboutSheet,
   abd: privacySheet,
-  abf: fehlerSheet,
-  fek: fehlerKopieren,
-  fel() {
-    speicher.del(SPEICHERNAMEN.fehler);
-    fehlerSheet();
-  },
 });

@@ -509,7 +509,6 @@ for (const scheme of ["light", "dark"])
       "menuSheet()",
       "aboutSheet()",
       "privacySheet()",
-      'fehlerMerken("Test",{status:500}),fehlerSheet()',
       "geschaefteSheet()",
       "aisleSheet(inhalt.stores[0].id)",
       'TIPP[".em"](0,$("gl").querySelector("[data-em]"))',

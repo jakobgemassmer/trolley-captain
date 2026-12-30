@@ -18,8 +18,8 @@ const umzugPaket = () => ({
   l: lists()
     .sort((a, b) => (b.k === aktuell) - (a.k === aktuell))
     .map(e => {
-      const { stores, gone, hist, way, kauf, kaufZu, sel, view } = e.k === aktuell ? inhalt : load(e.k);
-      return { sec: e.sec, stores, gone, hist, way, kauf, kaufZu, sel, view };
+      const { stores, gone, hist, nie, way, kauf, kaufZu, sel, view } = e.k === aktuell ? inhalt : load(e.k);
+      return { sec: e.sec, stores, gone, hist, nie, way, kauf, kaufZu, sel, view };
     }),
 });
 /* Paket ablegen. Gibt seinen Schlüssel zurück oder "", wenn es nicht geklappt hat */
@@ -36,7 +36,6 @@ async function umzugSenden() {
     await hochladen(await derive(sec), zeilen);
     return sec;
   } catch (e) {
-    fehlerMerken("Umzug senden", e);
     return "";
   }
 }
@@ -51,7 +50,7 @@ async function umzugHolen(sec) {
   if (!isObj(paket) || !Array.isArray(paket.l)) return null;
   umzugUebernehmen(paket);
   const leer = teile.map((x, n) => ["u" + n, {}, newer(x.t), true]);
-  hochladen(l, leer).catch(e => fehlerMerken("Umzug leeren", e));
+  hochladen(l, leer).catch(() => {});
   return paket.l.map(x => x.sec);
 }
 function umzugUebernehmen(paket) {

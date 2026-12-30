@@ -14,7 +14,6 @@ const SPEICHERNAMEN = fest({
   hinweis: "tc-h-",
   uebernommen: "tc-took",
   alt: "tc-secret",
-  fehler: "tc-log",
 });
 const TEXTE = fest({ liste: "Einkaufsliste", rest: "🛒 Sonstiges" });
 const KONTAKT = fest({

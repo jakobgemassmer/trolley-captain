@@ -108,7 +108,7 @@ const gelernt = p =>
       t = Date.now() - 20 * 864e5;
     inhalt.way[s] = { c: [], ct: t, l: [["mi", "ob", "br"]], no: "" };
     inhalt.kauf.honig = ["Honig", s, t, t + 7 * 864e5];
-    merken(inhalt.hist, "Lieblingskekse", 9);
+    merken(inhalt.hist, "Lieblingskekse", s, now(), 9);
     save();
   });
 const mitgenommen = p =>

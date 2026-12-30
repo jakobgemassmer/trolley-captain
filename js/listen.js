@@ -92,7 +92,6 @@ async function openLink(t, eigene) {
     try {
       paket = await umzugHolen(umzug);
     } catch (e) {
-      fehlerMerken("Umzug holen", e);
       ohneNetz = true;
     }
     toastOff();
@@ -162,7 +161,8 @@ function copyStores(inhalt, items) {
     }
   });
   const way = {},
-    kauf = {};
+    kauf = {},
+    hist = {};
   Object.keys(inhalt.way).forEach(id => {
     if (m[id]) way[m[id]] = inhalt.way[id];
   });
@@ -170,6 +170,11 @@ function copyStores(inhalt, items) {
     Object.keys(inhalt.kauf).forEach(k => {
       const [n, s, ...z] = inhalt.kauf[k];
       kauf[k] = [n, m[s] || "", ...z];
+    });
+  if (items)
+    Object.keys(inhalt.hist).forEach(k => {
+      const [n, c, wann] = inhalt.hist[k];
+      hist[k] = [n, c, Object.fromEntries(Object.entries(wann).map(([s, t]) => [m[s] || s, t]))];
     });
   return aufbereiten({
     v: 4,
@@ -180,8 +185,12 @@ function copyStores(inhalt, items) {
     kauf,
     sel: m[inhalt.sel],
     view: m[inhalt.view] || "all",
-    hist: items ? inhalt.hist : {},
-    items: (items || []).filter(i => !i.x).map(i => ({ ...i, id: uid() + uid(), s: m[i.s] || stores[0].id })),
+    hist,
+    nie: items ? inhalt.nie : {},
+    items: (items || [])
+      .filter(i => !i.x)
+      /* Personen haben in der neuen Liste andere Kennungen */
+      .map(({ w: _, ...i }) => ({ ...i, id: uid() + uid(), s: m[i.s] || stores[0].id })),
   });
 }
 async function leaveList() {
@@ -326,7 +335,7 @@ function retten(l, e, zugang) {
     k: e.k,
     n: lname(e),
     zugang: zugang ? 1 : 0,
-    inhalt: { ...von, items, hist: {}, ppl: {}, way: {}, kauf: {} },
+    inhalt: { ...von, items, hist: {}, nie: {}, ppl: {}, way: {}, kauf: {} },
   };
   /* Ist der Speicher voll, macht die Liste selbst Platz: Sie wird gleich ohnehin entfernt */
   if (!speicher.set(SPEICHERNAMEN.gerettet, [...alle, rest])) {

@@ -97,19 +97,16 @@ const seit = y => {
 };
 /* Zeilen vom Server prüfen und entschlüsseln. Unlesbares wird übergangen. */
 async function* entschluesseln(rows, l) {
-  let fehler;
   for (const r of rows) {
     if (!isObj(r) || typeof r.id !== "string" || typeof r.data !== "string" || r.data.length > SERVER.zeichen) continue;
     let o;
     try {
       o = await unseal(r.id, r.data, l);
     } catch (e) {
-      fehler = e;
       continue;
     }
     if (isObj(o)) yield { rid: r.id, k: r.id[0], id: r.id.slice(1), o, t: alsZeit(o.t), r };
   }
-  if (fehler) fehlerMerken("Zeile unlesbar", fehler);
 }
 /* Entfernt hier, was auf dem Server nicht mehr steht. Eigene Änderungen, die er noch nicht kennt, bleiben. */
 function mitServerVergleichen(ids, { inhalt, gedaechtnis: y }) {
@@ -270,7 +267,7 @@ function produkteUebernehmen(c, l) {
     if (inhalt.items.length >= GRENZEN.items) return;
     inhalt.items.push(r);
     by.set(r.id, r);
-    if (!r.x) merken(inhalt.hist, r.n);
+    if (!r.x) merken(inhalt.hist, r.n, geschaeftVon(r, inhalt), r.t);
   });
   /* Produkte gelöschter Geschäfte umziehen. Erst jetzt, sonst würde der Umzug neuere Angaben der anderen überschreiben. */
   inhalt.items.forEach(i => {
@@ -327,6 +324,8 @@ function outbox({ liste, inhalt, gedaechtnis }) {
         t: i.t,
         q: i.q || "",
         ...(i.o ? { o: i.o } : {}),
+        ...(i.w ? { w: i.w } : {}),
+        ...(i.e ? { e: i.e } : {}),
         ...(i.ct < i.t ? { ct: i.ct } : {}),
         ...(i.dt < i.t ? { dt: i.dt } : {}),
       },
@@ -472,7 +471,6 @@ async function sync() {
       await finishDelete(c.liste, e.gone);
       return;
     }
-    fehlerMerken("Abgleich", e);
     netz = fehlerArt(e);
   }
   laeuft = false;
@@ -497,8 +495,7 @@ async function nebenbeiAbgleichen(e, immer) {
       c.liste = { ...c.liste, id: d.id, key: d.key };
       await abgleichen(c);
     } catch (x) {
-      if (!x || !x.gone) fehlerMerken("Abgleich nebenbei", x);
-      else if (entry(e.k) && aktuell !== e.k) await finishDelete(c.liste, x.gone);
+      if (x && x.gone && entry(e.k) && aktuell !== e.k) await finishDelete(c.liste, x.gone);
     }
   } finally {
     unterwegs.delete(e.k);

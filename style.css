@@ -121,6 +121,12 @@ input:focus {
   pointer-events: none;
   flex: none;
 }
+/* Zahnrad: eigenes Raster mit 64 Einheiten, deshalb dickere Linie */
+.rad {
+  width: 1.65rem;
+  height: 1.65rem;
+  stroke-width: 4.5;
+}
 
 /* Kopfbereich */
 header {
@@ -595,8 +601,39 @@ h3 .tri {
   background: var(--card);
   border-radius: 0 0 14px 14px;
   margin-top: -12px;
-  padding: 22px 14px 12px;
+  padding: 20px 14px 10px;
   box-shadow: var(--shadow);
+}
+/* Darin alles etwas kleiner. Die Schrift in Feldern bleibt bei 16 px, sonst zoomt das iPhone. */
+.ex .fl {
+  font-size: 0.8rem;
+  margin-bottom: 3px;
+}
+.ex .fi {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+}
+.ex .chip {
+  position: relative;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  font-size: 0.86rem;
+}
+.ex .chip:has(.tri) {
+  gap: 4px;
+  padding-left: 7px;
+}
+/* Trotzdem gut zu treffen */
+.ex .chip::after {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
+}
+.ex .exb button {
+  min-height: 42px;
+  border-radius: 14px;
 }
 .ex.neu {
   animation: exi 0.2s ease-out;
@@ -614,16 +651,17 @@ h3 .tri {
   margin: 0 2px 5px;
 }
 .ex .fi {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .ex .chips {
-  margin-bottom: 12px;
+  gap: 7px 6px;
+  margin-bottom: 9px;
 }
 .qr1 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 7px;
 }
 .qr1 .fl {
   margin-bottom: 0;
@@ -634,8 +672,9 @@ h3 .tri {
   gap: 6px;
 }
 .stp button {
-  width: 44px;
-  height: 44px;
+  position: relative;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: 0;
   background: var(--raise);
@@ -643,16 +682,22 @@ h3 .tri {
   align-items: center;
   justify-content: center;
 }
+.stp button::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
 .stp button:disabled {
   opacity: 0.4;
 }
-#xp {
+.stp .xp {
   background: var(--acc);
   color: var(--on);
 }
 .stp input {
-  width: 6.2rem;
-  height: 44px;
+  width: 6rem;
+  height: 38px;
+  border-radius: 12px;
   font-weight: 650;
   text-align: center;
   padding: 0 4px;
@@ -1029,6 +1074,38 @@ h3 .tri {
   font-size: 0.92rem;
   font-weight: 650;
   white-space: nowrap;
+}
+
+/* Menü nach langem Drücken */
+#men {
+  position: absolute;
+  z-index: 3;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 8px 30px rgba(0, 0, 0, 0.3);
+}
+#men button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+.sg button,
+#add {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Sheets */

@@ -71,7 +71,7 @@ addEventListener("online", () => {
 render();
 katalogLaden();
 (async () => {
-  speicher.del("einkauf-gh", "tc-cat", "tc-del"); /* Reste früherer Versionen */
+  speicher.del("einkauf-gh", "tc-cat", "tc-del", "tc-log"); /* Reste früherer Versionen */
   const h0 = location.hash;
   let hs = parseSecret(h0) || parseUmzug(h0);
   if (!hs && /secret=/.test(h0)) toast("Der Link ist ungültig oder der Schlüssel zu kurz", LANG);
@@ -117,7 +117,7 @@ if ("serviceWorker" in navigator) {
     sw
       .register("sw.js")
       .then(pruefen)
-      .catch(e => fehlerMerken("Offline-Speicher", e)),
+      .catch(() => {}),
   );
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden) {

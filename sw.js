@@ -13,7 +13,6 @@ const F = [
   "js/config/bedienung.js",
   "js/config/namen.js",
   "js/farben.js",
-  "js/protokoll.js",
   "js/kern.js",
   "js/qr.js",
   "js/katalog.js",

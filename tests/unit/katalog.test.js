@@ -180,8 +180,7 @@ test("Getrennt von anderen Apps: nur eigene Namen, nie alles löschen", () => {
   for (const f of [...skripte, "sw.js"]) {
     const t = read(f);
     assert.doesNotMatch(t, /Storage\.clear\(|getRegistrations|deleteDatabase|document\.cookie|BroadcastChannel/, f);
-    if (!["js/speicher.js", "js/protokoll.js", "js/farben.js"].includes(f))
-      assert.doesNotMatch(t, /localStorage|sessionStorage/, f);
+    if (!["js/speicher.js", "js/farben.js"].includes(f)) assert.doesNotMatch(t, /localStorage|sessionStorage/, f);
   }
   const sw = read("sw.js");
   assert.match(sw, /const C = "trolley-captain-" \+ V/);

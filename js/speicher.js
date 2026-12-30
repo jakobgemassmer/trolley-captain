@@ -57,7 +57,6 @@ const speicher = {
       if (localStorage.getItem(k) !== text) localStorage.setItem(k, text);
       return true;
     } catch (e) {
-      fehlerMerken("Speichern", e);
       return false;
     }
   },
@@ -70,11 +69,14 @@ const speicher = {
   },
 };
 uhrFehler = Math.round(Number(speicher.get(SPEICHERNAMEN.uhr))) || 0;
-function merken(h, n, c = 1) {
+/* Für die Vorschläge merken: [Name, wie oft, {Geschäft: zuletzt}]. Ganze Sätze und Zeilen aus Rezepten sind kein Vorschlag. */
+const merkbar = n => n.length <= GRENZEN.merken && n.split(/\s+/).length <= GRENZEN.merkenWoerter;
+function merken(h, n, s, t = now(), c = 1) {
   n = clean(n);
   const k = n.toLowerCase();
-  if (!k || k in {}) return;
-  h[k] = [n, (h[k] ? h[k][1] : 0) + c];
+  if (!k || k in {} || !merkbar(n)) return;
+  const [, oft, wann] = h[k] || [n, 0, {}];
+  h[k] = [n, oft + c, { ...wann, ...(s ? { [s]: Math.max(wann[s] || 0, t) } : {}) }];
   const ks = Object.keys(h).filter(x => x !== k);
   if (ks.length > GRENZEN.hist) {
     ks.sort((a, b) => h[a][1] - h[b][1]);
@@ -84,7 +86,7 @@ function merken(h, n, c = 1) {
 /* inhalt = Daten der offenen Liste. Kurze Feldnamen, weil sie so gespeichert und verschickt werden:
      items = Produkte, siehe produkt() in kern.js   stores = Geschäfte, siehe geschaeft() in kern.js   gone = gelöschte Geschäfte mit Zeit
      learn = gelernte Gänge {Geschäft|Produkt: [Gang, Zeit]}   lt = letzte Zeit gelernter Gänge je Geschäft
-     hist = früher eingetragen, für Vorschläge   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder einkaufen“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
+     hist = früher eingetragen, für Vorschläge, siehe merken()   nie = „Nicht mehr vorschlagen“ {Name: Zeit}, nur auf diesem Gerät   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder einkaufen“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
    liste = Schlüssel und Kennung der offenen Liste, gedaechtnis = was der Server schon hat, aktuell = ihre Kennung im Verzeichnis */
 let inhalt = aufbereiten({}),
   offenesGeschaeft = null,
@@ -104,7 +106,6 @@ function ausText(text) {
   try {
     return aufbereiten(migrate(isObj(j) ? j : {}));
   } catch (e) {
-    fehlerMerken("Lesen", e);
     return aufbereiten({});
   }
 }
@@ -136,6 +137,7 @@ function aufbereiten(j) {
       learn: {},
       lt: {},
       hist: {},
+      nie: {},
       gone: {},
       ppl: {},
       way: {},
@@ -202,9 +204,26 @@ function aufbereiten(j) {
         if (k === "__proto__" || !Array.isArray(e)) return;
         const n = alsText(e[0], GRENZEN.name),
           c = Math.min(Math.max(Math.floor(Number(e[1])) || 1, 1), 1e6);
-        if (n) merken(R.hist, n, c);
+        if (!n) return;
+        merken(R.hist, n, "", 0, c);
+        const da = R.hist[clean(n).toLowerCase()];
+        if (!da) return;
+        /* Aus einer Version ohne Zeiten: gilt ab jetzt noch einen Monat in allen Geschäften ("*") */
+        if (!isObj(e[2])) da[2]["*"] = now();
+        else
+          ["*", ...R.stores.map(s => s.id)].forEach(s => {
+            const t = Object.hasOwn(e[2], s) ? alsZeit(e[2][s]) : 0;
+            if (t) da[2][s] = Math.max(da[2][s] || 0, t);
+          });
       });
-  else R.items.forEach(i => merken(R.hist, i.n));
+  else R.items.forEach(i => merken(R.hist, i.n, geschaeftVon(i, R), i.t));
+  if (isObj(j.nie))
+    Object.keys(j.nie)
+      .slice(0, GRENZEN.hist)
+      .forEach(k => {
+        const t = alsZeit(j.nie[k]);
+        if (t && !(k in {}) && k.length <= GRENZEN.name) R.nie[k] = t;
+      });
   if (isObj(j.way))
     R.stores.forEach(s => {
       const w = j.way[s.id],
@@ -415,7 +434,18 @@ function vereinen(inhalt, o, y) {
     inhalt.lt[id] = Math.max(inhalt.lt[id] || 0, o.lt[id]);
   });
   Object.keys(o.hist).forEach(k => {
-    if (!inhalt.hist[k] || o.hist[k][1] > inhalt.hist[k][1]) inhalt.hist[k] = o.hist[k];
+    const da = inhalt.hist[k],
+      [n, c, wann] = o.hist[k];
+    if (!da) inhalt.hist[k] = o.hist[k];
+    else {
+      if (c > da[1]) inhalt.hist[k] = [n, c, da[2]];
+      Object.keys(wann).forEach(s => {
+        inhalt.hist[k][2][s] = Math.max(inhalt.hist[k][2][s] || 0, wann[s]);
+      });
+    }
+  });
+  Object.keys(o.nie).forEach(k => {
+    inhalt.nie[k] = Math.max(inhalt.nie[k] || 0, o.nie[k]);
   });
   Object.keys(o.way).forEach(id => {
     if (!inhalt.way[id] || o.way[id].ct > inhalt.way[id].ct) inhalt.way[id] = o.way[id];

@@ -107,7 +107,13 @@ function produktHtml(i) {
     a = s.aisles.find(x => x.id === g);
   return (
     `<div class="ex"><label class="fl" for="xn">Produkt</label><input class="fi" id="xn" value="${esc(i.n)}" maxlength="${GRENZEN.name}" autocomplete="off" enterkeyhint="done">` +
-    `<div class="qr1"><label class="fl" for="xq">Menge</label><div class="stp"><button id="xm" aria-label="Weniger"${i.q ? "" : " disabled"}>${ICONS.minus}</button><input id="xq" value="${esc(i.q || "1")}" maxlength="${GRENZEN.q}" autocomplete="off" enterkeyhint="done"><button id="xp" aria-label="Mehr">${ICONS.plus}</button></div></div>` +
+    mengenTeile(i.q)
+      .map((q, x, l) => {
+        const nr = x || "",
+          zusatz = l.length > 1 ? ` (${esc(q)})` : "";
+        return `<div class="qr1"><label class="fl" for="xq${nr}">${x ? "und" : "Menge"}</label><div class="stp"><button id="xm${nr}" aria-label="Weniger${zusatz}"${i.q ? "" : " disabled"}>${ICONS.minus}</button><input id="xq${nr}" value="${esc(q)}" maxlength="${GRENZEN.q}" autocomplete="off" enterkeyhint="done"${x ? ' aria-label="Weitere Menge"' : ""}><button class="xp" id="xp${nr}" aria-label="Mehr${zusatz}">${ICONS.plus}</button></div></div>`;
+      })
+      .join("") +
     `<label class="fl" for="xo">Notiz</label><input class="fi" id="xo" value="${esc(i.o || "")}" maxlength="${GRENZEN.note}" placeholder="z. B. laktosefrei" autocomplete="off" enterkeyhint="done">` +
     (inhalt.stores.length > 1
       ? `<p class="fl">Geschäft</p><div class="chips">${inhalt.stores.map(x => `<button class="chip${x.id === s.id ? " on" : ""}" data-s="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`
@@ -343,8 +349,9 @@ function geaendert(i) {
   save();
   render();
 }
-function mengeAendern(i, d) {
-  const q = mengeSchritt(i.q || "", d);
+/* welcher = Nummer des Teils bei „1 l + 2“ */
+function mengeAendern(i, d, welcher) {
+  const q = mengeSchritt(i.q || "", d, welcher);
   if (q) i.q = q;
   else delete i.q;
   geaendert(i);
@@ -375,8 +382,6 @@ const PRODUKT_TIPP = {
   xd: i => loeschen([i]),
   xg: gangZeigen,
   xg2: gangZeigen,
-  xm: i => mengeAendern(i, -1),
-  xp: i => mengeAendern(i, 1),
   ".s": (i, s) => {
     i.s = s;
     i.a = gangVermuten(i.n, s);
@@ -395,8 +400,10 @@ $("list").onclick = e => {
   const b = e.target.closest("button"),
     d = b && Object.keys(b.dataset)[0],
     k = b && (b.id || (d && "." + d)),
-    i = produktAus(e.target);
-  if (LISTE_TIPP[k]) LISTE_TIPP[k](i, d && b.dataset[d]);
+    i = produktAus(e.target),
+    m = b && i && /^x([mp])(\d*)$/.exec(b.id);
+  if (m) mengeAendern(i, m[1] === "p" ? 1 : -1, Number(m[2]));
+  else if (LISTE_TIPP[k]) LISTE_TIPP[k](i, d && b.dataset[d]);
   else if (!i) return;
   else if (PRODUKT_TIPP[k]) PRODUKT_TIPP[k](i, d && b.dataset[d]);
   else if (e.target.closest(".ex")) return;
@@ -413,15 +420,15 @@ $("list").onchange = e => {
     if (!n || (n === i.n && !p.q)) return;
     if (n !== i.n) {
       i.n = n;
-      merken(inhalt.hist, n);
+      merken(inhalt.hist, n, geschaeftVon(i));
+      vorschlagErlauben(n);
       const a = gangVermuten(n, geschaeftVon(i));
       if (a) i.a = a;
     }
     if (p.q) i.q = p.q;
-  } else if (e.target.id === "xq") {
-    const p = mengeLesen(v),
-      q = p ? mengeSchreiben(p.v, p.u) : alsText(v, GRENZEN.q);
-    if (q && q !== "1") i.q = q;
+  } else if (/^xq\d*$/.test(e.target.id)) {
+    const q = mengeTeilSetzen(i.q, Number(e.target.id.slice(2)), v);
+    if (q) i.q = q;
     else delete i.q;
   } else if (e.target.id === "xo") {
     const o = alsText(v, GRENZEN.note);
@@ -434,7 +441,7 @@ $("list").onchange = e => {
   standZeigen();
 };
 $("list").addEventListener("focusin", e => {
-  if (e.target.id === "xq") e.target.select();
+  if (/^xq/.test(e.target.id)) e.target.select();
 });
 $("list").addEventListener("focusout", spaeterZeichnen);
 $("list").onkeydown = e => {
@@ -542,8 +549,107 @@ $("in").onblur = () =>
   }, 120);
 /* Tipp auf einen Vorschlag darf die Tastatur nicht schließen */
 ["pointerdown", "mousedown"].forEach(t =>
-  ["sg", "cq", "tb", "tg"].forEach(k => $(k).addEventListener(t, e => e.preventDefault())),
+  ["sg", "cq", "tb", "tg", "men"].forEach(k => $(k).addEventListener(t, e => e.preventDefault())),
 );
+/* ---- Lange drücken ----
+   Am Rechner geht es auch mit der rechten Maustaste, mit der Tastatur über die Menütaste. sel = welche Teile von el es betrifft */
+function langDruecken(el, sel, f) {
+  let uhr = 0,
+    von = null,
+    fertig = false;
+  const los = t => {
+      if (fertig) return;
+      fertig = true;
+      try {
+        navigator.vibrate && navigator.vibrate(15);
+      } catch (_) {}
+      f(t);
+    },
+    ende = () => clearTimeout(uhr);
+  el.addEventListener("pointerdown", e => {
+    const t = e.target.closest(sel);
+    fertig = false;
+    if (!t || e.button) return;
+    von = e;
+    clearTimeout(uhr);
+    uhr = setTimeout(() => los(t), TAKT.lang);
+  });
+  el.addEventListener("pointermove", e => {
+    if (von && Math.hypot(e.clientX - von.clientX, e.clientY - von.clientY) > WISCHEN.rollen) ende();
+  });
+  el.addEventListener("pointerup", ende);
+  el.addEventListener("pointercancel", ende);
+  el.addEventListener("contextmenu", e => {
+    const t = e.target.closest(sel);
+    if (!t) return;
+    e.preventDefault();
+    ende();
+    los(t);
+  });
+  /* Nach dem langen Druck zählt das Loslassen nicht als Tipp */
+  el.addEventListener(
+    "click",
+    e => {
+      if (!fertig || !e.detail) return;
+      fertig = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+}
+/* Kleines Menü über der Eingabe. l = [{ic, t, f}], anker = woran es hängt */
+let menueTun = [];
+function menueZeigen(l, anker) {
+  const m = $("men"),
+    rand = $("men").parentNode.getBoundingClientRect();
+  menueTun = l.map(x => x.f);
+  m.innerHTML = l.map((x, n) => `<button role="menuitem" data-mn="${n}">${x.ic}${esc(x.t)}</button>`).join("");
+  m.hidden = false;
+  const a = anker.getBoundingClientRect(),
+    links = Math.min(Math.max(a.left - rand.left, 14), rand.width - m.offsetWidth - 14);
+  m.style.left = links + "px";
+  m.style.bottom = rand.bottom - a.top + 8 + "px";
+}
+const menueZu = () => {
+  $("men").hidden = true;
+};
+$("men").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  menueZu();
+  menueTun[b.dataset.mn]();
+};
+addEventListener("pointerdown", e => {
+  if (!e.target.closest("#men")) menueZu();
+});
+addEventListener("keydown", e => {
+  if (e.key === "Escape") menueZu();
+});
+langDruecken($("sg"), "button", b => {
+  const n = b.dataset.n || b.dataset.a;
+  menueZeigen(
+    [
+      {
+        ic: ICONS.del,
+        t: "Nicht mehr vorschlagen",
+        f() {
+          vorschlagSperren(n);
+          vorschlaegeZeigen();
+          toast("„" + n + "“ wird nicht mehr vorgeschlagen", LANG, {
+            t: "Rückgängig",
+            f() {
+              vorschlagErlauben(n);
+              save(true);
+              vorschlaegeZeigen();
+            },
+          });
+        },
+      },
+    ],
+    b,
+  );
+});
 $("sg").onclick = e => {
   const b = e.target.closest("button");
   if (!b) return;

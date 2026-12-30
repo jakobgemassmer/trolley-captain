@@ -50,7 +50,6 @@ Die App ist reines HTML, CSS und JavaScript, ohne Build.
 | --- | --- |
 | `js/config/` | Alle festen Werte nach Thema: Server, Zeiten, Grenzen, Bedienung, Namen. Nur Werte mit Erklärung, keine Logik. |
 | `js/farben.js` | Hell, Dunkel oder System. Läuft vor dem ersten Bild. |
-| `js/protokoll.js` | Fehlerprotokoll auf dem Gerät |
 | `js/kern.js`, `js/qr.js` | Reine Funktionen: Mengen und Notizen lesen, Daten prüfen, Laufweg und Rhythmus berechnen, QR-Code erzeugen |
 | `js/katalog.js` | Produkte, Gänge und Geschäfte, gelernte Gänge, Vorschläge |
 | `js/rezept.js` | Eingefügte Rezepte und Nachrichten in Produkte zerlegen |

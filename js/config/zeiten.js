@@ -14,6 +14,7 @@ const TAKT = fest({
   andere: 4 * SEKUNDE, // nach dem Start: Ungesendetes der anderen Listen nachreichen
   version: STUNDE, // so oft höchstens nach einer neuen Version suchen
   abgehakt: 3 * SEKUNDE, // Abgehaktes bleibt so lange an seinem Platz
+  lang: 500, // so lange halten zählt als langer Druck
   hervor: 1.8 * SEKUNDE, // neu Eingetragenes so lange hervorheben
   bildschirm: 20 * MINUTE, // Bildschirm anlassen ohne weiteren Haken
   pause: MINUTE, // war die App so lange im Hintergrund, darf eine neue Version übernehmen
@@ -33,5 +34,6 @@ const FRIST = fest({
   zukunft: 366 * TAG, // Zeiten, die weiter voraus liegen, gelten als Unsinn
   gesehen: 12 * STUNDE, // so oft höchstens „ist noch dabei“ melden
   einkauf: 3 * STUNDE, // so lange Pause beendet einen Einkauf (Laufweg, „Wieder einkaufen“)
+  vorschlag: 30 * TAG, // so lange ohne Einkauf in diesem Geschäft bleibt ein Vorschlag
   ausgeblendet: 20 * STUNDE, // „Wieder einkaufen“ nach dem Schließen so lange ausblenden
 });
