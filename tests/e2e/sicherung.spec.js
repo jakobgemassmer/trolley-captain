@@ -51,7 +51,7 @@ test("Sicherung: Handy verloren, alles aus der Datei zurück, Gelöschtes bleibt
   await anna.open("#secret=" + (await phone.secret()));
   await anna.$("#nms").click();
   await anna.closed();
-  await phone.page.evaluate(() => sync());
+  await phone.bemerkt(anna);
   await phone.synced();
   const pfad = await sichern(phone, info),
     text = fs.readFileSync(pfad, "utf8");

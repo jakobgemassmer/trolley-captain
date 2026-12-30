@@ -106,21 +106,13 @@ class Server {
 }
 /* Ein Handy mit eigenem Speicher. Fehler in der App lassen den Test scheitern. */
 class Phone {
-  constructor(page) {
+  constructor(page, server) {
     this.page = page;
+    this.server = server;
     this.errors = [];
     page.on("pageerror", e => this.errors.push(e.message));
-    this.abgebrochen = [];
-    page.on("requestfailed", r => this.abgebrochen.push(r.url()));
     page.on("console", m => {
       if (/Content Security Policy|Uncaught/.test(m.text())) this.errors.push(m.text());
-    });
-  }
-  /* Safari meldet manchmal auch eine Anfrage, die der Test selbst abbricht („Kein Netz“), als Fehler der Seite. Nur die zählt nicht. */
-  fehler() {
-    return this.errors.filter(e => {
-      const m = /^\/*(\S+) due to access control checks\.$/.exec(e);
-      return !(m && this.abgebrochen.some(u => u.endsWith(m[1])));
     });
   }
   $(s) {
@@ -186,7 +178,14 @@ class Phone {
   }
   async neuLaden() {
     await this.verlauf();
+    await this.server.ruhig();
     await this.page.reload();
+  }
+  /* Warten, bis dieses Handy ein neues bemerkt hat. Die Meldung käme sonst irgendwann später und schlösse das Fenster mit dem QR-Code. */
+  async bemerkt(neues) {
+    await neues.synced();
+    await this.page.evaluate(() => sync());
+    await expect(this.$("#ts")).toContainText("jetzt dabei");
   }
   async name(n) {
     await this.$("#nmi").fill(n);
@@ -200,7 +199,7 @@ class Phone {
   }
   async synced() {
     await expect
-      .poll(() => this.page.evaluate(() => !laeuft && !outbox({ liste, inhalt, gedaechtnis }).length), {
+      .poll(() => this.page.evaluate(() => !!liste && !laeuft && !outbox({ liste, inhalt, gedaechtnis }).length), {
         timeout: 10_000,
       })
       .toBe(true);
@@ -227,12 +226,12 @@ const test = base.test.extend({
         ...o,
       });
       await server.attach(c);
-      const p = new Phone(await c.newPage());
+      const p = new Phone(await c.newPage(), server);
       all.push([c, p]);
       return p;
     });
     for (const [c, p] of all) {
-      expect(p.fehler(), "Fehler in der App").toEqual([]);
+      expect(p.errors, "Fehler in der App").toEqual([]);
       expect(server.bad, "Unerlaubte Anfragen").toEqual([]);
       await c.close();
     }

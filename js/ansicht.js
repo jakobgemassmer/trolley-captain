@@ -535,6 +535,10 @@ const wischenFertig = e => {
     }
   }, WISCHEN.ausklang);
 };
+/* Safari zieht mit der Maus sonst manchmal den Text der Zeile weg und meldet das Loslassen nicht mehr */
+$("list").addEventListener("dragstart", e => {
+  if (wischen) e.preventDefault();
+});
 /* Überall, denn losgelassen wird auch außerhalb der Liste */
 addEventListener("pointerup", wischenFertig);
 addEventListener("pointercancel", wischenFertig);

@@ -28,6 +28,7 @@ test("Gab es nicht: nach rechts wischen, alle sehen es, nach dem Einkauf ist die
   await phone.start();
   await phone.add("Milch, Brot");
   const b = await zweites(phone, newPhone);
+  await phone.bemerkt(b);
   await wischen(phone, "Milch", 200);
   await expect(phone.row("Milch")).toContainText("Gab es nicht");
   await expect(phone.$("#ts")).toContainText("bleibt auf der Liste");
