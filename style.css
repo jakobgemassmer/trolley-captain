@@ -12,6 +12,7 @@
   --line: #dde3dc;
   --ring: #8a968f;
   --dan: #b3362b;
+  --warn: #8f5a00;
   --bar: rgba(243, 245, 241, 0.88);
   --shadow: 0 1px 2px rgba(22, 35, 28, 0.08), 0 2px 8px rgba(22, 35, 28, 0.04);
   --scrim: rgba(10, 18, 13, 0.45);
@@ -32,6 +33,7 @@
   --line: #27322b;
   --ring: #8a968f;
   --dan: #f08a7e;
+  --warn: #eab04e;
   --bar: rgba(15, 20, 17, 0.86);
   --shadow: none;
   --scrim: rgba(0, 0, 0, 0.6);
@@ -226,17 +228,9 @@ h1 {
 #cl.bad svg {
   display: block;
 }
-#wk {
-  border: 0;
-  background: none;
-  color: var(--acc);
-  padding: 10px;
-  margin: -10px -8px;
-  display: flex;
-}
-#wk .ic {
-  width: 1.15rem;
-  height: 1.15rem;
+#wg[aria-pressed="true"] {
+  background: var(--acc);
+  color: var(--on);
 }
 .gear.ppl {
   width: auto;
@@ -486,8 +480,8 @@ h3 button {
   font-weight: 650;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding-right: 20px;
+  justify-content: space-between;
+  padding: 0 20px;
   visibility: hidden;
   transition: background-color 0.15s;
 }
@@ -497,6 +491,21 @@ h3 button {
 }
 .rdy .swb {
   background: var(--dan);
+}
+.rdy.re .swb {
+  background: var(--warn);
+}
+.sw:not(.re) .swb span:first-child,
+.re .swb span:last-child {
+  visibility: hidden;
+}
+/* Gab es nicht */
+.aus .nm {
+  color: var(--mut);
+}
+.nm .gn0 {
+  color: var(--warn);
+  font-weight: 650;
 }
 .mv .it {
   transition: none;
@@ -793,6 +802,46 @@ h3 button {
   background: var(--card);
   color: var(--ink);
 }
+/* Was andere eingetragen haben */
+.cd.wer {
+  position: relative;
+  padding: 0 44px 0 12px;
+}
+.wer .wra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 6px 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+}
+.wra .av {
+  width: 28px;
+  height: 28px;
+  font-size: 0.8rem;
+}
+.wra .ic {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--mut);
+}
+.wra[aria-expanded="true"] .ic {
+  transform: rotate(180deg);
+}
+.wer .wrl {
+  margin: 0;
+  padding: 0 0 10px 38px;
+  color: var(--ink);
+}
+.wrl small {
+  color: var(--mut);
+}
 /* Wieder einkaufen */
 .wd {
   position: relative;
@@ -839,6 +888,7 @@ h3 button {
   line-height: 1.2;
 }
 #sik #sikx,
+.wer #wrx,
 .wd #wdx {
   position: absolute;
   top: 2px;
@@ -852,6 +902,55 @@ h3 button {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+/* Große Ansicht: im Einkaufsmodus oder dauerhaft (Einstellungen) */
+.gross .it {
+  min-height: 4.4rem;
+  gap: 15px;
+}
+.gross .it .nm {
+  font-size: 1.55rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.gross .it .nm small,
+.gross .kw {
+  font-size: 1.1rem;
+}
+.gross .it .ck {
+  width: 36px;
+  height: 36px;
+}
+.gross .d .ck::after {
+  width: 10px;
+  height: 18px;
+  transform: rotate(45deg) translate(-2px, -2px);
+}
+.gross .qy {
+  font-size: 1.3rem;
+  padding: 0 15px;
+}
+.gross .gp h3.gn {
+  font-size: 1.1rem;
+}
+.gross .gn .em {
+  font-size: 1.35rem;
+}
+.gross #list h2 {
+  font-size: 1.5rem;
+}
+/* Einkaufsmodus: nichts zum Eintragen und Ändern */
+.ek .bar {
+  display: none;
+}
+.ek .qy {
+  margin-right: 12px;
+}
+body.ek {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+.ek #ts {
+  bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 }
 .pq {
   flex: none;
@@ -1405,8 +1504,7 @@ h3 button {
 
 /* Sehr schmale Handys */
 @media (max-width: 350px) {
-  #ib img,
-  #wk {
+  #ib img {
     display: none;
   }
   #sub {
@@ -1585,28 +1683,17 @@ body.st #start {
 }
 /* Geschäft: Zeile in der Übersicht, Name und Typ auf seiner Seite */
 .ar button.lad {
+  display: block;
   flex: 1;
   min-width: 0;
-  height: auto;
-  min-height: 52px;
-  display: block;
-  padding: 7px 14px;
-  text-align: left;
-  font: inherit;
-}
-.lad b,
-.lad small {
-  display: block;
+  height: 52px;
+  padding: 0 16px;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.lad b {
+  font: inherit;
   font-weight: 650;
-}
-.lad small {
-  color: var(--mut);
-  font-size: 0.82rem;
 }
 .lna {
   display: flex;
@@ -1774,6 +1861,12 @@ body.st #start {
   background: var(--acc2);
   color: var(--acc);
   font-weight: 650;
+}
+.nbl {
+  margin: 12px 4px 0;
+}
+.nbl + .nb {
+  margin-top: 5px;
 }
 .lb {
   flex: 1;

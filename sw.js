@@ -27,6 +27,7 @@ const F = [
   "js/umzug.js",
   "js/produkte.js",
   "js/ansicht.js",
+  "js/einkauf.js",
   "js/fenster.js",
   "js/fenster/eintragen.js",
   "js/fenster/geschaefte.js",
@@ -47,6 +48,8 @@ const F = [
   "icons/icon-512.png",
   "icons/icon-maskable-192.png",
   "icons/icon-maskable-512.png",
+  "icons/kurz-neu.png",
+  "icons/kurz-einkaufen.png",
 ];
 const laden = c =>
   Promise.all(

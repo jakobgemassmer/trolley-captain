@@ -96,6 +96,7 @@ function merken(h, n, s, t = now(), c = 1) {
      learn = gelernte Gänge {Geschäft|Produkt: [Gang, Zeit]}   lt = letzte Zeit gelernter Gänge je Geschäft
      hist = früher eingetragen, für Vorschläge, siehe merken()   nie = „Nicht mehr vorschlagen“ {Name: Zeit}, nur auf diesem Gerät
      eigen = nach „Rückgängig“ so eingetragen, wie es getippt war {Text: Zeit}, nur auf diesem Gerät   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder einkaufen“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
+     frisch = Kennungen der Produkte, die andere eingetragen haben, seit die Karte darüber geschlossen wurde
    liste = Schlüssel und Kennung der offenen Liste, gedaechtnis = was der Server schon hat, aktuell = ihre Kennung im Verzeichnis */
 let inhalt = aufbereiten({}),
   offenesGeschaeft = null,
@@ -155,6 +156,7 @@ function aufbereiten(j) {
       kaufZu: alsZeit(j.kaufZu),
       voll: alsZeit(j.voll),
       ob: j.ob ? 1 : 0,
+      frisch: [],
     },
     seenS = new Set();
   if (isObj(j.ppl))
@@ -193,6 +195,8 @@ function aufbereiten(j) {
       const p = produkt(i.id, i);
       if (p) R.items.push(p);
     });
+  const da = new Set(R.items.filter(i => !i.x).map(i => i.id));
+  R.frisch = (Array.isArray(j.frisch) ? j.frisch : []).filter(id => da.has(id));
   if (isObj(j.learn))
     Object.keys(j.learn)
       .slice(0, GRENZEN.learn)
@@ -469,6 +473,7 @@ function vereinen(inhalt, o, y) {
   });
   inhalt.kaufZu = Math.max(inhalt.kaufZu, o.kaufZu);
   if (!o.ob) inhalt.ob = 0;
+  if (y) inhalt.frisch = o.frisch;
   return mehr(inhalt.items, o.items) || mehr(inhalt.stores, o.stores);
 }
 const geschaeftMit = (id, j = inhalt) => j.stores.find(s => s.id === id);

@@ -134,13 +134,12 @@ const griffHtml = (name, offen) =>
   `<button class="hd" data-h="1" aria-label="${esc(name)} verschieben oder löschen" aria-expanded="${offen}">${ICONS.grip}</button>`;
 const knoepfeHtml = (x, n, was, fest) =>
   `<div class="ar gt"><button data-m="-1"${x ? "" : " disabled"}>${ICONS.up}Nach oben</button><button data-m="1"${x < n - 1 ? "" : " disabled"}>${ICONS.dn}Nach unten</button><button data-m="x" aria-label="${was} löschen"${fest ? " disabled" : ""}>${ICONS.x}Löschen</button></div>`;
-/* Alle Geschäfte: Name, darunter klein die Kategorien */
+/* Alle Geschäfte */
 function geschaefteSheet() {
   const n = inhalt.stores.length;
   const zeile = (s, x) => {
-    const h = knoepfeOffen === s.id,
-      k = s.s ? s.aisles.map(a => splitName(a.name)[1] || a.name).join(", ") : "Ohne Kategorien";
-    return `<div class="gw" data-a="${esc(s.id)}"><div class="ar gg"><button class="lad" data-e="1"><b>${esc(s.name)}</b><small>${esc(k)}</small></button>${griffHtml(s.name, h)}</div>${h ? knoepfeHtml(x, n, "Geschäft", n < 2) : ""}</div>`;
+    const h = knoepfeOffen === s.id;
+    return `<div class="gw" data-a="${esc(s.id)}"><div class="ar gg"><button class="lad" data-e="1">${esc(s.name)}</button>${griffHtml(s.name, h)}</div>${h ? knoepfeHtml(x, n, "Geschäft", n < 2) : ""}</div>`;
   };
   sheet(
     `<h2>Geschäfte</h2><p class="hint">Tippe auf ein Geschäft, um Name und Kategorien zu ändern. Am Griff rechts ziehst du es an seinen Platz.</p><div id="gl" data-art="geschaefte">${inhalt.stores.map(zeile).join("")}</div><button class="add2" id="ns">+ Neues Geschäft</button>`,

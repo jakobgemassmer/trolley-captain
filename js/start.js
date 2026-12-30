@@ -68,6 +68,19 @@ addEventListener("online", () => {
   }
   flushOthers();
 });
+/* Lang auf das Symbol der App drücken (Android): „Produkt eintragen“ und „Einkaufen“, siehe shortcuts in manifest.webmanifest */
+function schnellstart() {
+  const was = new URLSearchParams(location.search).get("start");
+  if (!was) return;
+  adresseSetzen(location.pathname + location.hash);
+  if (!liste) return;
+  if (was === "einkaufen") einkaufsmodusSetzen(true);
+  if (was === "neu") {
+    einkaufsmodusSetzen(false);
+    if (!fensterOffen()) $("in").focus();
+  }
+  render();
+}
 render();
 katalogLaden();
 (async () => {
@@ -86,6 +99,7 @@ katalogLaden();
     if (e0) await openList(e0.sec);
     else document.body.classList.add("st");
   }
+  schnellstart();
   bannerZeigen();
   setTimeout(flushOthers, TAKT.andere);
   setTimeout(restSheet, TAKT.rest);

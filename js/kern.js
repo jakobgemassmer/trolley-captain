@@ -55,7 +55,7 @@ function gang(id, name) {
 const zeit = (x, t) => (x == null ? t : Math.min(alsZeit(x), t));
 /* Ein Produkt aus dem Speicher oder vom Server, oder null. Beide benutzen dieselben Namen:
    n = Name, a = Gang, s = Geschäft, d = im Wagen, q = Menge, o = Notiz, x = gelöscht,
-   w = von wem eingetragen (Kennung der Person), e = wann eingetragen, t/ct/dt = Zeiten, siehe produktMischen() */
+   w = von wem eingetragen (Kennung der Person), e = wann eingetragen, f = gab es nicht, t/ct/dt/ft = Zeiten, siehe produktMischen() */
 function produkt(id, r) {
   id = alsKennung(id);
   const n = alsText(r.n, GRENZEN.name),
@@ -80,7 +80,15 @@ function produkt(id, r) {
   if (o) i.o = o;
   if (w) i.w = w;
   if (e) i.e = e;
+  if (r.ft) {
+    i.f = r.f ? 1 : 0;
+    i.ft = zeit(r.ft, t);
+  }
   return i;
+}
+/* Als „Gab es nicht“ markiert? Gilt nur an dem Tag, an dem es jemand markiert hat. */
+function fehltHeute(i, jetzt) {
+  return !!i.f && !i.d && i.ft >= new Date(jetzt).setHours(0, 0, 0, 0);
 }
 /* Ein Geschäft, oder null: s = hat Kategorien, ty = Geschäftstyp (js/kategorien.js), p = Platz in der Reihenfolge,
    t/nt/at/pt = Zeiten, siehe geschaeftMischen() */
@@ -109,14 +117,16 @@ function geschaeft(id, r) {
 }
 
 /* ---- Produkt von einem anderen Gerät übernehmen ----
-   Jedes Produkt hat drei Zeiten: ct = Angaben (Name, Menge, Notiz, Geschäft, Gang), dt = Haken, t = die ganze Zeile.
-   Angaben und Haken gelten getrennt, jeweils die neueren. So bleibt Milch abgehakt, auch wenn jemand danach die Menge ändert.
+   Jedes Produkt hat vier Zeiten: ct = Angaben (Name, Menge, Notiz, Geschäft, Gang), dt = Haken, ft = „Gab es nicht“, t = die ganze Zeile.
+   Sie gelten getrennt, jeweils die neueren. Ältere Versionen schicken f und ft nicht mit, dann bleiben die eigenen.
+   So bleibt Milch abgehakt, auch wenn jemand danach die Menge ändert.
    Gelöscht (x) richtet sich nach t. Hat dieses Gerät etwas Neueres als der Server, rückt t vor: Dann lädt es den gemeinsamen Stand hoch.
    r.v = von einer alten Version ohne Mengen geschrieben: Eigene Menge und Notiz behalten. */
 function produktMischen(o, r) {
-  let own = o.ct > r.ct || o.dt > r.dt;
+  let own = o.ct > r.ct || o.dt > r.dt || (o.ft || 0) > (r.ft || 0);
   const c = r.ct > o.ct,
-    h = r.dt > o.dt;
+    h = r.dt > o.dt,
+    f = (r.ft || 0) > (o.ft || 0);
   if (c) {
     o.n = r.n;
     o.a = r.a;
@@ -136,11 +146,15 @@ function produktMischen(o, r) {
     o.d = !!r.d;
     o.dt = r.dt;
   }
+  if (f) {
+    o.f = r.f;
+    o.ft = r.ft;
+  }
   if (r.t > o.t) {
     if (r.x) o.x = 1;
     else delete o.x;
   }
-  o.t = neueZeilenzeit(o, r, own, c || h);
+  o.t = neueZeilenzeit(o, r, own, c || h || f);
 }
 /* Neue Zeit der Zeile. own = hier ist etwas neuer als dort, neu = von dort kam etwas dazu */
 const neueZeilenzeit = (o, r, own, neu) => (r.t >= o.t ? r.t + (own ? 1 : 0) : o.t + (neu ? 1 : 0));

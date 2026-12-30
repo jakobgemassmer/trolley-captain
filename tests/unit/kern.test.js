@@ -370,6 +370,7 @@ test("Vier Geräte ändern durcheinander, teils ohne Netz: am Ende überall dass
     let row = item({ q: "0" }),
       clock = 100,
       tick = [5, false],
+      weg = [0, undefined],
       menge = [5, "0"];
     const pull = x => {
       K.produktMischen(x.i, { ...row });
@@ -389,6 +390,10 @@ test("Vier Geräte ändern durcheinander, teils ohne Netz: am Ende überall dass
         i.d = !i.d;
         i.t = i.dt = t;
         if (t > tick[0]) tick = [t, i.d];
+      } else if (pick(4) === 0) {
+        i.f = i.f ? 0 : 1;
+        i.t = i.ft = t;
+        if (t > weg[0]) weg = [t, i.f];
       } else if (pick(2)) {
         i.q = String(n + 1);
         i.t = i.ct = t;
@@ -406,8 +411,21 @@ test("Vier Geräte ändern durcheinander, teils ohne Netz: am Ende überall dass
       });
     }
     assert.ok(rounds < 20, "kommt nicht zur Ruhe");
-    for (const x of dev) same([x.i.d, x.i.q, x.i.t], [tick[1], menge[1], row.t]);
+    for (const x of dev) same([x.i.d, x.i.q, x.i.f, x.i.t], [tick[1], menge[1], weg[1], row.t]);
   }
+});
+test("Gab es nicht: gilt für alle, nur am selben Tag, und ältere Versionen löschen es nicht", () => {
+  const mittag = new Date(2026, 5, 10, 12).getTime(),
+    i = K.produkt("p1", { n: "Milch", t: mittag, f: 1, ft: mittag });
+  same([i.f, i.ft], [1, mittag]);
+  assert.equal(K.fehltHeute(i, mittag + 36e5), true);
+  assert.equal(K.fehltHeute(i, mittag + 13 * 36e5), false);
+  assert.equal(K.fehltHeute({ ...i, d: true }, mittag), false);
+  assert.equal(K.fehltHeute({ ...i, f: 0 }, mittag), false);
+  /* Eine ältere Version ändert die Menge und schickt f nicht mit: bleibt, und dieses Gerät lädt es wieder hoch */
+  const alt = K.produkt("p1", { n: "Milch", t: mittag + 5, q: "2" });
+  K.produktMischen(i, alt);
+  same([i.f, i.q, i.t], [1, "2", mittag + 6]);
 });
 test("QR-Code lässt sich wieder lesen", () => {
   const jsQR = require("../../vendor/jsQR.js"),

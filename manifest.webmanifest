@@ -32,5 +32,18 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Produkt eintragen",
+      "short_name": "Eintragen",
+      "url": "./?start=neu",
+      "icons": [{ "src": "icons/kurz-neu.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Einkaufen",
+      "url": "./?start=einkaufen",
+      "icons": [{ "src": "icons/kurz-einkaufen.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

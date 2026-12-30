@@ -50,7 +50,6 @@ function standZeigen() {
       : 0;
   $("sb1").textContent = w ? "" : v.length ? d + " von " + v.length + " im Wagen" : "Bereit zum Planen";
   $("sb2").textContent = w ? NETZ_KURZ[netz] + ", " + w + (w === 1 ? " Änderung wartet" : " Änderungen warten") : "";
-  $("wk").hidden = !bildschirm.s;
   const c = $("cl");
   c.hidden = !netz;
   c.classList.toggle("bad", !!netz && netz !== "ok");
@@ -106,8 +105,9 @@ const ohneGang = i =>
   !!geschaeftMit(geschaeftVon(i)).s &&
   !gangVon(i) &&
   geschaeftMit(geschaeftVon(i)).aisles.length > 2;
+const wischText = i => (i.d ? "" : fehlt(i) ? "Gibt es doch" : "Gab es nicht");
 const zeileHtml = i =>
-  `<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true">Löschen</div><div class="it${i.d ? " d" : ""}${hervorgehoben === i.id ? " hi" : ""}"><button class="ck" role="checkbox" aria-checked="${i.d ? "true" : "false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d && inhalt.view === "all" && !geradeAbgehakt.has(i.id) ? `<small> · ${esc(geschaeftMit(geschaeftVon(i)).name)}</small>` : ""}${i.o ? `<small class="nt">${esc(i.o)}</small>` : ""}${ohneGang(i) ? `<button class="kw">Kategorie wählen</button>` : ""}</span>${i.q ? `<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>` : ""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${aufgeklappt === i.id}">${ICONS.more}</button></div>${aufgeklappt === i.id ? produktHtml(i) : ""}</div>`;
+  `<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true"><span>${wischText(i)}</span><span>Löschen</span></div><div class="it${i.d ? " d" : fehlt(i) ? " aus" : ""}${hervorgehoben === i.id ? " hi" : ""}"><button class="ck" role="checkbox" aria-checked="${i.d ? "true" : "false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d && inhalt.view === "all" && !geradeAbgehakt.has(i.id) ? `<small> · ${esc(geschaeftMit(geschaeftVon(i)).name)}</small>` : ""}${i.o ? `<small class="nt">${esc(i.o)}</small>` : ""}${fehlt(i) ? `<small class="nt gn0">Gab es nicht</small>` : ""}${ohneGang(i) && !einkaufsmodus ? `<button class="kw">Kategorie wählen</button>` : ""}</span>${einkaufsmodus ? (i.q ? `<span class="qy">${esc(i.q)}</span>` : "") : `${i.q ? `<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>` : ""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${aufgeklappt === i.id}">${ICONS.more}</button>`}</div>${aufgeklappt === i.id ? produktHtml(i) : ""}</div>`;
 function produktHtml(i) {
   const s = geschaeftMit(geschaeftVon(i)),
     g = gangVon(i),
@@ -128,7 +128,7 @@ function produktHtml(i) {
     (s.s
       ? `<p class="fl">Kategorie in ${esc(s.name)}</p><div class="chips">${gangWahl ? s.aisles.map(x => `<button class="chip${x.id === g ? " on" : ""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join("") : `<button class="chip on" id="xg">${aisleHtml(a || SONSTIGES)}</button><button class="chip" id="xg2">Ändern</button>`}</div>`
       : "") +
-    `<div class="exb"><button class="del" id="xd">Löschen</button><button class="fin" id="xf">Fertig</button></div></div>`
+    `<div class="exb"><button class="del" id="xd">Löschen</button>${i.d ? "" : `<button class="add2" id="xa">${wischText(i)}</button>`}<button class="fin" id="xf">Fertig</button></div></div>`
   );
 }
 const anzahlOffen = l => l.filter(i => !i.d).length;
@@ -155,6 +155,32 @@ function gruppenHtml(s, l) {
   return h + (r.length ? gruppeHtml(SONSTIGES, r) : "");
 }
 /* Karten über der Liste */
+/* Was andere eingetragen haben, seit man die Karte zuletzt geschlossen hat, nach Personen: [Name, Produkte].
+   Gleicher Name = dieselbe Person mit mehreren Geräten. */
+let werOffen = false;
+function neuVonAnderen(v) {
+  const e = entry(aktuell),
+    ich = (meinName || "").toLowerCase(),
+    neu = new Set(inhalt.frisch),
+    m = new Map();
+  v.forEach(i => {
+    const n = (inhalt.ppl[i.w] && inhalt.ppl[i.w].n) || "Jemand";
+    if (i.d || !neu.has(i.id) || eingetragen(i) < now() - FRIST.frisch) return;
+    if ((e && i.w === e.me) || (ich && n.toLowerCase() === ich)) return;
+    m.set(n, [...(m.get(n) || []), i]);
+  });
+  return [...m];
+}
+function werHtml(v) {
+  const l = neuVonAnderen(v),
+    zahl = l.reduce((a, x) => a + x[1].length, 0),
+    text = i => esc(i.n) + (i.q ? ` <small>${esc(i.q)}</small>` : "");
+  if (!zahl) return "";
+  const einzeln = zahl === 1,
+    titel = `${esc(und(l.map(x => x[0])))} ${l.length > 1 ? "haben" : "hat"} ${einzeln ? `„${esc(l[0][1][0].n)}“` : zahl + " Produkte"} eingetragen`,
+    kopf = `${avatar(l[0][0] === "Jemand" ? "" : l[0][0])}<span>${titel}</span>`;
+  return `<section class="cd wer">${einzeln ? `<p class="wra">${kopf}</p>` : `<button class="wra" id="wra" aria-expanded="${werOffen}">${kopf}${ICONS.dn}</button>`}<button id="wrx" aria-label="Schließen">${ICONS.x}</button>${werOffen && !einzeln ? l.map(([n, p]) => `<p class="wrl">${l.length > 1 ? `<b>${esc(n)}:</b> ` : ""}${p.map(text).join(", ")}</p>`).join("") : ""}</section>`;
+}
 function wiederEinkaufenHtml() {
   const l = wiederEinkaufen(),
     wie = new Set(l.map(x => rhythmusText(x.tage)));
@@ -171,8 +197,9 @@ function laufwegHtml() {
     };
   return `<section class="cd"><h3>Laufweg bei ${esc(s.name)} anpassen?</h3><p>Du holst „${nm(r.erst)}“ meist vor „${nm(r.dann)}“. Soll die Liste so sortiert werden?</p><div><button class="no" id="wn">Nein</button><button id="wy">Anpassen</button></div></section>`;
 }
-const fertigHtml = n =>
-  `<section class="cd"><h3>Alles eingekauft 🎉</h3><p>${n} ${n === 1 ? "Produkt" : "Produkte"} im Wagen</p><div><button id="fi">Einkauf abschließen</button></div></section>`;
+/* n = im Wagen, aus = gab es nicht */
+const fertigHtml = (n, aus) =>
+  `<section class="cd"><h3>${n ? "Alles eingekauft 🎉" : "Nichts mehr zu holen"}</h3><p>${[n && `${n} ${n === 1 ? "Produkt" : "Produkte"} im Wagen`, aus && `${aus} gab es nicht`].filter(Boolean).join(", ")}</p><div><button id="fi">Einkauf abschließen</button></div></section>`;
 function listeHtml(v) {
   const offen = v.filter(i => !i.d || geradeAbgehakt.has(i.id)),
     done = v.filter(i => i.d && !geradeAbgehakt.has(i.id));
@@ -182,11 +209,12 @@ function listeHtml(v) {
       titel = inhalt.view === "all" ? `<h2>${esc(s.name)}${n ? `<span>${n}</span>` : ""}</h2>` : "";
     return l.length ? `<section>${titel}${gruppenHtml(s, l)}</section>` : "";
   };
-  let h = wiederEinkaufenHtml();
-  if (offen.length) h += inhalt.stores.map(geschaeft).join("");
-  else h += laufwegHtml() + (done.length ? fertigHtml(done.length) : "");
+  const zuEnde = !offen.some(i => !fehlt(i));
+  let h = einkaufsmodus ? "" : werHtml(v) + wiederEinkaufenHtml();
+  if (zuEnde) h += laufwegHtml() + (v.length ? fertigHtml(done.length, offen.length) : "");
+  h += inhalt.stores.map(geschaeft).join("");
   if (done.length)
-    h += `<section><h3>✓ Im Wagen<span>${done.length}</span>${offen.length ? `<button id="clr">Leeren</button>` : ""}</h3>${done.map(zeileHtml).join("")}</section>`;
+    h += `<section><h3>✓ Im Wagen<span>${done.length}</span>${zuEnde ? "" : `<button id="clr">Leeren</button>`}</h3>${done.map(zeileHtml).join("")}</section>`;
   if (!v.length)
     h += `<div class="empty"><b>🛒</b>Noch nichts auf der Liste.<br>${inhalt.stores.length > 1 ? "Wähle unten das Geschäft und tippe" : "Tippe unten"} ein Produkt ein, gern mit Menge. Mehrere trennst du mit Komma.</div>`;
   return h;
@@ -363,7 +391,17 @@ const gangZeigen = () => {
 };
 const LISTE_TIPP = {
   clr: () => loeschen(imWagen()),
-  fi: () => loeschen(imWagen(), "Einkauf abgeschlossen"),
+  fi: () => einkaufAbschliessen(),
+  wra() {
+    werOffen = !werOffen;
+    render();
+  },
+  wrx() {
+    inhalt.frisch = [];
+    werOffen = false;
+    save(true);
+    render();
+  },
   wy: () => laufwegAntwort(true),
   wn: () => laufwegAntwort(false),
   wdx() {
@@ -380,11 +418,13 @@ const LISTE_TIPP = {
 const PRODUKT_TIPP = {
   xf: i => aufklappen(i.id),
   xd: i => loeschen([i]),
+  xa: i => gabEsNicht(i),
   xg: gangZeigen,
   xg2: gangZeigen,
   ".s": (i, s) => {
     i.s = s;
     i.a = gangVermuten(i.n, s);
+    if (i.f) fehltSetzen(i, false); /* gilt nur für das Geschäft, in dem es fehlte */
     gangWahl = false;
     geaendert(i);
   },
@@ -407,6 +447,7 @@ $("list").onclick = e => {
   else if (!i) return;
   else if (PRODUKT_TIPP[k]) PRODUKT_TIPP[k](i, d && b.dataset[d]);
   else if (e.target.closest(".ex")) return;
+  else if (einkaufsmodus) tick(i);
   else if (e.target.closest(".kw")) aufklappen(i.id, true);
   else if (e.target.closest(".mo, .qy")) aufklappen(i.id);
   else tick(i);
@@ -451,13 +492,24 @@ $("list").onkeydown = e => {
     e.target.blur();
   }
 };
-/* Wischen nach links löscht */
+/* Wischen: nach links löscht, nach rechts heißt „Gab es nicht“ (nicht bei Abgehaktem) */
 let wischen = null,
   wischEnde = -1000;
 $("list").addEventListener("pointerdown", e => {
   const t = e.target.closest(".it");
   wischen =
-    t && !e.button ? { t, w: t.closest(".sw"), x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0 } : null;
+    t && !e.button
+      ? {
+          t,
+          w: t.closest(".sw"),
+          rechts: !t.classList.contains("d"),
+          x: e.clientX,
+          y: e.clientY,
+          id: e.pointerId,
+          on: false,
+          dx: 0,
+        }
+      : null;
 });
 $("list").addEventListener("pointermove", e => {
   if (!wischen || e.pointerId !== wischen.id) return;
@@ -468,16 +520,17 @@ $("list").addEventListener("pointermove", e => {
       wischen = null;
       return;
     }
-    if (dx > -WISCHEN.start || Math.abs(dx) < Math.abs(dy) * WISCHEN.schraeg) return;
+    if ((wischen.rechts ? Math.abs(dx) : -dx) < WISCHEN.start || Math.abs(dx) < Math.abs(dy) * WISCHEN.schraeg) return;
     wischen.on = true;
     wischen.w.classList.add("mv");
     try {
       wischen.t.setPointerCapture(e.pointerId);
     } catch (_) {}
   }
-  wischen.dx = Math.min(0, dx);
+  wischen.dx = wischen.rechts ? dx : Math.min(0, dx);
   wischen.t.style.transform = "translateX(" + wischen.dx + "px)";
-  wischen.w.classList.toggle("rdy", -wischen.dx > wischen.w.offsetWidth * WISCHEN.anteil);
+  wischen.w.classList.toggle("re", wischen.dx > 0);
+  wischen.w.classList.toggle("rdy", Math.abs(wischen.dx) > wischen.w.offsetWidth * WISCHEN.anteil);
 });
 const wischenFertig = e => {
   const s = wischen;
@@ -486,11 +539,14 @@ const wischenFertig = e => {
   if (!s.on) return;
   wischEnde = dauer();
   const i = produktAus(s.t),
-    ok = e.type === "pointerup" && s.w.isConnected && s.dx < -WISCHEN.weg && s.w.classList.contains("rdy") && i;
+    ok =
+      e.type === "pointerup" && s.w.isConnected && Math.abs(s.dx) > WISCHEN.weg && s.w.classList.contains("rdy") && i;
   s.w.classList.remove("mv");
-  s.t.style.transform = ok ? "translateX(-105%)" : "";
+  const weg = ok && s.dx < 0;
+  s.t.style.transform = weg ? "translateX(-105%)" : "";
   setTimeout(() => {
-    if (ok && !i.x) loeschen([i]);
+    if (weg && !i.x) loeschen([i]);
+    else if (ok && !i.x) gabEsNicht(i);
     else {
       s.w.classList.remove("rdy");
       if (zeichnenFaellig) render();
@@ -684,6 +740,5 @@ $("in").onkeydown = e => {
 };
 $("cl").onclick = () =>
   toast(NETZ_TEXT[netz], netz === "ok" ? MITTEL : LANG, netz === "ok" ? null : { t: "Neu versuchen", f: sync });
-$("wk").onclick = () => toast("Der Bildschirm bleibt beim Einkaufen an", MITTEL);
 $("cok").onclick = () => coachDone("l");
 $("cqk").onclick = () => coachDone("q");

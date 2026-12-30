@@ -375,7 +375,6 @@ test("Geschäfte und Kategorien: anlegen, umbenennen, verschieben ohne Ziehen, n
   await phone.$("#nsn").fill("Hofladen");
   await phone.$("#nsa").click();
   await expect(phone.$(".lad")).toHaveCount(2);
-  await expect(phone.$(".lad").last()).toContainText("Kräuter & Pilze");
   await phone.$(".lad").last().click();
   await phone.$("#lnb").click();
   await phone.$("#lnn").fill("Hofladen Müller");

@@ -2,7 +2,15 @@
 const { name: AUTOR, mail: MAIL, repo: REPO } = KONTAKT;
 function menuSheet() {
   sheet(
-    `<h2>Einstellungen</h2>${zeile("ms", ICONS.shop, "Geschäfte und Kategorien", inhalt.stores.map(s => s.name).join(", "))}${zeile("mn", ICONS.me, "Dein Name", meinName || "Noch kein Name")}${liste ? zeile("mv", ICONS.mv, "Auf neues Gerät mitnehmen", lists().length > 1 ? "Alle " + lists().length + " Listen auf einmal" : "Mit QR-Code oder Link") : ""}${STANDALONE ? "" : zeile("inst", ICONS.dl, "Als App installieren", "Auch ohne Netz nutzen")}${zeile("ab", ICONS.lock, "Über & Datenschutz", "Was gespeichert wird")}<div class="nb" role="radiogroup" aria-label="Farben">${Object.keys(
+    `<h2>Einstellungen</h2>${zeile("ms", ICONS.shop, "Geschäfte und Kategorien", inhalt.stores.map(s => s.name).join(", "))}${zeile("mn", ICONS.me, "Dein Name", meinName || "Noch kein Name")}${liste ? zeile("mv", ICONS.mv, "Auf neues Gerät mitnehmen", lists().length > 1 ? "Alle " + lists().length + " Listen auf einmal" : "Mit QR-Code oder Link") : ""}${STANDALONE ? "" : zeile("inst", ICONS.dl, "Als App installieren", "Auch ohne Netz nutzen")}${zeile("ab", ICONS.lock, "Über & Datenschutz", "Was gespeichert wird")}<p class="fl nbl">Schrift der Liste</p><div class="nb" role="radiogroup" aria-label="Schrift der Liste">${[
+      ["0", "Normal"],
+      ["1", "Groß"],
+    ]
+      .map(
+        ([k, t]) =>
+          `<button role="radio" aria-checked="${(k === "1") === grossDauerhaft()}" data-gross="${k}">${t}</button>`,
+      )
+      .join("")}</div><p class="fl nbl">Farben</p><div class="nb" role="radiogroup" aria-label="Farben">${Object.keys(
       FARBEN,
     )
       .map(f => `<button role="radio" aria-checked="${f === farbenLesen()}" data-farbe="${f}">${FARBEN[f]}</button>`)
@@ -197,6 +205,12 @@ Object.assign(TIPP, {
     farbenZeigen();
     menuSheet();
     $("sh").querySelector(`[data-farbe="${f}"]`).focus({ preventScroll: true });
+  },
+  ".gross"(k) {
+    speicher.set(SPEICHERNAMEN.gross, k);
+    groesseZeigen();
+    menuSheet();
+    $("sh").querySelector(`[data-gross="${k}"]`).focus({ preventScroll: true });
   },
   mv: () => weiter(moveSheet, menuSheet),
   mvl() {

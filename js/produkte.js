@@ -50,6 +50,7 @@ function ergaenzen(i, q, o) {
   if (menge) i.q = menge;
   vorher.neu = (i.q || "") !== vorher.q || (i.o || "") !== vorher.o;
   if (vorher.neu) edited(i);
+  if (i.f) fehltSetzen(i, false); /* noch einmal gewünscht */
   return vorher;
 }
 /* Wer das Produkt eingetragen hat und wann */
@@ -79,6 +80,7 @@ function neuerEintrag(n, q, o, wohin) {
     delete i.o;
     edited(i);
     i.dt = i.t;
+    if (i.f) fehltSetzen(i, false);
   } else {
     platzSchaffen({ inhalt, gedaechtnis });
     const t = now();
@@ -142,15 +144,21 @@ const alsGeloescht = i => {
   i.x = 1;
   touch(i);
 };
-/* Löschen mit Rückgängig */
-function loeschen(l, msg) {
-  if (!l.length) return;
+/* Löschen mit Rückgängig. auch = was dabei sonst noch rückgängig zu machen ist */
+function loeschen(l, msg, auch) {
+  if (!l.length && !auch) return;
   const u = rueckgaengig(l, true);
   l.forEach(alsGeloescht);
   aufgeklappt = null;
   save();
   render();
-  toast(msg || (l.length > 1 ? l.length + " Produkte entfernt" : l[0].n + " gelöscht"), 0, { t: "Rückgängig", f: u });
+  toast(msg || (l.length > 1 ? l.length + " Produkte entfernt" : l[0].n + " gelöscht"), 0, {
+    t: "Rückgängig",
+    f() {
+      if (auch) auch();
+      u();
+    },
+  });
 }
 /* Merkt sich Einträge und gibt eine Funktion zurück, die sie wiederherstellt. Der Haken bleibt, wie er dann ist: Den kann
    inzwischen jemand anderes gesetzt haben. Nach dem Löschen (nurX) gilt das auch für Menge und Notiz. */
@@ -281,6 +289,7 @@ function tick(i) {
   if (i.d) kaufVergessen(i);
   i.d = !i.d;
   ticked(i);
+  if (i.d && i.f) fehltSetzen(i, false); /* doch noch gefunden */
   try {
     navigator.vibrate && navigator.vibrate(10);
   } catch (_) {}
@@ -308,48 +317,10 @@ function settle() {
   setTimeout(() => {
     geradeAbgehakt.clear();
     inhalt.stores.forEach(s => {
-      if (!inhalt.items.some(i => !i.x && !i.d && geschaeftVon(i) === s.id)) einkaufBeenden(s);
+      if (!inhalt.items.some(i => !i.x && nochZuHolen(i) && geschaeftVon(i) === s.id)) einkaufBeenden(s);
     });
     save(true);
     render();
-    if (!sichtbare().some(i => !i.d)) bildschirm.end();
+    if (!einkaufsmodus && !sichtbare().some(nochZuHolen)) bildschirm.end();
   }, 260);
 }
-/* Bildschirm beim Einkaufen anlassen: ab dem ersten Haken, bis alles abgehakt ist oder lange nichts passiert (TAKT.bildschirm) */
-const bildschirm = {
-  s: null,
-  on: false,
-  tm: 0,
-  go() {
-    bildschirm.on = true;
-    clearTimeout(bildschirm.tm);
-    bildschirm.tm = setTimeout(bildschirm.end, TAKT.bildschirm);
-    bildschirm.req();
-  },
-  async req() {
-    if (!bildschirm.on || bildschirm.s || document.hidden || !navigator.wakeLock) return;
-    try {
-      const l = await navigator.wakeLock.request("screen");
-      if (!bildschirm.on || bildschirm.s) {
-        l.release();
-        return;
-      }
-      bildschirm.s = l;
-      l.addEventListener("release", () => {
-        if (bildschirm.s === l) {
-          bildschirm.s = null;
-          standZeigen();
-        }
-      });
-      standZeigen();
-    } catch (e) {}
-  },
-  end() {
-    bildschirm.on = false;
-    clearTimeout(bildschirm.tm);
-    const l = bildschirm.s;
-    bildschirm.s = null;
-    if (l) l.release().catch(() => {});
-    standZeigen();
-  },
-};

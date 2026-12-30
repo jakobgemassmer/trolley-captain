@@ -12,6 +12,8 @@ const SPEICHERNAMEN = fest({
   gesichert: "tc-sik",
   gerettet: "tc-rest",
   hinweis: "tc-h-",
+  einkauf: "tc-einkauf",
+  gross: "tc-gross",
   uebernommen: "tc-took",
   alt: "tc-secret",
 });

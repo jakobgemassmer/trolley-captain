@@ -33,7 +33,8 @@ const FRIST = fest({
   sichern: 7 * TAG, // Karte „Liste sichern“ nach dem Schließen so lange ausblenden
   zukunft: 366 * TAG, // Zeiten, die weiter voraus liegen, gelten als Unsinn
   gesehen: 12 * STUNDE, // so oft höchstens „ist noch dabei“ melden
-  einkauf: 3 * STUNDE, // so lange Pause beendet einen Einkauf (Laufweg, „Wieder einkaufen“)
+  einkauf: 3 * STUNDE, // so lange Pause beendet einen Einkauf (Einkaufsmodus, Laufweg, „Wieder einkaufen“)
   vorschlag: 30 * TAG, // so lange ohne Einkauf in diesem Geschäft bleibt ein Vorschlag
+  frisch: 3 * TAG, // so lange zeigt eine Karte, was andere eingetragen haben
   ausgeblendet: 20 * STUNDE, // „Wieder einkaufen“ nach dem Schließen so lange ausblenden
 });

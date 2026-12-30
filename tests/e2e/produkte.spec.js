@@ -148,15 +148,17 @@ test("Bildschirm bleibt an, bis alles abgehakt ist", async ({ phone }) => {
   });
   await phone.start();
   await phone.add("Milch, Brot");
-  await expect(phone.$("#wk")).toBeHidden();
+  const an = () => phone.page.evaluate(() => window.__locks);
+  expect(await an()).toBe(0);
   await phone.row("Milch").locator(".ck").click();
-  await expect(phone.$("#wk")).toBeVisible();
-  expect(await phone.page.evaluate(() => window.__locks)).toBe(1);
-  await phone.$("#wk").click();
-  await expect(phone.$("#ts")).toHaveText("Der Bildschirm bleibt beim Einkaufen an");
+  await expect.poll(an).toBe(1);
   await phone.row("Brot").locator(".ck").click();
-  await expect(phone.$("#wk")).toBeHidden({ timeout: 6000 });
-  expect(await phone.page.evaluate(() => window.__locks)).toBe(0);
+  await expect.poll(an, { timeout: 6000 }).toBe(0);
+  /* Im Einkaufsmodus von Anfang an, bis er aus ist */
+  await phone.$("#wg").click();
+  await expect.poll(an).toBe(1);
+  await phone.$("#wg").click();
+  await expect.poll(an).toBe(0);
 });
 
 /* Echte Berührungen kann im Test nur Chromium auslösen */

@@ -51,7 +51,7 @@ function zeitenVerschieben(inhalt, y, um) {
     teile.forEach(x => {
       o[x] = neu(o[x], rid);
     });
-  inhalt.items.forEach(i => alles(i, "i" + i.id, "t", "ct", "dt"));
+  inhalt.items.forEach(i => alles(i, "i" + i.id, "t", "ct", "dt", ...(i.ft ? ["ft"] : [])));
   inhalt.stores.forEach(s => alles(s, "s" + s.id, "t", "nt", "at", ...(s.pt ? ["pt"] : [])));
   Object.keys(inhalt.ppl).forEach(id => alles(inhalt.ppl[id], "p" + id, "t"));
   Object.keys(inhalt.gone).forEach(id => alles(inhalt.gone, "s" + id, id));
@@ -258,9 +258,12 @@ function geschaefteUebernehmen({ inhalt, gedaechtnis }, p) {
 }
 function produkteUebernehmen(c, l) {
   const { inhalt } = c,
+    erst = !c.gedaechtnis.cur,
     by = new Map(inhalt.items.map(i => [i.id, i]));
   l.forEach(({ ohneMenge, ...r }) => {
     const o = by.get(r.id);
+    /* Neu eingetragen, seit dieses Gerät zuletzt geholt hat: für die Karte „Mia hat 3 Produkte eingetragen“ */
+    if (!erst && !r.x && (o ? r.e > (o.e || 0) : true) && !inhalt.frisch.includes(r.id)) inhalt.frisch.push(r.id);
     if (o) {
       produktMischen(o, { ...r, v: ohneMenge });
       return;
@@ -330,6 +333,7 @@ function outbox({ liste, inhalt, gedaechtnis }) {
         ...(i.e ? { e: i.e } : {}),
         ...(i.ct < i.t ? { ct: i.ct } : {}),
         ...(i.dt < i.t ? { dt: i.dt } : {}),
+        ...(i.ft ? { f: i.f, ft: i.ft } : {}),
       },
       i.t,
       i.x,
