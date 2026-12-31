@@ -47,7 +47,7 @@ test("Im Gast-Schlüssel stecken weder Geheimnis noch Nachweis", async () => {
 test("Gast-Links lesen, auch wenn ein Messenger das ~ umschreibt", async () => {
   const g = await K.gastSchluessel(K.neuerSchluessel()),
     m = K.neuerSchluessel();
-  for (const t of [g, "https://x.example/#secret=" + g, "https://x.example/#secret=" + g.replace("~", "%7E")])
+  for (const t of [g, "https://x.example/#secret=" + g, "https://x.example/#secret=" + "%7E" + g.slice(1)])
     assert.equal(K.parseSecret(t), g);
   assert.deepEqual([...K.parseSecrets(`#secret=${m}&also=${g}.${m}`)], [m, g]);
   assert.ok(K.istGast(g) && !K.istGast(m));
