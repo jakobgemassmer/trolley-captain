@@ -1,9 +1,16 @@
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   vm = require("vm");
-const ctx = require("./umgebung").umgebung("js/kern.js", "js/katalog.js", "js/rezept.js", "js/qr.js");
+const ctx = require("./umgebung").umgebung(
+  "js/kern.js",
+  "js/katalog.js",
+  "js/verstehen.js",
+  "js/chat.js",
+  "js/rezept.js",
+  "js/qr.js",
+);
 const K = vm.runInContext(
-  "({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,kaufMerken,rhythmus,rhythmusText,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,zeit,qrMatrix,qrSvg})",
+  "({mengeTrennen,parse,clean,mengeLesen,mengenAddieren,groessereMenge,mengeSchritt,mengeTeilSetzen,aufteilen,letzterTeilAb,parseSecret,parseSecrets,zeilen,laufweg,kaufMerken,rhythmus,rhythmusText,splitName,alsKennung,alsText,alsZeit,isObj,gang,produkt,geschaeft,produktMischen,geschaeftMischen,fehltHeute,rezept,rezeptMischen,zeit,qrMatrix,qrSvg})",
   ctx,
 );
 const known = names => {
@@ -172,10 +179,16 @@ test("Gleiches Produkt: Mengen zusammenzählen", () => {
   for (const [a, b, r] of [
     ["", "", "2"],
     ["2", "3", "5"],
-    ["500 g", "700 g", "1200 g"],
+    ["500 g", "700 g", "1,2 kg"],
+    ["800 ml", "200 ml", "1 l"],
     ["1 kg", "500 g", "1,5 kg"],
     ["500 ml", "1 l", "1,5 l"],
-    ["500 g", "", "500 g"],
+    ["500 g", "", "500 g + 1"],
+    ["500 g + 1", "", "500 g + 2"],
+    ["500 g + 1", "0,5 kg", "1 kg + 1"],
+    ["1 l + 2", "3", "1 l + 5"],
+    ["1 l", "2 + 1 l", "2 l + 2"],
+    ["viel", "2", "viel"],
     ["", "500 g", "500 g"],
     ["2", "500 g", "2 + 500 g"],
     ["1 Dose", "2 Dosen", "3 Dosen"],
@@ -188,6 +201,7 @@ test("Gleichzeitig eingetragen: größere Menge gewinnt, unabhängig von der Rei
     ["2", "3", "3"],
     ["1 kg", "500 g", "1 kg"],
     ["900 g", "1 kg", "1 kg"],
+    ["1 l + 2", "500 ml + 3", "1 l + 3"],
   ]) {
     assert.equal(K.groessereMenge(a, b), r);
     assert.equal(K.groessereMenge(b, a), r);
@@ -204,9 +218,26 @@ test("Plus und Minus in passenden Schritten", () => {
     ["1 l", 1, "1,5 l"],
     ["3 Dosen", -1, "2 Dosen"],
     ["2 Dosen", -1, "1 Dose"],
+    ["900 g", 1, "1 kg"],
+    ["1 kg", -1, "0,5 kg"],
+    ["0,5 kg", -1, "400 g"],
     ["nach Gefühl", 1, "nach Gefühl"],
   ])
     assert.equal(K.mengeSchritt(q, d), r, `${q || "–"} ${d > 0 ? "+" : "−"}`);
+});
+test("Menge aus zwei Teilen: jeder Teil hat eigene Knöpfe", () => {
+  assert.equal(K.mengeSchritt("1 l + 2", 1), "1,5 l + 2");
+  assert.equal(K.mengeSchritt("1 l + 2", 1, 1), "1 l + 3");
+  assert.equal(K.mengeSchritt("1 l + 1", -1, 1), "1 l");
+  assert.equal(K.mengeSchritt("50 ml + 2", -1), "2");
+  assert.equal(K.mengeSchritt("50 ml + 1", -1), "");
+  assert.equal(K.mengeTeilSetzen("1 l + 2", 1, "4"), "1 l + 4");
+  assert.equal(K.mengeTeilSetzen("1 l + 2", 1, "500ml"), "1,5 l");
+  assert.equal(K.mengeTeilSetzen("1 l + 2", 0, ""), "2");
+  assert.equal(K.mengeTeilSetzen("", 0, "2l"), "2 l");
+  assert.equal(K.mengeTeilSetzen("3", 0, "1"), "");
+  assert.equal(K.mengeTeilSetzen("3", 0, "viel"), "viel");
+  assert.equal(K.mengeTeilSetzen("3", 0, "1 l + 2"), "1 l + 2");
 });
 test("Eingabe an Kommas trennen, Dezimalkomma bleibt", () => {
   same(K.aufteilen("Milch, 1,5 l Apfelsaft; Eier\nBrot,,"), ["Milch", "1,5 l Apfelsaft", "Eier", "Brot"]);
@@ -242,11 +273,8 @@ test("Fremde Daten säubern", () => {
   assert.equal(K.isObj(null), false);
   assert.equal(K.isObj({}), true);
 });
-test("Gang aus fremden Daten: höchstens drei Emojis, sonst nichts", () => {
-  same(K.gang("a1", "🧀 Käse", "🧀 🐄 ❄️"), { id: "a1", name: "🧀 Käse", e: "🧀 🐄 ❄️" });
-  same(K.gang("a1", "Käse"), { id: "a1", name: "Käse" });
-  for (const e of ["🧀 🐄 🔪 🥖", "<b>", "🧀 x", "🧀  🐄", "", " ", 5, null, {}])
-    same(K.gang("a1", "Käse", e), { id: "a1", name: "Käse" }, String(e));
+test("Kategorie aus fremden Daten: nur Kennung und Name", () => {
+  same(K.gang("a1", "🧀 Käse"), { id: "a1", name: "🧀 Käse" });
   for (const [id, n] of [
     ["", "Käse"],
     ["a b", "Käse"],
@@ -342,6 +370,7 @@ test("Vier Geräte ändern durcheinander, teils ohne Netz: am Ende überall dass
     let row = item({ q: "0" }),
       clock = 100,
       tick = [5, false],
+      weg = [0, undefined],
       menge = [5, "0"];
     const pull = x => {
       K.produktMischen(x.i, { ...row });
@@ -361,6 +390,10 @@ test("Vier Geräte ändern durcheinander, teils ohne Netz: am Ende überall dass
         i.d = !i.d;
         i.t = i.dt = t;
         if (t > tick[0]) tick = [t, i.d];
+      } else if (pick(4) === 0) {
+        i.f = i.f ? 0 : 1;
+        i.t = i.ft = t;
+        if (t > weg[0]) weg = [t, i.f];
       } else if (pick(2)) {
         i.q = String(n + 1);
         i.t = i.ct = t;
@@ -378,8 +411,21 @@ test("Vier Geräte ändern durcheinander, teils ohne Netz: am Ende überall dass
       });
     }
     assert.ok(rounds < 20, "kommt nicht zur Ruhe");
-    for (const x of dev) same([x.i.d, x.i.q, x.i.t], [tick[1], menge[1], row.t]);
+    for (const x of dev) same([x.i.d, x.i.q, x.i.f, x.i.t], [tick[1], menge[1], weg[1], row.t]);
   }
+});
+test("Gab es nicht: gilt für alle, nur am selben Tag, und ältere Versionen löschen es nicht", () => {
+  const mittag = new Date(2026, 5, 10, 12).getTime(),
+    i = K.produkt("p1", { n: "Milch", t: mittag, f: 1, ft: mittag });
+  same([i.f, i.ft], [1, mittag]);
+  assert.equal(K.fehltHeute(i, mittag + 36e5), true);
+  assert.equal(K.fehltHeute(i, mittag + 13 * 36e5), false);
+  assert.equal(K.fehltHeute({ ...i, d: true }, mittag), false);
+  assert.equal(K.fehltHeute({ ...i, f: 0 }, mittag), false);
+  /* Eine ältere Version ändert die Menge und schickt f nicht mit: bleibt, und dieses Gerät lädt es wieder hoch */
+  const alt = K.produkt("p1", { n: "Milch", t: mittag + 5, q: "2" });
+  K.produktMischen(i, alt);
+  same([i.f, i.q, i.t], [1, "2", mittag + 6]);
 });
 test("QR-Code lässt sich wieder lesen", () => {
   const jsQR = require("../../vendor/jsQR.js"),

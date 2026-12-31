@@ -1,6 +1,8 @@
 /* Passen die Einstellungen in js/config/ zusammen, und stimmen sie mit Datenbank, Seite und Offline-Speicher überein? */
 const test = require("node:test"),
   assert = require("node:assert/strict"),
+  fs = require("fs"),
+  path = require("path"),
   vm = require("vm"),
   { read, skripte, umgebung } = require("./umgebung");
 const { SERVER, TAKT, FRIST, GRENZEN, LAUFWEG, RHYTHMUS, TAG } = vm.runInContext(
@@ -64,4 +66,15 @@ test("Offline-Speicher lädt die Skripte in derselben Reihenfolge wie die Seite"
     [...read("sw.js").matchAll(/^ {2}"(js\/[^"]+)",$/gm)].map(m => m[1]),
     skripte,
   );
+});
+
+test("Fenster: Jeder Knopf ist nur einmal angemeldet", () => {
+  const da = new Map();
+  for (const f of fs.readdirSync(path.join(__dirname, "../../js/fenster")))
+    for (const [, block] of read("js/fenster/" + f).matchAll(/Object\.assign\(TIPP, \{\n(.*?)\n\}\);/gs))
+      for (const [, k] of block.matchAll(/^ {2}(?:async )?"?(\.?\w+)"?(?=[:(,])/gm)) {
+        assert.ok(!da.has(k), `${k} steht in ${da.get(k)} und ${f}`);
+        da.set(k, f);
+      }
+  assert.ok(da.size > 60, "Knöpfe gefunden: " + da.size);
 });

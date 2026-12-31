@@ -6,14 +6,21 @@ function platzSchaffen({ inhalt, gedaechtnis }) {
     if (x >= 0) inhalt.items.splice(x, 1);
   }
 }
-const same = (a, b) => (clean(a) || a).toLowerCase() === (clean(b) || b).toLowerCase();
-const add = txt => addAll(aufteilen(txt).map(parse).map(alsKonserve));
-/* Produkte eintragen. l = [{n, q, o}] aus parse(), wohin = Kennung des Geschäfts */
-function addAll(l, wohin = inhalt.sel) {
-  const unklar = [],
-    schonDa = [];
+/* Getipptes eintragen. Zwei Produkte ohne Komma trennt die App gleich, ab drei zeigt sie erst, was sie verstanden hat. */
+function add(txt) {
+  const l = eingabeLesen(txt);
+  if (l.some(p => p.teile > 2)) pasteSheet(l, txt);
+  else addAll(l);
+}
+/* Produkte eintragen. l = [{n, q, o}] aus parse() oder eingabeLesen(), wohin = Kennung des Geschäfts, still = ohne Meldung.
+   Gibt eine Funktion zurück, die alles rückgängig macht. */
+function addAll(l, wohin = inhalt.sel, still = false) {
+  const c = liste,
+    alle = [],
+    schonDa = [],
+    anders = [];
   let voll = false;
-  l.forEach(({ n, q, o }) => {
+  l.forEach(({ n, q, o, roh, teile, tipp }) => {
     n = alsText(n[0].toUpperCase() + n.slice(1), GRENZEN.name);
     o = alsText(o, GRENZEN.note);
     if (!n) return;
@@ -22,25 +29,31 @@ function addAll(l, wohin = inhalt.sel) {
       voll = true;
       return;
     }
-    merken(inhalt.hist, n);
-    if (da) {
-      schonDa.push(ergaenzen(da, q, o));
-      return;
-    }
-    const i = neuerEintrag(n, q, o, wohin),
-      s = geschaeftMit(wohin);
-    if (s && s.s && s.aisles.length && !i.a) unklar.push(i.id);
+    merken(inhalt.hist, n, wohin);
+    vorschlagErlauben(n);
+    const vorher = da && { ...ergaenzen(da, q, o), als: n },
+      i = da || neuerEintrag(n, q, o, wohin);
+    alle.push({ i, vorher });
+    if (da) schonDa.push(vorher);
+    if (tipp || teile > 1) anders.push({ i, vorher, roh, tipp, wohin });
   });
   save();
   if (voll) toast("Die Liste ist voll. Leere erst erledigte Produkte.", LANG);
+  else if (still) hervorgehoben = null;
+  else if (anders.length) andersMelden(anders);
   else if (schonDa.length) schonDaMelden(schonDa);
   render();
   const zeile = hervorgehoben && rowEl(hervorgehoben);
   if (zeile) zeile.scrollIntoView({ block: "center", behavior: "smooth" });
-  if (unklar.length) {
-    gangFragen = gangFragen.concat(unklar);
-    gangFragenStellen();
-  }
+  return () => {
+    if (liste !== c) return;
+    alle.reverse().forEach(({ i, vorher }) => {
+      if (vorher) vorher.zurueck();
+      else alsGeloescht(i);
+    });
+    save();
+    render();
+  };
 }
 /* Steht schon auf der Liste: Menge und Notiz ergänzen. Nur eine Notiz dazu, etwa „Brot viel“, lässt die Menge, wie sie ist. */
 function ergaenzen(i, q, o) {
@@ -51,7 +64,14 @@ function ergaenzen(i, q, o) {
   if (menge) i.q = menge;
   vorher.neu = (i.q || "") !== vorher.q || (i.o || "") !== vorher.o;
   if (vorher.neu) edited(i);
+  if (i.f) fehltSetzen(i, false); /* noch einmal gewünscht */
   return vorher;
+}
+/* Wer das Produkt eingetragen hat und wann */
+function vonMir(i) {
+  const e = entry(aktuell);
+  if (e) i.w = e.me;
+  i.e = now();
 }
 /* Neu eintragen. Liegt das Produkt noch vom letzten Einkauf im Wagen, wird dieser Eintrag wieder geöffnet. */
 function neuerEintrag(n, q, o, wohin) {
@@ -69,33 +89,64 @@ function neuerEintrag(n, q, o, wohin) {
     i.n = n;
     i.d = false;
     if (!s || !hatGang(s, i.a)) i.a = gangVermuten(n, wohin);
+    vonMir(i);
     delete i.q;
     delete i.o;
     edited(i);
     i.dt = i.t;
+    if (i.f) fehltSetzen(i, false);
   } else {
     platzSchaffen({ inhalt, gedaechtnis });
     const t = now();
     i = { id: uid() + uid(), n, a: gangVermuten(n, wohin), s: wohin, d: false, t, ct: t, dt: t };
+    vonMir(i);
     inhalt.items.push(i);
   }
   if (q) i.q = q;
   if (o) i.o = o;
   return i;
 }
+/* Diese Texte künftig nicht mehr berichtigen oder trennen */
+const soGewollt = l =>
+  l.forEach(t => {
+    inhalt.eigen[clean(t).toLowerCase()] = inhalt.eigen[clean(parse(t).n).toLowerCase()] = now();
+  });
+/* Meldung, wenn die App etwas berichtigt oder getrennt hat. „Rückgängig“ trägt es so ein, wie es getippt war, und merkt sich das. */
+function andersMelden(l) {
+  const c = liste,
+    [{ i, tipp, vorher }] = l,
+    menge = vorher && vorher.neu && i.q ? ". Neue Menge: " + i.q : "";
+  toast(
+    l.length === 1 && tipp ? `„${tipp}“ als „${i.n}“ eingetragen` + menge : l.length + " Produkte eingetragen",
+    LANG,
+    {
+      t: "Rückgängig",
+      f() {
+        if (liste !== c) return;
+        l.forEach(({ i, vorher }) => {
+          if (vorher) vorher.zurueck();
+          else alsGeloescht(i);
+        });
+        const roh = [...new Set(l.map(x => x.roh))];
+        soGewollt(roh);
+        addAll(roh.map(parse), l[0].wohin);
+      },
+    },
+  );
+}
 /* Meldung zu Produkten, die schon auf der Liste standen, und das letzte davon kurz hervorheben */
 function schonDaMelden(l) {
   const { i, q } = l[l.length - 1],
     neu = l.filter(x => x.neu),
+    /* „Karotten“ getippt, „Möhren“ steht da */
+    was =
+      l.length === 1 && grundform(l[0].als) !== grundform(i.n)
+        ? `„${i.n}“ steht schon da. `
+        : "Produkt war schon vorhanden. ",
     zurueck = neu.length ? { t: "Rückgängig", f: () => neu.reverse().forEach(x => x.zurueck()) } : null;
   if (l.length > 1) toast(l.length + " Produkte waren schon vorhanden. Angaben ergänzt", LANG, zurueck);
-  else if (zurueck)
-    toast(
-      "Produkt war schon vorhanden. " + ((i.q || "") !== q ? "Neue Menge: " + i.q : "Notiz: " + i.o),
-      LANG,
-      zurueck,
-    );
-  else toast("Produkt war schon vorhanden. Menge: " + q);
+  else if (zurueck) toast(was + ((i.q || "") !== q ? "Neue Menge: " + i.q : "Notiz: " + i.o), LANG, zurueck);
+  else toast(was + "Menge: " + q);
   hervorgehoben = i.id;
   setTimeout(() => {
     hervorgehoben = null;
@@ -107,15 +158,21 @@ const alsGeloescht = i => {
   i.x = 1;
   touch(i);
 };
-/* Löschen mit Rückgängig */
-function loeschen(l, msg) {
-  if (!l.length) return;
+/* Löschen mit Rückgängig. auch = was dabei sonst noch rückgängig zu machen ist */
+function loeschen(l, msg, auch) {
+  if (!l.length && !auch) return;
   const u = rueckgaengig(l, true);
   l.forEach(alsGeloescht);
   aufgeklappt = null;
   save();
   render();
-  toast(msg || (l.length > 1 ? l.length + " Produkte entfernt" : l[0].n + " gelöscht"), 0, { t: "Rückgängig", f: u });
+  toast(msg || (l.length > 1 ? l.length + " Produkte entfernt" : l[0].n + " gelöscht"), 0, {
+    t: "Rückgängig",
+    f() {
+      if (auch) auch();
+      u();
+    },
+  });
 }
 /* Merkt sich Einträge und gibt eine Funktion zurück, die sie wiederherstellt. Der Haken bleibt, wie er dann ist: Den kann
    inzwischen jemand anderes gesetzt haben. Nach dem Löschen (nurX) gilt das auch für Menge und Notiz. */
@@ -141,7 +198,7 @@ function rueckgaengig(items, nurX) {
     render();
   };
 }
-/* Abhaken: bleibt drei Sekunden an seinem Platz, dann rutscht alles gemeinsam nach unten */
+/* Abhaken: bleibt kurz an seinem Platz (TAKT.abgehakt), dann rutscht alles gemeinsam nach unten */
 let hakenTimer;
 /* ---- Laufweg lernen ----
    inhalt.way je Geschäft, nur auf diesem Gerät: c = Gänge des laufenden Einkaufs in der Reihenfolge des Abhakens, ct = letzter Haken,
@@ -224,12 +281,12 @@ function kaufVergessen(i) {
    sonst entschiede die Reihenfolge beim Abhaken. Nicht während des Einkaufs. */
 function wiederEinkaufen() {
   const jetzt = now(),
-    da = new Set(inhalt.items.filter(i => !i.x && !i.d).map(i => clean(i.n).toLowerCase()));
+    da = new Set(inhalt.items.filter(i => !i.x && !i.d).map(i => schluessel(i.n)));
   if (jetzt - inhalt.kaufZu < FRIST.ausgeblendet) return [];
   if (sichtbare().some(i => i.d && jetzt - i.dt < FRIST.einkauf)) return [];
   return Object.entries(inhalt.kauf)
     .map(([k, [n, s, ...z]]) => {
-      const tage = da.has(k) ? 0 : rhythmus(z, jetzt);
+      const tage = da.has(schluessel(n)) || inhalt.nie[k] ? 0 : rhythmus(z, jetzt);
       return {
         k,
         n,
@@ -246,10 +303,12 @@ function tick(i) {
   if (i.d) kaufVergessen(i);
   i.d = !i.d;
   ticked(i);
+  if (i.d && i.f) fehltSetzen(i, false); /* doch noch gefunden */
   try {
     navigator.vibrate && navigator.vibrate(10);
   } catch (_) {}
   if (i.d) {
+    merken(inhalt.hist, i.n, geschaeftVon(i), i.dt, 0);
     geradeAbgehakt.add(i.id);
     bildschirm.go();
     laufwegMerken(i);
@@ -272,48 +331,10 @@ function settle() {
   setTimeout(() => {
     geradeAbgehakt.clear();
     inhalt.stores.forEach(s => {
-      if (!inhalt.items.some(i => !i.x && !i.d && geschaeftVon(i) === s.id)) einkaufBeenden(s);
+      if (!inhalt.items.some(i => !i.x && nochZuHolen(i) && geschaeftVon(i) === s.id)) einkaufBeenden(s);
     });
     save(true);
     render();
-    if (!sichtbare().some(i => !i.d)) bildschirm.end();
+    if (!einkaufsmodus && !sichtbare().some(nochZuHolen)) bildschirm.end();
   }, 260);
 }
-/* Bildschirm beim Einkaufen anlassen: ab dem ersten Haken, bis alles abgehakt ist oder lange nichts passiert (TAKT.bildschirm) */
-const bildschirm = {
-  s: null,
-  on: false,
-  tm: 0,
-  go() {
-    bildschirm.on = true;
-    clearTimeout(bildschirm.tm);
-    bildschirm.tm = setTimeout(bildschirm.end, TAKT.bildschirm);
-    bildschirm.req();
-  },
-  async req() {
-    if (!bildschirm.on || bildschirm.s || document.hidden || !navigator.wakeLock) return;
-    try {
-      const l = await navigator.wakeLock.request("screen");
-      if (!bildschirm.on || bildschirm.s) {
-        l.release();
-        return;
-      }
-      bildschirm.s = l;
-      l.addEventListener("release", () => {
-        if (bildschirm.s === l) {
-          bildschirm.s = null;
-          standZeigen();
-        }
-      });
-      standZeigen();
-    } catch (e) {}
-  },
-  end() {
-    bildschirm.on = false;
-    clearTimeout(bildschirm.tm);
-    const l = bildschirm.s;
-    bildschirm.s = null;
-    if (l) l.release().catch(() => {});
-    standZeigen();
-  },
-};

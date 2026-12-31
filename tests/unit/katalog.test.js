@@ -51,7 +51,7 @@ test("Offline-Speicher enthält alles, was die Startseite lädt", () => {
       .flatMap(e => (e.isDirectory() ? walk(d + "/" + e.name) : d + "/" + e.name));
   for (const f of walk("js")) assert.ok(html.includes(`src="${f}"`), f + " fehlt in index.html");
 });
-test("Emojis passend zum Namen eines Gangs", () => {
+test("Emoji passend zum Namen einer Kategorie", () => {
   const ctx = umgebung("js/kern.js", "js/katalog.js");
   ctx.K = K;
   const run = (f, ...a) => {
@@ -59,57 +59,48 @@ test("Emojis passend zum Namen eines Gangs", () => {
     return JSON.parse(JSON.stringify(vm.runInContext(`${f}(...a)`, ctx) ?? null));
   };
   run("katalogSetzen", K);
-  const three = n => run("emoPool", n).slice(0, 3).join(" ");
-  assert.equal(three("Käsetheke"), "🧀 🐄 🔪");
-  assert.equal(three("käsetheke "), "🧀 🐄 🔪");
-  assert.equal(three("Kaffee & Kekse"), "☕ 🍪 🍵");
-  assert.match(three("Hundefutter"), /🐶/);
-  assert.match(three("Speiseeis"), /🍦/);
-  assert.equal(three("Getränke"), "🍺 🧃 🍾\u200d💧");
-  assert.equal(three("Tiefkühl"), "🧊 🍟 🍕");
-  assert.equal(three("Getränkemarkt"), "🍺 🧃 🍾\u200d💧");
-  assert.match(three("Wein"), /^🍷/);
-  assert.match(three("Säfte"), /^🧃/);
+  const erstes = n => run("emoPool", n)[0];
+  assert.equal(erstes("Käsetheke"), "🧀");
+  assert.equal(erstes("käsetheke "), "🧀");
+  assert.equal(erstes("Kaffee & Kekse"), "☕");
+  assert.match(erstes("Hundefutter"), /🐶/);
+  assert.match(erstes("Wein"), /^🍷/);
+  assert.match(erstes("Säfte"), /^🧃/);
   /* Die eigenen Bilder: gespeichert wird ein gültiges Emoji, gezeigt die Zeichnung */
   assert.deepEqual(run("splitName", "🍾\u200d💧 Wasser"), ["🍾\u200d💧", "Wasser"]);
-  assert.equal(run("emojisPruefen", "🍺 🧃 🍾\u200d💧"), "🍺 🧃 🍾\u200d💧");
-  assert.match(
-    ((ctx.esc = x => x), run("signHtml", ["🍺", "🧃", "🍾\u200d💧"])),
-    /<i>🍺<\/i><i><svg[^>]*aria-label="Saft".*<svg[^>]*aria-label="Wasserflasche"/,
-  );
+  ctx.esc = x => x;
+  assert.match(run("zeichenHtml", "🍾\u200d💧"), /<svg[^>]*aria-label="Wasserflasche"/);
+  assert.match(run("zeichenHtml", "🍺"), />🍺<\/i>$/);
   /* Kurze Stichwörter dürfen nicht mitten im Wort treffen: „Eis“ steckt in „Fleisch“ */
   assert.doesNotMatch(run("emoPool", "Fleisch").join(), /🍦|🥚/);
   assert.deepEqual(run("emoPool", "Gang 7"), []);
   assert.deepEqual(run("emoPool", ""), []);
-  /* Angezeigt wird: selbst gewählt, sonst passend, sonst das eine vorhandene */
-  assert.deepEqual(run("aisleSign", "ob", "🍎 Obst"), ["🍎", "🍌", "🍇"]);
-  assert.deepEqual(run("aisleSign", "x1", "🧀 Käsetheke", "🐐 🧀 🍇"), ["🐐", "🧀", "🍇"]);
-  assert.deepEqual(run("aisleSign", "x1", "🐙 Käsetheke"), ["🐙"]);
-  assert.deepEqual(run("aisleSign", "x1", "🛒 Gang 7"), ["🛒"]);
-  assert.deepEqual(run("aisleSign", "x1", "Käsetheke"), ["🧀", "🐄", "🔪"]);
+  /* Angezeigt wird das eigene, sonst ein passendes */
+  assert.equal(run("zeichenVon", { id: "x1", name: "🐙 Käsetheke" }), "🐙");
+  assert.equal(run("zeichenVon", { id: "x1", name: "Käsetheke" }), "🧀");
   /* Umbenennen: vorgeschlagene Emojis ziehen mit, selbst gewählte bleiben */
   const name = (a, n) => {
     ctx.b = a;
     vm.runInContext("renameAisle(b," + JSON.stringify(n) + ")", ctx);
-    return [a.name, a.e];
+    return a.name;
   };
-  assert.deepEqual(name({ id: "x", name: "🧀 Käsetheke", e: "🧀 🐄 🔪" }, "Fischtheke"), ["🐟 Fischtheke", "🐟 🦐 🍋"]);
-  assert.deepEqual(name({ id: "x", name: "🐐 Käsetheke", e: "🐐 🧀 🍇" }, "Fischtheke"), ["🐐 Fischtheke", "🐐 🧀 🍇"]);
+  assert.equal(name({ id: "x", name: "🧀 Käsetheke" }, "Fischtheke"), "🐟 Fischtheke");
+  assert.equal(name({ id: "x", name: "🐙 Käsetheke" }, "Fischtheke"), "🐙 Fischtheke");
 });
-test("Neuer Gang: Standard-Gänge zuerst, vorhandene getrennt", () => {
-  const ctx = umgebung("js/kern.js", "js/katalog.js");
+test("Neue Kategorie: die des Geschäftstyps zuerst, vorhandene getrennt", () => {
+  const ctx = umgebung("js/kern.js", "js/katalog.js", "js/verstehen.js", "js/kategorien.js");
   ctx.K = K;
   vm.runInContext("katalogSetzen(K)", ctx);
   const namen = (f, q, s) => {
     Object.assign(ctx, { q, s });
     return [...vm.runInContext(`${f}(q, ${s}).map(x => x.name || x[0])`, ctx)];
   };
-  const leer = "{ aisles: [] }",
-    alle = "{ aisles: standardGaenge() }";
-  assert.deepEqual(namen("aisleIdeas", "Käse", leer), ["Milch & Käse", "Käsetheke"]);
+  const leer = '{ name: "REWE", ty: "supermarkt", aisles: [] }',
+    alle = '{ name: "REWE", ty: "supermarkt", aisles: kategorienVon("supermarkt") }';
+  assert.deepEqual(namen("aisleIdeas", "Käse", leer), ["Käsetheke", "Milch, Käse & Eier"]);
   assert.deepEqual(namen("aisleIdeas", "Käse", alle), ["Käsetheke"]);
-  assert.deepEqual(namen("aislesWith", "Käse", alle), ["🧀 Milch & Käse"]);
-  assert.deepEqual(namen("aislesWith", "Wein", alle), ["🥤 Getränke"]);
+  assert.deepEqual(namen("aislesWith", "Käse", alle), ["🧀 Milch, Käse & Eier"]);
+  assert.deepEqual(namen("aislesWith", "Wein", alle), ["🧃 Getränke"]);
   assert.deepEqual(namen("aislesWith", "", alle), []);
 });
 test("Standard-Gang: Zusammengesetztes landet richtig", () => {
@@ -180,8 +171,7 @@ test("Getrennt von anderen Apps: nur eigene Namen, nie alles löschen", () => {
   for (const f of [...skripte, "sw.js"]) {
     const t = read(f);
     assert.doesNotMatch(t, /Storage\.clear\(|getRegistrations|deleteDatabase|document\.cookie|BroadcastChannel/, f);
-    if (!["js/speicher.js", "js/protokoll.js", "js/farben.js"].includes(f))
-      assert.doesNotMatch(t, /localStorage|sessionStorage/, f);
+    if (!["js/speicher.js", "js/farben.js"].includes(f)) assert.doesNotMatch(t, /localStorage|sessionStorage/, f);
   }
   const sw = read("sw.js");
   assert.match(sw, /const C = "trolley-captain-" \+ V/);

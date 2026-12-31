@@ -28,7 +28,7 @@ test("Startet bei hängendem Netz sofort aus dem Speicher, neue Version gilt bei
     await p.page.evaluate(() => caches.open("andere-app"));
     web.hang = false;
     web.version = "zwei";
-    await p.page.reload();
+    await p.neuLaden();
     await expect.poll(async () => (await caches_())[0].sort()).toEqual(["andere-app", "trolley-captain-zwei"]);
     web.hang = true;
     await p.page.reload({ waitUntil: "load" });
@@ -81,7 +81,7 @@ test("Nach mehr als 30 Tagen Pause taucht Gelöschtes nicht wieder auf, Eigenes 
     gedaechtnis.cur = new Date(Date.now() - 40 * 864e5).toISOString();
     saveSY({ liste, gedaechtnis });
   });
-  await anna.page.goto("about:blank");
+  await anna.gehe("about:blank");
   server.offline = false;
   await phone.page.evaluate(() => {
     alsGeloescht(inhalt.items.find(i => i.n === "Milch"));
@@ -136,12 +136,12 @@ test("Geht die Uhr eines anderen Handys vor, geht keine Änderung verloren", asy
   await phone.has("Milch|2");
 });
 
-test("Gelernter Gang gilt für alle, auch für gerade erst Dazugekommene", async ({ phone, newPhone }) => {
+test("Gelernte Kategorie gilt für alle, auch für gerade erst Dazugekommene", async ({ phone, newPhone }) => {
   await phone.start();
   await phone.page.evaluate(() => {
     const s = inhalt.stores[0];
     s.s = 1;
-    s.aisles = standardGaenge();
+    s.aisles = kategorienVon("supermarkt");
     sorted(s);
     save();
     render();
@@ -152,9 +152,9 @@ test("Gelernter Gang gilt für alle, auch für gerade erst Dazugekommene", async
   await anna.$("#nms").click();
   await anna.closed();
   await phone.add("Dingsbums");
-  await expect(phone.$("#sh")).toContainText("Wo findest du „Dingsbums“?");
-  await phone.$('#sh [data-q="ko"]').click();
-  await phone.closed();
+  await phone.row("Dingsbums").locator(".kw").click();
+  await phone.$('#list [data-a="ko"]').click();
+  await expect(phone.row("Dingsbums").locator(".kw")).toHaveCount(0);
   await phone.synced();
   await expect.poll(() => anna.page.evaluate(() => gangVermuten("dingsbums", inhalt.sel))).toBe("ko");
   /* Beide lernen gleichzeitig etwas anderes: nichts geht verloren */
@@ -324,7 +324,7 @@ test("Ohne Netz abgehakt, danach ändert jemand die Menge: Haken und Menge bleib
   await anna.has(...all);
   await anna.synced();
   /* Beide bleiben dabei, auch nach einem Neustart */
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.has(...all);
   await phone.synced();
   expect(await phone.page.evaluate(() => inhalt.items.map(i => i.t).sort())).toEqual(
@@ -396,7 +396,7 @@ test("Rückgängig lässt den Haken stehen, den inzwischen jemand anderes gesetz
   await anna.has("Milch|2|x", "Brot|5");
 });
 
-test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", async ({ phone }) => {
+test("Offenes Fenster, während jemand anderes Kategorie oder Geschäft löscht", async ({ phone }) => {
   await phone.start(["REWE", "dm"]);
   await phone.add("Milch");
   await phone.synced();
@@ -405,7 +405,7 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
       errs = [],
       out = [];
     s0.s = 1;
-    s0.aisles = standardGaenge();
+    s0.aisles = kategorienVon("supermarkt");
     save = () => {};
     const base = JSON.stringify(inhalt),
       id = s0.id;
@@ -415,23 +415,23 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
     });
     const row = k => $("gl").children[3].querySelector(k),
       open = {
-        Gänge: () => aisleSheet(id),
+        Kategorien: () => ladenOeffnen(id),
         Emojis: () => {
-          aisleSheet(id);
+          ladenOeffnen(id);
           TIPP[".em"](0, row("[data-em]"));
         },
         Griff: () => {
-          aisleSheet(id);
+          ladenOeffnen(id);
           TIPP[".h"](0, row("[data-h]"));
         },
         neu: () => {
-          aisleSheet(id);
-          newAisleSheet();
+          ladenOeffnen(id);
+          TIPP.na();
         },
         Geschäfte: geschaefteSheet,
       };
     const gone = {
-      Gang: () => inhalt.stores[0].aisles.splice(3, 1),
+      Kategorie: () => inhalt.stores[0].aisles.splice(3, 1),
       Geschäft: () => {
         inhalt.gone[id] = now();
         dropStore(id);
@@ -443,8 +443,8 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
         for (let k = 0, n = 1; k < Math.min(n, 60); k++) {
           inhalt = aufbereiten(JSON.parse(base));
           emojisOffen = knoepfeOffen = null;
-          neuesGeschaeftOffen = false;
           ziehEnde = 0;
+          stapel = [];
           open[o]();
           gone[g]();
           const l = [...$("sh").querySelectorAll("button:not(:disabled),input")],
@@ -456,19 +456,23 @@ test("Offenes Fenster, während jemand anderes Gang oder Geschäft löscht", asy
             e.dispatchEvent(new Event("change", { bubbles: true }));
           } else e.click();
           if (errs.length) out.push([o, g, e.id || JSON.stringify(e.dataset), ...errs].join(" "));
-          if (o === "Griff" && g === "Gang" && inhalt.stores[0].aisles.length < 11) out.push("falscher Gang gelöscht");
+          if (o === "Griff" && g === "Kategorie" && inhalt.stores[0].aisles.length < 15)
+            out.push("falsche Kategorie gelöscht");
         }
     return out;
   });
   expect(r).toEqual([]);
 });
 
-test("Gang oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen bleiben", async ({ phone, newPhone }) => {
+test("Kategorie oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen bleiben", async ({
+  phone,
+  newPhone,
+}) => {
   await phone.start(["REWE", "dm"]);
   await phone.page.evaluate(() => {
     const s = inhalt.stores[0];
     s.s = 1;
-    s.aisles = standardGaenge();
+    s.aisles = kategorienVon("supermarkt");
     sorted(s);
     inhalt.sel = inhalt.stores[1].id;
     save();
@@ -494,7 +498,7 @@ test("Gang oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen b
       }),
     da = await gang(phone);
   expect(da[0]).toBeTruthy();
-  /* Gang weg und wieder da: überall wie vorher */
+  /* Kategorie weg und wieder da: überall wie vorher */
   await phone.page.evaluate(id => {
     const s = inhalt.stores[0];
     s.aisles = s.aisles.filter(a => a.id !== id);
@@ -537,12 +541,12 @@ test("Gang oder Geschäft gelöscht: Beide Handys zeigen dasselbe, neue Mengen b
   await phone.has("Seife|4", "Milch");
 });
 
-test("Neuer Gang bleibt, wenn gleichzeitig jemand ohne Netz umsortiert", async ({ phone, newPhone }) => {
+test("Neue Kategorie bleibt, wenn gleichzeitig jemand ohne Netz umsortiert", async ({ phone, newPhone }) => {
   await phone.start(["REWE"]);
   await phone.page.evaluate(() => {
     const s = inhalt.stores[0];
     s.s = 1;
-    s.aisles = standardGaenge();
+    s.aisles = kategorienVon("supermarkt");
     sorted(s);
     save();
     render();
@@ -640,7 +644,7 @@ test("Zwei Tabs mit derselben Liste: nichts wird überschrieben, beide zeigen da
   await phone.synced();
   /* Liste in einem Tab verlassen: Der andere schließt sie auch und legt sie nicht wieder an, selbst wenn er sie gerade erst öffnet */
   await phone.page.addInitScript(langsameSchluessel);
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.has(...alle);
   await tab.evaluate(() => leaveList());
   await expect(phone.$("#mk")).toBeVisible();
@@ -771,7 +775,7 @@ test("Uhr geht 30 Stunden vor oder nach: Die App rechnet mit der Zeit des Server
   const weg = r => r.abort();
   const vor = n => anna.page.evaluate(n => inhalt.items.find(i => i.n === n).t, n).then(t => t - Date.now());
   await anna.page.context().route(/supabase\.co/, weg);
-  await anna.page.reload();
+  await anna.neuLaden();
   await expect(anna.$("#lnt")).toBeVisible();
   await anna.add("Honig 2");
   expect(Math.abs(await vor("Honig"))).toBeLessThan(5000);
@@ -815,7 +819,7 @@ test("Geschäft gleichzeitig umbenannt und umsortiert: beides bleibt", async ({ 
   await phone.page.evaluate(() => {
     const s = inhalt.stores[0];
     s.s = 1;
-    s.aisles = standardGaenge();
+    s.aisles = kategorienVon("supermarkt");
     sorted(s);
     save();
     render();
@@ -825,31 +829,33 @@ test("Geschäft gleichzeitig umbenannt und umsortiert: beides bleibt", async ({ 
   await anna.open("#secret=" + (await phone.secret()));
   await anna.$("#nms").click();
   await anna.closed();
-  await expect.poll(() => anna.page.evaluate(() => inhalt.stores[0].aisles.length)).toBe(12);
+  await expect.poll(() => anna.page.evaluate(() => inhalt.stores[0].aisles.length)).toBe(16);
   await anna.synced();
   const weg = r => r.abort(),
     stand = p => p.page.evaluate(() => [inhalt.stores[0].name, inhalt.stores[0].aisles[0].id]);
   await anna.page.context().route(/supabase\.co/, weg);
   await anna.page.evaluate(() => {
     offenesGeschaeft = inhalt.stores[0].id;
-    aisleSheet(offenesGeschaeft);
-    aisleMove("1", "ob");
+    ladenSheet(offenesGeschaeft);
+    verschieben("1", "ob");
     closeSheet();
   });
   await anna.page.waitForTimeout(20);
   await phone.$("#gear").click();
   await phone.$("#ms").click();
-  await phone.$("#sh .sr input").fill("REWE Mitte");
-  await phone.$("#sh .sr input").blur();
-  await phone.$("#ok").click();
+  await phone.$(".lad").click();
+  await phone.$("#lnb").click();
+  await phone.$("#lnn").fill("REWE Mitte");
+  await phone.$("#lnn").press("Enter");
+  await phone.$("#zu").click();
   await phone.closed();
   await phone.synced();
   await anna.page.context().unroute(/supabase\.co/, weg);
   await anna.page.evaluate(() => sync());
-  await expect.poll(() => stand(anna)).toEqual(["REWE Mitte", "br"]);
+  await expect.poll(() => stand(anna)).toEqual(["REWE Mitte", "gm"]);
   await anna.synced();
   await phone.page.evaluate(() => sync());
-  await expect.poll(() => stand(phone)).toEqual(["REWE Mitte", "br"]);
+  await expect.poll(() => stand(phone)).toEqual(["REWE Mitte", "gm"]);
 });
 
 test("Andere Listen gleichen genauso ab wie die geöffnete: Uhr, Haken und Mengen", async ({ phone, newPhone }) => {
@@ -870,7 +876,7 @@ test("Andere Listen gleichen genauso ab wie die geöffnete: Uhr, Haken und Menge
   const k = await anna.page.evaluate(() => aktuell);
   /* Ohne Netz gestartet kennt die App den Fehler noch nicht. Danach ist eine andere Liste offen. */
   await anna.page.context().route(/supabase\.co/, weg);
-  await anna.page.reload();
+  await anna.neuLaden();
   await anna.has("Milch", "Brot");
   await anna.page.evaluate(() => {
     const i = inhalt.items.find(i => i.n === "Milch");
@@ -925,7 +931,7 @@ test("Passt der Stand nicht in den Speicher, fehlt nach dem Neustart trotzdem ni
   await b.synced();
   await phone.page.evaluate(() => sync());
   await phone.has("Milch");
-  await phone.page.reload();
+  await phone.neuLaden();
   await phone.has("Milch");
 });
 
@@ -940,7 +946,7 @@ test("Neue Version übernimmt nach einer Pause von selbst, aber nie mitten in ei
     await p.add("Milch");
     await p.synced();
     await expect.poll(() => p.page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-    await p.page.reload();
+    await p.neuLaden();
     await p.has("Milch");
     /* true = noch dieselbe Seite */
     const gleich = () => p.page.evaluate(() => !!window.alt).catch(() => true);
@@ -1014,7 +1020,7 @@ test("Räumt eine andere App unter derselben Adresse den Browserspeicher auf, st
       localStorage.setItem("andere-app", "bleibt");
       await Promise.all((await caches.keys()).map(k => caches.delete(k)));
     });
-    await p.page.reload();
+    await p.neuLaden();
     await p.has("Milch");
     await expect.poll(dateien).toBe(offlineDateien().length);
     web.hang = true;
@@ -1028,50 +1034,4 @@ test("Räumt eine andere App unter derselben Adresse den Browserspeicher auf, st
     server.closeAllConnections();
     server.close();
   }
-});
-
-test("Fehlerprotokoll: ohne Eingaben, zum Kopieren und Leeren", async ({ newPhone, server }) => {
-  const p = await newPhone();
-  await p.start();
-  await p.page.evaluate(() => {
-    const kaputt = (wo, text) => {
-      try {
-        JSON.parse(text);
-      } catch (e) {
-        fehlerMerken(wo, e);
-      }
-    };
-    kaputt("Lesen", '{"n":"Geheime Pralinen"');
-    kaputt("Lesen", "Geheime Pralinen");
-    fehlerMerken("Netz", new TypeError("Failed to fetch"));
-    fehlerMerken("Link", new Error("https://x.de/#secret=" + liste.sec + " " + liste.sec));
-    for (let n = 0; n < 40; n++) fehlerMerken("Nummer " + n, { status: 500 });
-    fehlerMerken("Nummer 39", { status: 500 });
-  });
-  const l = await p.page.evaluate(() => [fehlerLesen(), localStorage.getItem("tc-log"), liste.sec]);
-  expect(l[0]).toHaveLength(30);
-  expect(l[0].at(-1)).toMatchObject({ n: 2, m: "Nummer 39 · Status 500" });
-  expect(l[1]).not.toMatch(/Pralinen|fetch/);
-  expect(l[1]).not.toContain(l[2]);
-  /* Ein Fehler des Servers landet darin, fehlendes Netz nicht */
-  await p.page.evaluate(() => speicher.del("tc-log"));
-  server.offline = true;
-  await p.page.evaluate(() => sync());
-  expect(await p.page.evaluate(() => fehlerLesen())).toEqual([]);
-  server.offline = false;
-  server.closed = true;
-  await p.page.evaluate(() => openList(neuerSchluessel(), { inhalt: aufbereiten({}), name: "Neu" }));
-  await expect.poll(() => p.page.evaluate(() => fehlerLesen().map(x => x.m))).toEqual(["Abgleich · Status 400"]);
-  await p.$("#gear").click();
-  await p.$("#ab").click();
-  await p.$("#abf").click();
-  await expect(p.$("#sh")).toContainText("Abgleich · Status 400");
-  await p.page.evaluate(() => {
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: async t => void (window.kopiert = t) } });
-  });
-  await p.$("#fek").click();
-  await expect(p.$("#ts")).toContainText("Kopiert");
-  expect(await p.page.evaluate(() => window.kopiert)).toContain("Abgleich · Status 400");
-  await p.$("#fel").click();
-  await expect(p.$("#sh")).toContainText("Bisher ist nichts schiefgegangen.");
 });

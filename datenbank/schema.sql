@@ -3,7 +3,7 @@
    Sie löscht keine Einträge. Getestet wird sie mit tests/datenbank.sql.
 
    Der Server kennt keine Inhalte. Er sieht nur eine Kennung je Liste, eine je Zeile und verschlüsselten Text.
-   Zeilen: i = Produkt, s = Geschäft, l = gelernte Gänge eines Geschäfts, p = Person, mlist = Liste gelöscht, mname = Listenname */
+   Zeilen: i = Produkt, s = Geschäft, l = gelernte Gänge eines Geschäfts, p = Person, r = Rezept oder Vorlage, mlist = Liste gelöscht, mname = Listenname */
 begin;
 
 create table if not exists public.items(
@@ -90,7 +90,3 @@ revoke all on function public.aufraeumen() from public,authenticated,service_rol
 grant execute on function public.aufraeumen() to anon;
 
 commit;
-
-/* Erst ausführen, wenn die Version mit daten/katalog.json überall läuft. Ältere Versionen laden den Katalog noch von hier:
-   drop table if exists public.product_catalog,public.store_catalog,public.default_aisles,public.emoji_choices;
-   drop function if exists public.has_list(); */

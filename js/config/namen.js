@@ -1,6 +1,6 @@
 /* Einstellungen: Namen und feste Texte */
 /* Namen im Speicher des Browsers. Nie ändern, sonst sind die Listen auf den Geräten weg. Alle beginnen mit tc-, weil sich die Apps
-   unter jakobgemassmer.github.io einen Speicher teilen. */
+   unter derselben github.io-Adresse einen Speicher teilen. */
 const SPEICHERNAMEN = fest({
   liste: "tc-v1",
   abgleich: "tc-sy",
@@ -10,11 +10,14 @@ const SPEICHERNAMEN = fest({
   uhr: "tc-uhr",
   banner: "tc-ib2",
   gesichert: "tc-sik",
+  sicherung: "tc-sicherung",
   gerettet: "tc-rest",
   hinweis: "tc-h-",
+  einkauf: "tc-einkauf",
+  gross: "tc-gross",
+  verhoert: "tc-verhoert", // Korrekturen beim Ansagen, bleiben immer auf diesem Gerät
   uebernommen: "tc-took",
   alt: "tc-secret",
-  fehler: "tc-log",
 });
 const TEXTE = fest({ liste: "Einkaufsliste", rest: "🛒 Sonstiges" });
 const KONTAKT = fest({

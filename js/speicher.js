@@ -29,11 +29,19 @@ const edited = i => {
   },
   sorted = s => {
     s.t = s.at = newer(s.t);
-  };
-const newStoreRow = name => {
+  },
+  /* Reihenfolge der Geschäfte geändert: Jedes, das jetzt woanders steht, merkt sich seinen Platz */
+  plaetze = l =>
+    l.forEach((s, p) => {
+      if (s.p === p) return;
+      s.p = p;
+      s.t = s.pt = newer(s.t);
+    });
+/* ty = Geschäftstyp, sonst erkennt ihn die App am Namen. Ohne Katalog (erster Start ohne Netz) kommen die Kategorien später dazu. */
+const newStoreRow = (name, ty = typVermuten(name) || "supermarkt") => {
   const t = now(),
-    aisles = startGaenge(name);
-  return { id: uid(), name, s: aisles.length ? 1 : 0, aisles, t, nt: t, at: t };
+    aisles = kategorienVon(ty);
+  return { id: uid(), name, s: aisles.length ? 1 : 0, aisles, t, nt: t, at: t, ...(katalog.a.length ? { ty } : {}) };
 };
 /* Speicher des Browsers. Ist er voll oder gesperrt, läuft die App trotzdem weiter. */
 const speicher = {
@@ -57,7 +65,6 @@ const speicher = {
       if (localStorage.getItem(k) !== text) localStorage.setItem(k, text);
       return true;
     } catch (e) {
-      fehlerMerken("Speichern", e);
       return false;
     }
   },
@@ -70,11 +77,14 @@ const speicher = {
   },
 };
 uhrFehler = Math.round(Number(speicher.get(SPEICHERNAMEN.uhr))) || 0;
-function merken(h, n, c = 1) {
+/* Für die Vorschläge merken: [Name, wie oft, {Geschäft: zuletzt}]. Ganze Sätze und Zeilen aus Rezepten sind kein Vorschlag. */
+const merkbar = n => n.length <= GRENZEN.merken && n.split(/\s+/).length <= GRENZEN.merkenWoerter;
+function merken(h, n, s, t = now(), c = 1) {
   n = clean(n);
   const k = n.toLowerCase();
-  if (!k || k in {}) return;
-  h[k] = [n, (h[k] ? h[k][1] : 0) + c];
+  if (!k || k in {} || !merkbar(n)) return;
+  const [, oft, wann] = h[k] || [n, 0, {}];
+  h[k] = [n, oft + c, { ...wann, ...(s ? { [s]: Math.max(wann[s] || 0, t) } : {}) }];
   const ks = Object.keys(h).filter(x => x !== k);
   if (ks.length > GRENZEN.hist) {
     ks.sort((a, b) => h[a][1] - h[b][1]);
@@ -83,8 +93,10 @@ function merken(h, n, c = 1) {
 }
 /* inhalt = Daten der offenen Liste. Kurze Feldnamen, weil sie so gespeichert und verschickt werden:
      items = Produkte, siehe produkt() in kern.js   stores = Geschäfte, siehe geschaeft() in kern.js   gone = gelöschte Geschäfte mit Zeit
+     rezepte = Rezepte und Vorlagen, siehe rezept() in kern.js
      learn = gelernte Gänge {Geschäft|Produkt: [Gang, Zeit]}   lt = letzte Zeit gelernter Gänge je Geschäft
-     hist = früher eingetragen, für Vorschläge   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder einkaufen“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
+     hist = früher eingetragen, für Vorschläge, siehe merken()   nie = „Nicht mehr vorschlagen“ {Name: Zeit}, nur auf diesem Gerät
+     eigen = nach „Rückgängig“ so eingetragen, wie es getippt war {Text: Zeit}, nur auf diesem Gerät   ppl = Personen   way = Laufweg   kauf, kaufZu = Einkäufe für „Wieder einkaufen“, siehe kaufMerken()   voll = zuletzt alles mit dem Server verglichen   sel, view = Geschäft im Eingabefeld und Filter   ob = erste Frage offen
    liste = Schlüssel und Kennung der offenen Liste, gedaechtnis = was der Server schon hat, aktuell = ihre Kennung im Verzeichnis */
 let inhalt = aufbereiten({}),
   offenesGeschaeft = null,
@@ -104,7 +116,6 @@ function ausText(text) {
   try {
     return aufbereiten(migrate(isObj(j) ? j : {}));
   } catch (e) {
-    fehlerMerken("Lesen", e);
     return aufbereiten({});
   }
 }
@@ -112,7 +123,7 @@ function migrate(j) {
   if (!Array.isArray(j.items)) j.items = [];
   if (!Array.isArray(j.stores)) j.stores = platzhalterGeschaeft();
   if (!j.v || j.v < 4) {
-    const ga = Array.isArray(j.aisles) ? j.aisles : standardGaenge();
+    const ga = Array.isArray(j.aisles) ? j.aisles : ALTE_GAENGE.map(([id, name]) => ({ id, name }));
     j.stores.forEach(s => {
       s.aisles = s.s ? ga.map(a => ({ ...a })) : [];
     });
@@ -136,6 +147,8 @@ function aufbereiten(j) {
       learn: {},
       lt: {},
       hist: {},
+      nie: {},
+      eigen: {},
       gone: {},
       ppl: {},
       way: {},
@@ -143,6 +156,7 @@ function aufbereiten(j) {
       kaufZu: alsZeit(j.kaufZu),
       voll: alsZeit(j.voll),
       ob: j.ob ? 1 : 0,
+      rezepte: [],
     },
     seenS = new Set();
   if (isObj(j.ppl))
@@ -169,6 +183,7 @@ function aufbereiten(j) {
       R.stores.push(g);
     }
   });
+  geschaefteOrdnen(R.stores);
   if (!R.stores.length) R.stores = platzhalterGeschaeft();
   /* Löschvermerke zuletzt: Passt nicht alles hinein, fallen zuerst sie weg */
   const all = (Array.isArray(j.items) ? j.items : []).filter(isObj);
@@ -180,6 +195,10 @@ function aufbereiten(j) {
       const p = produkt(i.id, i);
       if (p) R.items.push(p);
     });
+  (Array.isArray(j.rezepte) ? j.rezepte : []).slice(0, GRENZEN.rezepte).forEach(x => {
+    const r = isObj(x) && rezept(x.id, x);
+    if (r) rezeptMischen(R.rezepte, r);
+  });
   if (isObj(j.learn))
     Object.keys(j.learn)
       .slice(0, GRENZEN.learn)
@@ -202,9 +221,27 @@ function aufbereiten(j) {
         if (k === "__proto__" || !Array.isArray(e)) return;
         const n = alsText(e[0], GRENZEN.name),
           c = Math.min(Math.max(Math.floor(Number(e[1])) || 1, 1), 1e6);
-        if (n) merken(R.hist, n, c);
+        if (!n) return;
+        merken(R.hist, n, "", 0, c);
+        const da = R.hist[clean(n).toLowerCase()];
+        if (!da) return;
+        /* Aus einer Version ohne Zeiten: gilt ab jetzt noch einen Monat in allen Geschäften ("*") */
+        if (!isObj(e[2])) da[2]["*"] = now();
+        else
+          ["*", ...R.stores.map(s => s.id)].forEach(s => {
+            const t = Object.hasOwn(e[2], s) ? alsZeit(e[2][s]) : 0;
+            if (t) da[2][s] = Math.max(da[2][s] || 0, t);
+          });
       });
-  else R.items.forEach(i => merken(R.hist, i.n));
+  else R.items.forEach(i => merken(R.hist, i.n, geschaeftVon(i, R), i.t));
+  for (const x of ["nie", "eigen"])
+    if (isObj(j[x]))
+      Object.keys(j[x])
+        .slice(0, GRENZEN.hist)
+        .forEach(k => {
+          const t = alsZeit(j[x][k]);
+          if (t && !(k in {}) && k.length <= GRENZEN.name) R[x][k] = t;
+        });
   if (isObj(j.way))
     R.stores.forEach(s => {
       const w = j.way[s.id],
@@ -233,7 +270,7 @@ function aufbereiten(j) {
 }
 /* ---- Supabase: Ende-zu-Ende-verschlüsselte Synchronisation ---- */
 /* gedaechtnis = Gedächtnis des Abgleichs: cur = bis wann geladen, k = zuletzt abgeglichener Stand je Zeile, v = Fassung */
-const newSY = () => ({ v: 2, cur: "", k: {} });
+const newSY = () => ({ v: 3, cur: "", k: {} });
 let liste = null,
   gedaechtnis = newSY(),
   aktuell = null,
@@ -248,11 +285,11 @@ function loadSY(k) {
   const y = speicher.json(speicherAbgleich(k));
   if (isObj(y) && typeof y.cur === "string" && y.cur.length <= 40 && isObj(y.k)) {
     R.cur = y.cur;
-    R.v = y.v === 2 ? 2 : 1;
+    R.v = y.v === 3 ? 3 : 1;
     Object.keys(y.k)
       .slice(0, SERVER.zeilen)
       .forEach(x => {
-        if (x !== "__proto__" && /^[ismpl][A-Za-z0-9_-]{1,23}$/.test(x) && Number.isFinite(y.k[x])) R.k[x] = y.k[x];
+        if (x !== "__proto__" && /^[ismplr][A-Za-z0-9_-]{1,23}$/.test(x) && Number.isFinite(y.k[x])) R.k[x] = y.k[x];
       });
   }
   return R;
@@ -340,6 +377,7 @@ function ablegen(k, j, y, bekannt) {
   /* Löschvermerke nach 30 Tagen vergessen, aber erst wenn der Server sie hat */
   const lim = now() - FRIST.geloescht;
   j.items = j.items.filter(i => !i.x || i.t > lim || !(y.k["i" + i.id] >= i.t));
+  j.rezepte = j.rezepte.filter(r => !r.x || r.t > lim || !(y.k["r" + r.id] >= r.t));
   const text = JSON.stringify(j);
   const ok = speicher.set(speicherListe(k), text);
   if (ok) ungesichert.delete(y);
@@ -378,6 +416,8 @@ function geloeschtesUebernehmen(inhalt, o, y) {
   };
   const items = new Set(weg("i", inhalt.items, o.items));
   inhalt.items = inhalt.items.filter(i => !items.has(i.id));
+  const rezepte = new Set(weg("r", inhalt.rezepte, o.rezepte));
+  inhalt.rezepte = inhalt.rezepte.filter(r => !rezepte.has(r.id));
   weg("s", inhalt.stores, o.stores).forEach(id => cutStore(id, inhalt));
 }
 /* Nimmt den Stand o in inhalt auf. y = was der Server von inhalt schon hat, wenn o von einem anderen Tab kommt */
@@ -402,6 +442,7 @@ function vereinen(inhalt, o, y) {
     if (da) geschaeftMischen(da, s);
     else if (!(inhalt.gone[s.id] >= s.t) && s.t) inhalt.stores.push(s);
   });
+  geschaefteOrdnen(inhalt.stores);
   inhalt.stores.filter(s => inhalt.gone[s.id] >= s.t).forEach(s => cutStore(s.id, inhalt));
   if (inhalt.stores.length > 1 && geschaeftMit("sm", inhalt) && !geschaeftMit("sm", inhalt).t)
     cutStore("sm", inhalt); /* Platzhalter */
@@ -415,8 +456,20 @@ function vereinen(inhalt, o, y) {
     inhalt.lt[id] = Math.max(inhalt.lt[id] || 0, o.lt[id]);
   });
   Object.keys(o.hist).forEach(k => {
-    if (!inhalt.hist[k] || o.hist[k][1] > inhalt.hist[k][1]) inhalt.hist[k] = o.hist[k];
+    const da = inhalt.hist[k],
+      [n, c, wann] = o.hist[k];
+    if (!da) inhalt.hist[k] = o.hist[k];
+    else {
+      if (c > da[1]) inhalt.hist[k] = [n, c, da[2]];
+      Object.keys(wann).forEach(s => {
+        inhalt.hist[k][2][s] = Math.max(inhalt.hist[k][2][s] || 0, wann[s]);
+      });
+    }
   });
+  for (const x of ["nie", "eigen"])
+    Object.keys(o[x]).forEach(k => {
+      inhalt[x][k] = Math.max(inhalt[x][k] || 0, o[x][k]);
+    });
   Object.keys(o.way).forEach(id => {
     if (!inhalt.way[id] || o.way[id].ct > inhalt.way[id].ct) inhalt.way[id] = o.way[id];
   });
@@ -425,7 +478,8 @@ function vereinen(inhalt, o, y) {
   });
   inhalt.kaufZu = Math.max(inhalt.kaufZu, o.kaufZu);
   if (!o.ob) inhalt.ob = 0;
-  return mehr(inhalt.items, o.items) || mehr(inhalt.stores, o.stores);
+  o.rezepte.forEach(r => rezeptMischen(inhalt.rezepte, r));
+  return mehr(inhalt.items, o.items) || mehr(inhalt.stores, o.stores) || mehr(inhalt.rezepte, o.rezepte);
 }
 const geschaeftMit = (id, j = inhalt) => j.stores.find(s => s.id === id);
 const geschaeftVon = (i, j = inhalt) => (geschaeftMit(i.s, j) ? i.s : j.stores[0] ? j.stores[0].id : "");

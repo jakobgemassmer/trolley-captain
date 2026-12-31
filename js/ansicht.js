@@ -46,11 +46,10 @@ function standZeigen() {
   /* Wartet etwas auf den Abgleich, steht das im Klartext da */
   const w =
     liste && netz && netz !== "ok"
-      ? outbox({ liste, inhalt, gedaechtnis }).filter(x => /^(i|s|mname)/.test(x[0])).length
+      ? outbox({ liste, inhalt, gedaechtnis }).filter(x => /^(i|s|r|mname)/.test(x[0])).length
       : 0;
   $("sb1").textContent = w ? "" : v.length ? d + " von " + v.length + " im Wagen" : "Bereit zum Planen";
   $("sb2").textContent = w ? NETZ_KURZ[netz] + ", " + w + (w === 1 ? " Änderung wartet" : " Änderungen warten") : "";
-  $("wk").hidden = !bildschirm.s;
   const c = $("cl");
   c.hidden = !netz;
   c.classList.toggle("bad", !!netz && netz !== "ok");
@@ -76,9 +75,11 @@ const ICONS = {
   up: svg('<path d="M6 15l6-6 6 6"/>'),
   dn: svg('<path d="M6 9l6 6 6-6"/>'),
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  left: svg('<path d="M15 5l-7 7 7 7"/>'),
   grip: svg('<path d="M5 9h14M5 15h14"/>'),
-  cmp: svg('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'),
   shop: svg('<path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M9 19v-5h6v5"/>'),
+  regler: svg('<path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/>'),
+  buch: svg('<path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2zM12 6v14"/>'),
   me: svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/>'),
   dl: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   mv: svg('<rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M12 8v7M9 12l3 3 3-3"/>'),
@@ -93,60 +94,67 @@ const ICONS = {
     '<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>',
   ),
 };
-/* aufgeklappt = aufgeklapptes Produkt, gangWahl = Gang-Auswahl darin offen, geradeAbgehakt = gerade abgehakt (bleibt noch kurz stehen), hervorgehoben = kurz hervorheben */
+/* aufgeklappt = aufgeklapptes Produkt, gangWahl = Auswahl der Kategorie darin offen, geradeAbgehakt = gerade abgehakt (bleibt noch kurz stehen), hervorgehoben = kurz hervorheben */
 let aufgeklappt = null,
   gangWahl = false,
   hervorgehoben = null,
   zeichnenFaellig = false;
 const geradeAbgehakt = new Set();
+/* Unbekanntes steht unter „Sonstiges“. Statt nachzufragen, bietet die Zeile die Auswahl an. */
+const ohneGang = i =>
+  !i.d &&
+  katalog.a.length > 0 &&
+  !!geschaeftMit(geschaeftVon(i)).s &&
+  !gangVon(i) &&
+  geschaeftMit(geschaeftVon(i)).aisles.length > 2;
+const wischText = i => (i.d ? "" : fehlt(i) ? "Gibt es doch" : "Gab es nicht");
 const zeileHtml = i =>
-  `<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true">Löschen</div><div class="it${i.d ? " d" : ""}${hervorgehoben === i.id ? " hi" : ""}"><button class="ck" role="checkbox" aria-checked="${i.d ? "true" : "false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d && inhalt.view === "all" && !geradeAbgehakt.has(i.id) ? `<small> · ${esc(geschaeftMit(geschaeftVon(i)).name)}</small>` : ""}${i.o ? `<small class="nt">${esc(i.o)}</small>` : ""}</span>${i.q ? `<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>` : ""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${aufgeklappt === i.id}">${ICONS.more}</button></div>${aufgeklappt === i.id ? produktHtml(i) : ""}</div>`;
+  `<div class="sw" data-id="${esc(i.id)}"><div class="swb" aria-hidden="true"><span>${wischText(i)}</span><span>Löschen</span></div><div class="it${i.d ? " d" : fehlt(i) ? " aus" : ""}${hervorgehoben === i.id ? " hi" : ""}"><button class="ck" role="checkbox" aria-checked="${i.d ? "true" : "false"}" aria-label="${esc(i.n)}"></button><span class="nm">${esc(i.n)}${i.d && inhalt.view === "all" && !geradeAbgehakt.has(i.id) ? `<small> · ${esc(geschaeftMit(geschaeftVon(i)).name)}</small>` : ""}${i.o ? `<small class="nt">${esc(i.o)}</small>` : ""}${fehlt(i) ? `<small class="nt gn0">Gab es nicht</small>` : ""}${ohneGang(i) && !einkaufsmodus ? `<button class="kw">Kategorie wählen</button>` : ""}</span>${einkaufsmodus ? (i.q ? `<span class="qy">${esc(i.q)}</span>` : "") : `${i.q ? `<button class="qy" aria-label="Menge ${esc(i.q)} ändern">${esc(i.q)}</button>` : ""}<button class="mo" aria-label="${esc(i.n)} bearbeiten" aria-expanded="${aufgeklappt === i.id}">${ICONS.more}</button>`}</div>${aufgeklappt === i.id ? produktHtml(i) : ""}</div>`;
 function produktHtml(i) {
   const s = geschaeftMit(geschaeftVon(i)),
     g = gangVon(i),
     a = s.aisles.find(x => x.id === g);
   return (
     `<div class="ex"><label class="fl" for="xn">Produkt</label><input class="fi" id="xn" value="${esc(i.n)}" maxlength="${GRENZEN.name}" autocomplete="off" enterkeyhint="done">` +
-    `<div class="qr1"><label class="fl" for="xq">Menge</label><div class="stp"><button id="xm" aria-label="Weniger"${i.q ? "" : " disabled"}>${ICONS.minus}</button><input id="xq" value="${esc(i.q || "1")}" maxlength="${GRENZEN.q}" autocomplete="off" enterkeyhint="done"><button id="xp" aria-label="Mehr">${ICONS.plus}</button></div></div>` +
+    mengenTeile(i.q)
+      .map((q, x, l) => {
+        const nr = x || "",
+          zusatz = l.length > 1 ? ` (${esc(q)})` : "";
+        return `<div class="qr1"><label class="fl" for="xq${nr}">${x ? "und" : "Menge"}</label><div class="stp"><button id="xm${nr}" aria-label="Weniger${zusatz}"${i.q ? "" : " disabled"}>${ICONS.minus}</button><input id="xq${nr}" value="${esc(q)}" maxlength="${GRENZEN.q}" autocomplete="off" enterkeyhint="done"${x ? ' aria-label="Weitere Menge"' : ""}><button class="xp" id="xp${nr}" aria-label="Mehr${zusatz}">${ICONS.plus}</button></div></div>`;
+      })
+      .join("") +
     `<label class="fl" for="xo">Notiz</label><input class="fi" id="xo" value="${esc(i.o || "")}" maxlength="${GRENZEN.note}" placeholder="z. B. laktosefrei" autocomplete="off" enterkeyhint="done">` +
     (inhalt.stores.length > 1
       ? `<p class="fl">Geschäft</p><div class="chips">${inhalt.stores.map(x => `<button class="chip${x.id === s.id ? " on" : ""}" data-s="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`
       : "") +
     (s.s
-      ? `<p class="fl">Gang in ${esc(s.name)}</p><div class="chips">${gangWahl ? s.aisles.map(x => `<button class="chip${x.id === g ? " on" : ""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join("") : `<button class="chip on" id="xg">${aisleHtml(a || { id: "so", name: TEXTE.rest })}</button><button class="chip" id="xg2">Ändern</button>`}</div>`
+      ? `<p class="fl">Kategorie in ${esc(s.name)}</p><div class="chips">${gangWahl ? s.aisles.map(x => `<button class="chip${x.id === g ? " on" : ""}" data-a="${esc(x.id)}">${aisleHtml(x)}</button>`).join("") : `<button class="chip on" id="xg">${aisleHtml(a || SONSTIGES)}</button><button class="chip" id="xg2">Ändern</button>`}</div>`
       : "") +
-    `<div class="exb"><button class="del" id="xd">Löschen</button><button class="fin" id="xf">Fertig</button></div></div>`
+    `<div class="exb"><button class="del" id="xd">Löschen</button>${i.d ? "" : `<button class="add2" id="xa">${wischText(i)}</button>`}<button class="fin" id="xf">Fertig</button></div></div>`
   );
 }
 const anzahlOffen = l => l.filter(i => !i.d).length;
-/* Gruppe mit den Emojis des Gangs links, bei sortierten Geschäften (named) mit seinem Namen darüber. Ein Tipp auf die Emojis nennt ihn. */
-function gruppeHtml(id, name, l, e, named) {
-  const n = esc(splitName(name)[1] || name);
-  return `<div class="gp"><h3><button class="gs" data-gn="${n}" aria-label="${n}">${signHtml(aisleSign(id, name, e))}</button></h3><div>${named ? `<p class="gn" aria-hidden="true">${n}</p>` : ""}${l.map(zeileHtml).join("")}</div></div>`;
-}
+/* Kategorie mit ihrem Emoji und Namen, darunter die Produkte */
+const gruppeHtml = (a, l) => `<div class="gp"><h3 class="gn">${aisleHtml(a)}</h3>${l.map(zeileHtml).join("")}</div>`;
+const SONSTIGES = { id: "so", name: TEXTE.rest };
+const eingetragen = i => i.e || i.ct;
 function gruppenHtml(s, l) {
+  /* Ohne Kategorien: eine schlichte Liste, Neues steht oben */
+  if (!s.s)
+    return [...l]
+      .reverse()
+      .sort((a, b) => eingetragen(b) - eingetragen(a))
+      .map(zeileHtml)
+      .join("");
+  const g = new Map(l.map(i => [i, gangVon(i)])),
+    so = s.aisles.find(a => a.id === "so");
   let h = "";
-  if (s.s) {
-    const g = new Map(l.map(i => [i, gangVon(i)]));
-    s.aisles.forEach(a => {
-      const x = l.filter(i => g.get(i) === a.id);
-      if (x.length) h += gruppeHtml(a.id, a.name, x, a.e, true);
-    });
-    const r = l.filter(i => !g.get(i));
-    if (r.length) h += gruppeHtml("so", TEXTE.rest, r, "", true);
-    return h;
-  }
-  /* Ohne Sortierung bleibt die Reihenfolge. Nur was ohnehin untereinander steht und zusammengehört, teilt sich ein Zeichen. */
-  for (let x = 0; x < l.length;) {
-    const g = i => katalogGang(clean(i.n)) || "so",
-      id = g(l[x]),
-      d = katalog.a.find(y => y[0] === id);
-    let y = x + 1;
-    while (y < l.length && g(l[y]) === id) y++;
-    h += gruppeHtml(id, d ? d[1] + " " + d[2] : TEXTE.rest, l.slice(x, y));
-    x = y;
-  }
-  return h;
+  s.aisles.forEach(a => {
+    const x = l.filter(i => (g.get(i) || (so ? "so" : "")) === a.id);
+    if (x.length) h += gruppeHtml(a, x);
+  });
+  const r = so ? [] : l.filter(i => !g.get(i));
+  return h + (r.length ? gruppeHtml(SONSTIGES, r) : "");
 }
 /* Karten über der Liste */
 function wiederEinkaufenHtml() {
@@ -165,8 +173,9 @@ function laufwegHtml() {
     };
   return `<section class="cd"><h3>Laufweg bei ${esc(s.name)} anpassen?</h3><p>Du holst „${nm(r.erst)}“ meist vor „${nm(r.dann)}“. Soll die Liste so sortiert werden?</p><div><button class="no" id="wn">Nein</button><button id="wy">Anpassen</button></div></section>`;
 }
-const fertigHtml = n =>
-  `<section class="cd"><h3>Alles eingekauft 🎉</h3><p>${n} ${n === 1 ? "Produkt" : "Produkte"} im Wagen</p><div><button id="fi">Einkauf abschließen</button></div></section>`;
+/* n = im Wagen, aus = gab es nicht */
+const fertigHtml = (n, aus) =>
+  `<section class="cd"><h3>${n ? "Alles eingekauft 🎉" : "Nichts mehr zu holen"}</h3><p>${[n && `${n} ${n === 1 ? "Produkt" : "Produkte"} im Wagen`, aus && `${aus} gab es nicht`].filter(Boolean).join(", ")}</p><div><button id="fi">Einkauf abschließen</button></div></section>`;
 function listeHtml(v) {
   const offen = v.filter(i => !i.d || geradeAbgehakt.has(i.id)),
     done = v.filter(i => i.d && !geradeAbgehakt.has(i.id));
@@ -176,11 +185,12 @@ function listeHtml(v) {
       titel = inhalt.view === "all" ? `<h2>${esc(s.name)}${n ? `<span>${n}</span>` : ""}</h2>` : "";
     return l.length ? `<section>${titel}${gruppenHtml(s, l)}</section>` : "";
   };
-  let h = wiederEinkaufenHtml();
-  if (offen.length) h += inhalt.stores.map(geschaeft).join("");
-  else h += laufwegHtml() + (done.length ? fertigHtml(done.length) : "");
+  const zuEnde = !offen.some(i => !fehlt(i));
+  let h = einkaufsmodus ? "" : wiederEinkaufenHtml();
+  if (zuEnde) h += laufwegHtml() + (v.length ? fertigHtml(done.length, offen.length) : "");
+  h += inhalt.stores.map(geschaeft).join("");
   if (done.length)
-    h += `<section><h3>✓ Im Wagen<span>${done.length}</span>${offen.length ? `<button id="clr">Leeren</button>` : ""}</h3>${done.map(zeileHtml).join("")}</section>`;
+    h += `<section><h3>✓ Im Wagen<span>${done.length}</span>${zuEnde ? "" : `<button id="clr">Leeren</button>`}</h3>${done.map(zeileHtml).join("")}</section>`;
   if (!v.length)
     h += `<div class="empty"><b>🛒</b>Noch nichts auf der Liste.<br>${inhalt.stores.length > 1 ? "Wähle unten das Geschäft und tippe" : "Tippe unten"} ein Produkt ein, gern mit Menge. Mehrere trennst du mit Komma.</div>`;
   return h;
@@ -230,14 +240,15 @@ function render() {
   standZeigen();
   $("prog").style.width = (v.length ? (v.filter(i => i.d).length / v.length) * 100 : 0) + "%";
   geschaefteZeichnen();
-  /* Während in der Liste getippt oder gewischt wird, bleibt sie stehen und wird danach neu gezeichnet */
+  /* Während in der Liste getippt wird oder ein Finger darauf liegt, bleibt sie stehen und wird danach neu gezeichnet.
+     Sonst ginge ein Tipp oder Wischen verloren, wenn gerade eine Änderung von einem anderen Handy kommt. */
   const f = $("list").contains(document.activeElement) ? document.activeElement : null;
-  zeichnenFaellig = !!((f && f.tagName === "INPUT") || (wischen && wischen.on));
+  zeichnenFaellig = !!((f && f.tagName === "INPUT") || wischen);
   if (zeichnenFaellig) return;
   const fokus = f && fokusMerken(f);
   $("list").innerHTML = listeHtml(v);
-  wischen = null; /* begonnenes Wischen gehört zu einer Zeile, die es nicht mehr gibt */
   if (fokus) fokus();
+  coachWagen();
 }
 const rowEl = id => [...$("list").querySelectorAll(".sw")].find(x => x.dataset.id === id) || null;
 const spaeterZeichnen = () =>
@@ -305,36 +316,51 @@ function vorschlaegeZeigen() {
 const hinweisGesehen = k => speicher.get(SPEICHERNAMEN.hinweis + k) === "1";
 function coachDone(k) {
   speicher.set(SPEICHERNAMEN.hinweis + k, "1");
-  $(k === "l" ? "co" : "cq").hidden = true;
+  $({ l: "co", q: "cq", p: "cp", w: "cw" }[k]).hidden = true;
+  coachWagen();
 }
 function coachOff() {
-  $("co").hidden = true;
+  $("co").hidden = $("cw").hidden = true;
+}
+/* Tipp zum Einkaufsmodus, sobald das erste Produkt auf der Liste steht. Wartet, bis kein anderer Hinweis und kein Fenster offen ist. */
+function coachWagen() {
+  $("cw").hidden =
+    !liste ||
+    einkaufsmodus ||
+    hinweisGesehen("w") ||
+    fensterOffen() ||
+    ["co", "cq", "cp"].some(k => !$(k).hidden) ||
+    !inhalt.items.some(i => !i.x);
 }
 function coachList() {
-  if (!(NEWVER || CNEW) || !liste || hinweisGesehen("l") || inhalt.ob || document.body.classList.contains("so")) return;
+  if (!(NEWVER || CNEW) || !liste || hinweisGesehen("l") || inhalt.ob || fensterOffen()) return coachWagen();
   $("coh").textContent = NEWVER ? "Neu: mehrere Listen" : "Das ist deine erste Liste";
   $("cot").textContent =
-    "Tippe auf den Namen, um ihn zu ändern oder weitere Listen anzulegen, zum Beispiel für die WG. Jede Liste kannst du mit anderen Personen teilen.";
+    "Tippe auf den Namen, um ihn zu ändern oder weitere Listen anzulegen. Jede Liste kannst du mit anderen Personen teilen.";
   $("co").hidden = false;
+  coachWagen();
 }
 function coachQty() {
   if (liste && !hinweisGesehen("q")) $("cq").hidden = false;
+  coachWagen();
 }
 const produktAus = t => {
   const r = t.closest(".sw");
   return r ? inhalt.items.find(x => x.id === r.dataset.id && !x.x) : null;
 };
-const aufklappen = id => {
-  aufgeklappt = aufgeklappt === id ? null : id;
-  gangWahl = false;
+/* waehlen = gleich mit der Auswahl der Kategorie */
+const aufklappen = (id, waehlen = false) => {
+  aufgeklappt = aufgeklappt === id && !waehlen ? null : id;
+  gangWahl = waehlen;
   if (document.activeElement && $("list").contains(document.activeElement)) document.activeElement.blur();
   render();
   const r = aufgeklappt && rowEl(aufgeklappt);
   if (!r) return;
   r.lastElementChild.classList.add("neu"); /* nur beim Öffnen einblenden, nicht bei jedem Neuzeichnen */
   const q = r.getBoundingClientRect(),
-    u = document.querySelector(".bar").getBoundingClientRect().top - 10;
-  if (q.bottom > u) scrollBy({ top: Math.min(q.bottom - u, q.top - 10), behavior: "smooth" });
+    u = document.querySelector(".bar").getBoundingClientRect().top - 10,
+    o = Math.max(document.querySelector("header").getBoundingClientRect().bottom, 0) + 10;
+  if (q.bottom > u) scrollBy({ top: Math.min(q.bottom - u, q.top - o), behavior: "smooth" });
 };
 /* Knöpfe in der Liste: „xf“ = Knopf mit dieser id, „.a“ = Knopf mit data-a="…". i = Produkt der Zeile, w = Wert von data-… */
 const imWagen = () => sichtbare().filter(i => i.d && !geradeAbgehakt.has(i.id));
@@ -343,8 +369,9 @@ function geaendert(i) {
   save();
   render();
 }
-function mengeAendern(i, d) {
-  const q = mengeSchritt(i.q || "", d);
+/* welcher = Nummer des Teils bei „1 l + 2“ */
+function mengeAendern(i, d, welcher) {
+  const q = mengeSchritt(i.q || "", d, welcher);
   if (q) i.q = q;
   else delete i.q;
   geaendert(i);
@@ -355,7 +382,7 @@ const gangZeigen = () => {
 };
 const LISTE_TIPP = {
   clr: () => loeschen(imWagen()),
-  fi: () => loeschen(imWagen(), "Einkauf abgeschlossen"),
+  fi: () => einkaufAbschliessen(),
   wy: () => laufwegAntwort(true),
   wn: () => laufwegAntwort(false),
   wdx() {
@@ -367,19 +394,18 @@ const LISTE_TIPP = {
     const x = wiederEinkaufen().find(x => x.k === k);
     if (x) addAll([{ n: x.n, q: "", o: "" }], x.s);
   },
-  ".gn": (_, name) => toast(name),
 };
 /* Nur mit einem Produkt dazu */
 const PRODUKT_TIPP = {
   xf: i => aufklappen(i.id),
   xd: i => loeschen([i]),
+  xa: i => gabEsNicht(i),
   xg: gangZeigen,
   xg2: gangZeigen,
-  xm: i => mengeAendern(i, -1),
-  xp: i => mengeAendern(i, 1),
   ".s": (i, s) => {
     i.s = s;
     i.a = gangVermuten(i.n, s);
+    if (i.f) fehltSetzen(i, false); /* gilt nur für das Geschäft, in dem es fehlte */
     gangWahl = false;
     geaendert(i);
   },
@@ -395,11 +421,15 @@ $("list").onclick = e => {
   const b = e.target.closest("button"),
     d = b && Object.keys(b.dataset)[0],
     k = b && (b.id || (d && "." + d)),
-    i = produktAus(e.target);
-  if (LISTE_TIPP[k]) LISTE_TIPP[k](i, d && b.dataset[d]);
+    i = produktAus(e.target),
+    m = b && i && /^x([mp])(\d*)$/.exec(b.id);
+  if (m) mengeAendern(i, m[1] === "p" ? 1 : -1, Number(m[2]));
+  else if (LISTE_TIPP[k]) LISTE_TIPP[k](i, d && b.dataset[d]);
   else if (!i) return;
   else if (PRODUKT_TIPP[k]) PRODUKT_TIPP[k](i, d && b.dataset[d]);
   else if (e.target.closest(".ex")) return;
+  else if (einkaufsmodus) tick(i);
+  else if (e.target.closest(".kw")) aufklappen(i.id, true);
   else if (e.target.closest(".mo, .qy")) aufklappen(i.id);
   else tick(i);
 };
@@ -413,15 +443,15 @@ $("list").onchange = e => {
     if (!n || (n === i.n && !p.q)) return;
     if (n !== i.n) {
       i.n = n;
-      merken(inhalt.hist, n);
+      merken(inhalt.hist, n, geschaeftVon(i));
+      vorschlagErlauben(n);
       const a = gangVermuten(n, geschaeftVon(i));
       if (a) i.a = a;
     }
     if (p.q) i.q = p.q;
-  } else if (e.target.id === "xq") {
-    const p = mengeLesen(v),
-      q = p ? mengeSchreiben(p.v, p.u) : alsText(v, GRENZEN.q);
-    if (q && q !== "1") i.q = q;
+  } else if (/^xq\d*$/.test(e.target.id)) {
+    const q = mengeTeilSetzen(i.q, Number(e.target.id.slice(2)), v);
+    if (q) i.q = q;
     else delete i.q;
   } else if (e.target.id === "xo") {
     const o = alsText(v, GRENZEN.note);
@@ -434,7 +464,7 @@ $("list").onchange = e => {
   standZeigen();
 };
 $("list").addEventListener("focusin", e => {
-  if (e.target.id === "xq") e.target.select();
+  if (/^xq/.test(e.target.id)) e.target.select();
 });
 $("list").addEventListener("focusout", spaeterZeichnen);
 $("list").onkeydown = e => {
@@ -443,13 +473,24 @@ $("list").onkeydown = e => {
     e.target.blur();
   }
 };
-/* Wischen nach links löscht */
+/* Wischen: nach links löscht, nach rechts heißt „Gab es nicht“ (nicht bei Abgehaktem) */
 let wischen = null,
   wischEnde = -1000;
 $("list").addEventListener("pointerdown", e => {
   const t = e.target.closest(".it");
   wischen =
-    t && !e.button ? { t, w: t.closest(".sw"), x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0 } : null;
+    t && !e.button
+      ? {
+          t,
+          w: t.closest(".sw"),
+          rechts: !t.classList.contains("d"),
+          x: e.clientX,
+          y: e.clientY,
+          id: e.pointerId,
+          on: false,
+          dx: 0,
+        }
+      : null;
 });
 $("list").addEventListener("pointermove", e => {
   if (!wischen || e.pointerId !== wischen.id) return;
@@ -458,39 +499,49 @@ $("list").addEventListener("pointermove", e => {
   if (!wischen.on) {
     if (Math.abs(dy) > WISCHEN.rollen && Math.abs(dy) > Math.abs(dx)) {
       wischen = null;
+      spaeterZeichnen();
       return;
     }
-    if (dx > -WISCHEN.start || Math.abs(dx) < Math.abs(dy) * WISCHEN.schraeg) return;
+    if ((wischen.rechts ? Math.abs(dx) : -dx) < WISCHEN.start || Math.abs(dx) < Math.abs(dy) * WISCHEN.schraeg) return;
     wischen.on = true;
     wischen.w.classList.add("mv");
     try {
       wischen.t.setPointerCapture(e.pointerId);
     } catch (_) {}
   }
-  wischen.dx = Math.min(0, dx);
+  wischen.dx = wischen.rechts ? dx : Math.min(0, dx);
   wischen.t.style.transform = "translateX(" + wischen.dx + "px)";
-  wischen.w.classList.toggle("rdy", -wischen.dx > wischen.w.offsetWidth * WISCHEN.anteil);
+  wischen.w.classList.toggle("re", wischen.dx > 0);
+  wischen.w.classList.toggle("rdy", Math.abs(wischen.dx) > wischen.w.offsetWidth * WISCHEN.anteil);
 });
 const wischenFertig = e => {
   const s = wischen;
   if (!s || e.pointerId !== s.id) return;
   wischen = null;
-  if (!s.on) return;
+  if (!s.on) return spaeterZeichnen(); /* erst nach dem Klick, der gleich kommt */
   wischEnde = dauer();
   const i = produktAus(s.t),
-    ok = e.type === "pointerup" && s.w.isConnected && s.dx < -WISCHEN.weg && s.w.classList.contains("rdy") && i;
+    ok =
+      e.type === "pointerup" && s.w.isConnected && Math.abs(s.dx) > WISCHEN.weg && s.w.classList.contains("rdy") && i;
   s.w.classList.remove("mv");
-  s.t.style.transform = ok ? "translateX(-105%)" : "";
+  const weg = ok && s.dx < 0;
+  s.t.style.transform = weg ? "translateX(-105%)" : "";
   setTimeout(() => {
-    if (ok && !i.x) loeschen([i]);
+    if (weg && !i.x) loeschen([i]);
+    else if (ok && !i.x) gabEsNicht(i);
     else {
       s.w.classList.remove("rdy");
       if (zeichnenFaellig) render();
     }
   }, WISCHEN.ausklang);
 };
-$("list").addEventListener("pointerup", wischenFertig);
-$("list").addEventListener("pointercancel", wischenFertig);
+/* Safari zieht mit der Maus sonst manchmal den Text der Zeile weg und meldet das Loslassen nicht mehr */
+$("list").addEventListener("dragstart", e => {
+  if (wischen) e.preventDefault();
+});
+/* Überall, denn losgelassen wird auch außerhalb der Liste */
+addEventListener("pointerup", wischenFertig);
+addEventListener("pointercancel", wischenFertig);
 $("tabs").onclick = e => {
   const b = e.target.closest(".tab");
   if (!b) return;
@@ -542,8 +593,107 @@ $("in").onblur = () =>
   }, 120);
 /* Tipp auf einen Vorschlag darf die Tastatur nicht schließen */
 ["pointerdown", "mousedown"].forEach(t =>
-  ["sg", "cq", "tb", "tg"].forEach(k => $(k).addEventListener(t, e => e.preventDefault())),
+  ["sg", "cq", "cp", "tb", "tg", "men"].forEach(k => $(k).addEventListener(t, e => e.preventDefault())),
 );
+/* ---- Lange drücken ----
+   Am Rechner geht es auch mit der rechten Maustaste, mit der Tastatur über die Menütaste. sel = welche Teile von el es betrifft */
+function langDruecken(el, sel, f) {
+  let uhr = 0,
+    von = null,
+    fertig = false;
+  const los = t => {
+      if (fertig) return;
+      fertig = true;
+      try {
+        navigator.vibrate && navigator.vibrate(15);
+      } catch (_) {}
+      f(t);
+    },
+    ende = () => clearTimeout(uhr);
+  el.addEventListener("pointerdown", e => {
+    const t = e.target.closest(sel);
+    fertig = false;
+    if (!t || e.button) return;
+    von = e;
+    clearTimeout(uhr);
+    uhr = setTimeout(() => los(t), TAKT.lang);
+  });
+  el.addEventListener("pointermove", e => {
+    if (von && Math.hypot(e.clientX - von.clientX, e.clientY - von.clientY) > WISCHEN.rollen) ende();
+  });
+  el.addEventListener("pointerup", ende);
+  el.addEventListener("pointercancel", ende);
+  el.addEventListener("contextmenu", e => {
+    const t = e.target.closest(sel);
+    if (!t) return;
+    e.preventDefault();
+    ende();
+    los(t);
+  });
+  /* Nach dem langen Druck zählt das Loslassen nicht als Tipp */
+  el.addEventListener(
+    "click",
+    e => {
+      if (!fertig || !e.detail) return;
+      fertig = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+}
+/* Kleines Menü über der Eingabe. l = [{ic, t, f}], anker = woran es hängt */
+let menueTun = [];
+function menueZeigen(l, anker) {
+  const m = $("men"),
+    rand = $("men").parentNode.getBoundingClientRect();
+  menueTun = l.map(x => x.f);
+  m.innerHTML = l.map((x, n) => `<button role="menuitem" data-mn="${n}">${x.ic}${esc(x.t)}</button>`).join("");
+  m.hidden = false;
+  const a = anker.getBoundingClientRect(),
+    links = Math.min(Math.max(a.left - rand.left, 14), rand.width - m.offsetWidth - 14);
+  m.style.left = links + "px";
+  m.style.bottom = rand.bottom - a.top + 8 + "px";
+}
+const menueZu = () => {
+  $("men").hidden = true;
+};
+$("men").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  menueZu();
+  menueTun[b.dataset.mn]();
+};
+addEventListener("pointerdown", e => {
+  if (!e.target.closest("#men")) menueZu();
+});
+addEventListener("keydown", e => {
+  if (e.key === "Escape") menueZu();
+});
+langDruecken($("sg"), "button", b => {
+  const n = b.dataset.n || b.dataset.a;
+  menueZeigen(
+    [
+      {
+        ic: ICONS.del,
+        t: "Nicht mehr vorschlagen",
+        f() {
+          vorschlagSperren(n);
+          vorschlaegeZeigen();
+          toast("„" + n + "“ wird nicht mehr vorgeschlagen", LANG, {
+            t: "Rückgängig",
+            f() {
+              vorschlagErlauben(n);
+              save(true);
+              vorschlaegeZeigen();
+            },
+          });
+        },
+      },
+    ],
+    b,
+  );
+});
 $("sg").onclick = e => {
   const b = e.target.closest("button");
   if (!b) return;
@@ -564,8 +714,12 @@ const eintragen = () => {
   geschaeftsauswahl(false);
   const v = $("in").value;
   if (v.trim()) {
+    const erstes = !hinweisGesehen("q");
     coachDone("q");
     add(v);
+    /* Wer schon einiges eingetragen hat, erfährt einmal vom langen Druck */
+    if (!erstes && $("cw").hidden && !hinweisGesehen("p") && inhalt.items.filter(i => !i.x && !i.d).length > 5)
+      $("cp").hidden = false;
     $("in").value = "";
     $("in").focus();
     vorschlaegeZeigen();
@@ -577,6 +731,9 @@ $("in").onkeydown = e => {
 };
 $("cl").onclick = () =>
   toast(NETZ_TEXT[netz], netz === "ok" ? MITTEL : LANG, netz === "ok" ? null : { t: "Neu versuchen", f: sync });
-$("wk").onclick = () => toast("Der Bildschirm bleibt beim Einkaufen an", MITTEL);
 $("cok").onclick = () => coachDone("l");
 $("cqk").onclick = () => coachDone("q");
+$("cpk").onclick = () => coachDone("p");
+$("cwk").onclick = () => coachDone("w");
+/* Plus gedrückt halten: Vorlagen und Rezepte */
+langDruecken(document.querySelector(".ir"), "#add", () => rezepteOeffnen());

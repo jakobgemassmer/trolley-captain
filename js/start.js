@@ -68,10 +68,23 @@ addEventListener("online", () => {
   }
   flushOthers();
 });
+/* Lang auf das Symbol der App drücken (Android): „Produkt eintragen“, „Ansagen“ und „Einkaufen“, siehe shortcuts in manifest.webmanifest */
+function schnellstart() {
+  const was = new URLSearchParams(location.search).get("start");
+  if (!was) return;
+  adresseSetzen(location.pathname + location.hash);
+  if (!liste) return;
+  if (was === "einkaufen") einkaufsmodusSetzen(true);
+  if (was === "neu" || was === "ansagen") {
+    einkaufsmodusSetzen(false);
+    if (!fensterOffen()) was === "neu" ? $("in").focus() : ansagen();
+  }
+  render();
+}
 render();
 katalogLaden();
 (async () => {
-  speicher.del("einkauf-gh", "tc-cat", "tc-del"); /* Reste früherer Versionen */
+  speicher.del("einkauf-gh", "tc-cat", "tc-del", "tc-log"); /* Reste früherer Versionen */
   const h0 = location.hash;
   let hs = parseSecret(h0) || parseUmzug(h0);
   if (!hs && /secret=/.test(h0)) toast("Der Link ist ungültig oder der Schlüssel zu kurz", LANG);
@@ -86,6 +99,7 @@ katalogLaden();
     if (e0) await openList(e0.sec);
     else document.body.classList.add("st");
   }
+  schnellstart();
   bannerZeigen();
   setTimeout(flushOthers, TAKT.andere);
   setTimeout(restSheet, TAKT.rest);
@@ -97,7 +111,7 @@ try {
    Eine neue Version lädt im Hintergrund. Sie übernimmt beim nächsten Start, oder wenn man nach einer Pause zurückkommt und gerade
    nichts offen ist. Bleibt die App lange offen, sucht sie höchstens stündlich danach. */
 const nichtsOffen = () =>
-  !document.body.classList.contains("so") &&
+  !fensterOffen() &&
   !$("in").value.trim() &&
   !aufgeklappt &&
   !(document.activeElement && document.activeElement.tagName === "INPUT") &&
@@ -117,7 +131,7 @@ if ("serviceWorker" in navigator) {
     sw
       .register("sw.js")
       .then(pruefen)
-      .catch(e => fehlerMerken("Offline-Speicher", e)),
+      .catch(() => {}),
   );
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden) {

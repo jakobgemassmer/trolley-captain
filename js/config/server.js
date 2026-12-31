@@ -9,6 +9,7 @@ const SERVER = fest({
   paket: 100, // Zeilen je Hochladen
   zeichen: 16384, // größte verschlüsselte Zeile, wie in der Datenbank
   gelernt: 11000, // gelernte Gänge je Geschäft, passt verschlüsselt in eine Zeile
+  rezept: 3000, // ein Rezept, passt verschlüsselt in eine kleine Zeile. Große erlaubt die Datenbank nur 100 je Liste
   umzugTeil: 4000, // Zeichen je Zeile beim Umzug auf ein neues Gerät, passt verschlüsselt in eine Zeile
   umzugZeilen: 90, // höchstens so viele Zeilen je Umzug (die Datenbank erlaubt 100 große je Liste)
 });

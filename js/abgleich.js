@@ -51,8 +51,9 @@ function zeitenVerschieben(inhalt, y, um) {
     teile.forEach(x => {
       o[x] = neu(o[x], rid);
     });
-  inhalt.items.forEach(i => alles(i, "i" + i.id, "t", "ct", "dt"));
-  inhalt.stores.forEach(s => alles(s, "s" + s.id, "t", "nt", "at"));
+  inhalt.items.forEach(i => alles(i, "i" + i.id, "t", "ct", "dt", ...(i.ft ? ["ft"] : [])));
+  inhalt.stores.forEach(s => alles(s, "s" + s.id, "t", "nt", "at", ...(s.pt ? ["pt"] : [])));
+  inhalt.rezepte.forEach(r => alles(r, "r" + r.id, "t"));
   Object.keys(inhalt.ppl).forEach(id => alles(inhalt.ppl[id], "p" + id, "t"));
   Object.keys(inhalt.gone).forEach(id => alles(inhalt.gone, "s" + id, id));
   Object.keys(inhalt.learn).forEach(k => alles(inhalt.learn[k], "l" + k.slice(0, k.indexOf("|")), 1));
@@ -97,19 +98,16 @@ const seit = y => {
 };
 /* Zeilen vom Server prüfen und entschlüsseln. Unlesbares wird übergangen. */
 async function* entschluesseln(rows, l) {
-  let fehler;
   for (const r of rows) {
     if (!isObj(r) || typeof r.id !== "string" || typeof r.data !== "string" || r.data.length > SERVER.zeichen) continue;
     let o;
     try {
       o = await unseal(r.id, r.data, l);
     } catch (e) {
-      fehler = e;
       continue;
     }
     if (isObj(o)) yield { rid: r.id, k: r.id[0], id: r.id.slice(1), o, t: alsZeit(o.t), r };
   }
-  if (fehler) fehlerMerken("Zeile unlesbar", fehler);
 }
 /* Entfernt hier, was auf dem Server nicht mehr steht. Eigene Änderungen, die er noch nicht kennt, bleiben. */
 function mitServerVergleichen(ids, { inhalt, gedaechtnis: y }) {
@@ -119,6 +117,7 @@ function mitServerVergleichen(ids, { inhalt, gedaechtnis: y }) {
   } /* Liste fehlt dort ganz: alles wieder hochladen */
   const lost = (rid, t) => !ids.has(rid) && rid in y.k && t <= y.k[rid];
   inhalt.items = inhalt.items.filter(i => !lost("i" + i.id, i.t));
+  inhalt.rezepte = inhalt.rezepte.filter(r => !lost("r" + r.id, r.t));
   inhalt.stores.filter(s => lost("s" + s.id, s.t || 0)).forEach(s => cutStore(s.id, inhalt));
   Object.keys(y.k).forEach(k => {
     if (!ids.has(k)) delete y.k[k];
@@ -127,7 +126,7 @@ function mitServerVergleichen(ids, { inhalt, gedaechtnis: y }) {
 /* Zeilen vom Server nach Art sortiert und geprüft. Wirft {gone}, wenn die Liste für alle gelöscht ist.
    gesehen = [Kennung, Zeit] je Zeile, bis = neuester Zeitpunkt des Servers */
 async function zeilenPruefen(all, l) {
-  const p = { items: [], stores: [], gone: [], ppl: [], learn: [], name: null, gesehen: [], bis: 0 };
+  const p = { items: [], stores: [], gone: [], ppl: [], learn: [], rezepte: [], name: null, gesehen: [], bis: 0 };
   for await (const { rid, k, id, o, t, r } of entschluesseln(all, l)) {
     if (rid === "mlist" && o.x) throw { gone: { x: o.x, zugang: !!o.r } };
     if (rid === "mlist" || !KENNUNG.test(id) || !(rid === "mname" || ZEILE[k]) || t !== Number(r.t)) continue;
@@ -138,7 +137,7 @@ async function zeilenPruefen(all, l) {
   }
   return p;
 }
-/* Je Art einer Zeile: i = Produkt, s = Geschäft, l = gelernte Gänge, p = Person */
+/* Je Art einer Zeile: i = Produkt, s = Geschäft, l = gelernte Gänge, p = Person, r = Rezept oder Vorlage */
 const ZEILE = {
   i(p, id, o) {
     const i = produkt(id, o);
@@ -147,12 +146,16 @@ const ZEILE = {
   s(p, id, o, t) {
     if (o.x) p.gone.push([id, t]);
     if (o.x || !Array.isArray(o.al)) return;
-    const aisles = o.al.map(a => (Array.isArray(a) ? { id: a[0], name: a[1], e: a[2] } : null)),
+    const aisles = o.al.map(a => (Array.isArray(a) ? { id: a[0], name: a[1] } : null)),
       s = geschaeft(id, { ...o, s: o.f, aisles });
     if (s) p.stores.push(s);
   },
   l(p, id, o, t) {
     if (!o.x) p.learn.push([id, o.l, t]);
+  },
+  r(p, id, o) {
+    const r = rezept(id, o);
+    if (r) p.rezepte.push(r);
   },
   p(p, id, o, t) {
     p.ppl.push({ id, n: alsText(o.n, GRENZEN.pname), t, ...(o.x ? { x: 1 } : {}) });
@@ -161,10 +164,10 @@ const ZEILE = {
 /* Neues vom Server laden und einarbeiten */
 async function holen(c) {
   /* Der Server vergisst Löschvermerke nach 30 Tagen. Nach so langer Pause deshalb alles laden und vergleichen.
-     Ebenso einmal nach dem Update auf v 2, weil ältere Versionen die gelernten Gänge übergangen haben. */
+     Ebenso einmal nach dem Update auf v 3, weil ältere Versionen Rezepte übergangen haben. */
   const y = c.gedaechtnis,
     first = !y.cur,
-    full = !first && (y.v !== 2 || Date.parse(y.cur) < now() - FRIST.vergleich);
+    full = !first && (y.v !== 3 || Date.parse(y.cur) < now() - FRIST.vergleich);
   const all = await zeilenLaden(
       c.liste,
       "select=id,data,deleted,t,updated_at" + (full ? "" : seit(y)) + "&order=updated_at.asc,id.asc",
@@ -184,7 +187,7 @@ async function holen(c) {
   });
   const bis = Math.max(p.bis, Date.parse(y.cur) || 0);
   if (bis) y.cur = new Date(bis).toISOString();
-  y.v = 2;
+  y.v = 3;
   saveSY(c);
   if (!istOffen(c)) return;
   /* Die neueste Zeile kommt jedes Mal wieder mit (seit). Neu gezeichnet wird nur, wenn sich etwas geändert hat: Sonst ginge ein Tipp
@@ -207,6 +210,11 @@ function einarbeiten(c, p, first) {
   const neu = personenUebernehmen(inhalt, p.ppl, e, first);
   if (p.items.length || p.stores.length || p.gone.length) uebernehmen(c, p);
   p.learn.forEach(x => gelerntUebernehmen(inhalt, ...x));
+  p.rezepte.forEach(r => {
+    if (inhalt.rezepte.length < GRENZEN.rezepte || inhalt.rezepte.some(o => o.id === r.id))
+      rezeptMischen(inhalt.rezepte, r);
+  });
+  alleUmstellen(inhalt);
   /* Platzhalter-Geschäft einer frisch geteilten Liste entfernen, wenn die Liste eigene Geschäfte hat */
   const sm = first && inhalt.stores.length > 1 && geschaeftMit("sm", inhalt);
   if (sm && !sm.t && !p.stores.some(s => s.id === "sm")) dropStore("sm", inhalt);
@@ -256,6 +264,7 @@ function geschaefteUebernehmen({ inhalt, gedaechtnis }, p) {
         if (g) s.aisles.push({ ...g });
       });
   });
+  geschaefteOrdnen(inhalt.stores);
 }
 function produkteUebernehmen(c, l) {
   const { inhalt } = c,
@@ -270,7 +279,7 @@ function produkteUebernehmen(c, l) {
     if (inhalt.items.length >= GRENZEN.items) return;
     inhalt.items.push(r);
     by.set(r.id, r);
-    if (!r.x) merken(inhalt.hist, r.n);
+    if (!r.x) merken(inhalt.hist, r.n, geschaeftVon(r, inhalt), r.t);
   });
   /* Produkte gelöschter Geschäfte umziehen. Erst jetzt, sonst würde der Umzug neuere Angaben der anderen überschreiben. */
   inhalt.items.forEach(i => {
@@ -288,7 +297,7 @@ function doppelteVereinen(inhalt, neu) {
     .filter(i => !i.x && !i.d)
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .forEach(i => {
-      const k = geschaeftVon(i, inhalt) + "|" + (clean(i.n) || i.n).toLowerCase(),
+      const k = geschaeftVon(i, inhalt) + "|" + schluessel(i.n),
         o = keep.get(k);
       if (!o) {
         keep.set(k, i);
@@ -327,8 +336,11 @@ function outbox({ liste, inhalt, gedaechtnis }) {
         t: i.t,
         q: i.q || "",
         ...(i.o ? { o: i.o } : {}),
+        ...(i.w ? { w: i.w } : {}),
+        ...(i.e ? { e: i.e } : {}),
         ...(i.ct < i.t ? { ct: i.ct } : {}),
         ...(i.dt < i.t ? { dt: i.dt } : {}),
+        ...(i.ft ? { f: i.f, ft: i.ft } : {}),
       },
       i.t,
       i.x,
@@ -347,14 +359,17 @@ function outbox({ liste, inhalt, gedaechtnis }) {
       {
         name: s.name,
         f: s.s ? 1 : 0,
-        al: s.aisles.map(a => [a.id, a.name, ...(a.e ? [a.e] : [])]),
+        al: s.aisles.map(a => [a.id, a.name]),
+        ...(s.ty ? { ty: s.ty } : {}),
         t: s.t,
         ...(s.nt < s.t ? { nt: s.nt } : {}),
         ...(s.at < s.t ? { at: s.at } : {}),
+        ...(s.pt ? { p: s.p, pt: s.pt } : {}),
       },
       s.t,
     ),
   );
+  inhalt.rezepte.forEach(({ id, ...r }) => put("r" + id, r, r.t, r.x));
   inhalt.stores.forEach(s => {
     const t = inhalt.lt[s.id] || 0;
     if (neu("l" + s.id, t)) {
@@ -472,7 +487,6 @@ async function sync() {
       await finishDelete(c.liste, e.gone);
       return;
     }
-    fehlerMerken("Abgleich", e);
     netz = fehlerArt(e);
   }
   laeuft = false;
@@ -497,8 +511,7 @@ async function nebenbeiAbgleichen(e, immer) {
       c.liste = { ...c.liste, id: d.id, key: d.key };
       await abgleichen(c);
     } catch (x) {
-      if (!x || !x.gone) fehlerMerken("Abgleich nebenbei", x);
-      else if (entry(e.k) && aktuell !== e.k) await finishDelete(c.liste, x.gone);
+      if (x && x.gone && entry(e.k) && aktuell !== e.k) await finishDelete(c.liste, x.gone);
     }
   } finally {
     unterwegs.delete(e.k);

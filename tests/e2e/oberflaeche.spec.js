@@ -17,6 +17,40 @@ test("Zurück und Escape schließen Fenster, nicht die App", async ({ phone }) =
   expect(new URL(phone.page.url()).hash).toBe("#secret=" + (await phone.secret()));
 });
 
+test("Unterseiten: Pfeil, Zurück-Geste und Escape gehen eine Ebene zurück, das x schließt alles", async ({ phone }) => {
+  await phone.start();
+  const titel = phone.$("#sh .ko h2"),
+    tief = async () => {
+      await phone.$("#gear").click();
+      await phone.$("#ms").click();
+      await phone.$(".lad").click();
+      await phone.$("#na").click();
+      await expect(titel).toHaveText("Neue Kategorie");
+    };
+  await tief();
+  await phone.$("#zr").click();
+  await expect(titel).toHaveText("Geschäft");
+  await phone.page.waitForTimeout(150);
+  /* Zweimal zurück, ohne dazwischen etwas anzutippen */
+  await phone.page.goBack();
+  await expect(titel).toHaveText("Geschäfte");
+  await phone.page.goBack();
+  await expect(titel).toHaveText("Einstellungen");
+  await expect(phone.$("#zr")).toHaveCount(0);
+  await phone.page.goBack();
+  await phone.closed();
+  await expect(phone.$("#lnt")).toBeVisible();
+  await tief();
+  await phone.page.keyboard.press("Escape");
+  await expect(titel).toHaveText("Geschäft");
+  await phone.$("#zu").click();
+  await phone.closed();
+  /* Danach ist auch der Verlauf wieder am Anfang */
+  await phone.page.waitForTimeout(150);
+  expect(await phone.page.evaluate(() => [eintraege, history.state && history.state.tc])).toEqual([0, null]);
+  await tief();
+});
+
 test("Wolke zeigt den Abgleich, mit rotem X ohne Verbindung", async ({ phone, server }) => {
   await phone.start();
   const cloud = phone.$("#cl"),
@@ -43,10 +77,11 @@ test("Geschäft löschen ist umkehrbar", async ({ phone }) => {
   await phone.start(["REWE", "dm"]);
   await phone.$("#gear").click();
   await phone.$("#ms").click();
-  await phone.$('.sr [data-m="x"]').nth(1).click();
-  await expect(phone.$(".sr")).toHaveCount(1);
+  await phone.$(".gw .hd").nth(1).click();
+  await phone.$('.gw [data-m="x"]').click();
+  await expect(phone.$(".lad")).toHaveCount(1);
   await phone.$("#ts button").click();
-  await expect(phone.$(".sr")).toHaveCount(2);
+  await expect(phone.$(".lad")).toHaveCount(2);
 });
 
 for (const [name, o] of [
@@ -91,18 +126,20 @@ test("Einstellungen: Geschäfte, Name und Datenschutz an einem Ort", async ({ ph
   const sh = phone.$("#sh");
   await expect(sh.getByRole("heading")).toHaveText("Einstellungen");
   await expect(phone.$("#ms")).toContainText("REWE, dm");
+  await phone.$("#me").click();
   await expect(phone.$("#mn")).toContainText("Noch kein Name");
   await phone.$("#mn").click();
   await phone.name("Jona");
   await expect(phone.$("#mn")).toContainText("Jona");
+  await phone.$("#zr").click();
   await phone.$("#inst").click();
   await expect(sh.getByRole("heading")).toHaveText(/^(Als App installieren|So kommt die App auf dein iPhone)$/);
   await phone.page.keyboard.press("Escape");
   await phone.closed();
   await phone.$("#gear").click();
   await phone.$("#ms").click();
-  await expect(phone.$(".sr")).toHaveCount(2);
-  await phone.$("#ok").click();
+  await expect(phone.$(".lad")).toHaveCount(2);
+  await phone.$("#zu").click();
   await phone.closed();
 });
 
@@ -128,9 +165,9 @@ test("Über & Datenschutz ist auch ohne Liste erreichbar @chromium", async ({ ph
   await expect(sh).toContainText("„Liste für alle löschen“");
   await expect(sh).toContainText("Safari");
   expect(await phone.$("#sh a").evaluateAll(l => l.map(a => a.getAttribute("href")))).toEqual([mail]);
-  await phone.$("#abk").click();
+  await phone.$("#zr").click();
   await expect(sh.getByRole("heading")).toHaveText("Über & Datenschutz");
-  await phone.$("#ok").click();
+  await phone.$("#zu").click();
   await phone.closed();
   await expect(phone.$("#mk")).toBeVisible();
 });
@@ -157,7 +194,7 @@ test("Installieren auf Android öffnet den echten Dialog @chromium", async ({ ne
   await expect(p.$("#ib")).toBeHidden();
 });
 
-test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async ({ newPhone, server }) => {
+test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async ({ newPhone }) => {
   const ua = {
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
@@ -189,8 +226,7 @@ test("Installieren auf dem iPhone: Anleitung, Listen kommen mit @webkit", async 
   await expect.poll(() => app.page.evaluate(() => speicher.get("tc-took"))).toBe(mitPaket);
   await app.synced();
   await app.page.evaluate(() => leaveList());
-  await server.ruhig();
-  await app.page.goto("about:blank");
+  await app.gehe("about:blank");
   await app.open(mitPaket);
   expect(await app.page.evaluate(() => verzeichnis.l.length)).toBe(1);
   await expect(app.$("#ib")).toBeHidden();
@@ -349,7 +385,7 @@ test("Ohne Kamera-Erlaubnis bleibt das Einfügen des Links", async ({ phone }) =
   await expect(phone.$("#lk")).toBeVisible();
 });
 
-test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Gänge ganz lesbar, kein Zoom auf dem iPhone", async ({
+test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Kategorien ganz lesbar, kein Zoom auf dem iPhone", async ({
   newPhone,
 }) => {
   const p = await newPhone({ viewport: { width: 390, height: 800 } });
@@ -364,7 +400,7 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Gänge ganz lesbar
       const y = document.querySelector(".bar").getBoundingClientRect().top;
       return [...document.querySelectorAll("#list .sw")].filter(e => e.getBoundingClientRect().bottom <= y).length;
     });
-  /* Mit den Namen der Gänge passt etwas weniger ins Bild */
+  /* Mit den Namen der Kategorien passt etwas weniger ins Bild */
   await expect.poll(visible).toBeGreaterThanOrEqual(8);
   for (const s of ["#list .it", "#list .mo", "#gear", "#shr", "#add"])
     expect((await p.$(s).first().boundingBox()).height, s).toBeGreaterThanOrEqual(44);
@@ -381,21 +417,24 @@ test("Kompakte Liste: viele Produkte im Bild, gut zu treffen, Gänge ganz lesbar
   await p.$("#gear").click();
   await p.$("#ms").click();
   expect(await inputs()).toEqual([]);
-  await p.$(".sr [data-e]").first().click();
+  await p.$(".lad").first().click();
   await expect(p.$(".gg input").first()).toBeVisible();
   expect(await inputs()).toEqual([]);
   expect(
     await p.$(".gg input").evaluateAll(l => l.filter(i => i.scrollWidth > i.clientWidth + 1).map(i => i.value)),
   ).toEqual([]);
-  await p.$("#back").click();
-  await p.$(".sr [data-g]").first().click();
-  await p.$("#ok").click();
+  await p.$("#zr").click();
+  await p.page.evaluate(() => {
+    offenesGeschaeft = inhalt.stores[0].id;
+    typSetzen("-");
+  });
+  await p.$("#zu").click();
   await p.closed();
   await p.page.evaluate(() => scrollTo(0, 0));
   await expect.poll(visible).toBeGreaterThanOrEqual(9);
 });
 
-test("Farben: folgen dem System, bis man Hell oder Dunkel wählt", async ({ newPhone }) => {
+test("Modus: folgt dem System, bis man Hell oder Dunkel wählt", async ({ newPhone }) => {
   const p = await newPhone({ colorScheme: "dark" });
   const zeigt = async (dunkel, farbe) => {
     await expect.poll(() => p.page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(farbe);
@@ -413,15 +452,17 @@ test("Farben: folgen dem System, bis man Hell oder Dunkel wählt", async ({ newP
   await p.page.emulateMedia({ colorScheme: "light" });
   await zeigt(false, HELL);
   await p.$("#gear").click();
+  await p.$("#me").click();
   const wahl = n => p.$("#sh").getByRole("radio", { name: n });
   await expect(wahl("System")).toBeChecked();
   await wahl("Dunkel").click();
   await expect(wahl("Dunkel")).toBeChecked();
   await expect(wahl("Dunkel")).toBeFocused();
   await zeigt(true, DUNKEL);
-  await p.page.reload();
+  await p.neuLaden();
   await zeigt(true, DUNKEL);
   await p.$("#gear").click();
+  await p.$("#me").click();
   await wahl("Hell").click();
   await p.page.emulateMedia({ colorScheme: "dark" });
   await zeigt(false, HELL);
@@ -465,7 +506,7 @@ for (const scheme of ["light", "dark"])
     await p.page.evaluate(() => {
       const s = inhalt.stores[0];
       s.s = 1;
-      s.aisles = standardGaenge();
+      s.aisles = kategorienVon("supermarkt");
       sorted(s);
       save();
       render();
@@ -509,9 +550,12 @@ for (const scheme of ["light", "dark"])
       "menuSheet()",
       "aboutSheet()",
       "privacySheet()",
-      'fehlerMerken("Test",{status:500}),fehlerSheet()',
       "geschaefteSheet()",
-      "aisleSheet(inhalt.stores[0].id)",
+      "ladenSheet(inhalt.stores[0].id)",
+      "TIPP.lnb()",
+      "typSheet()",
+      "neuesGeschaeftSheet()",
+      "ladenSheet(inhalt.stores[0].id)",
       'TIPP[".em"](0,$("gl").querySelector("[data-em]"))',
       'TIPP[".h"](0,$("gl").querySelector("[data-h]"))',
       "newAisleSheet()",

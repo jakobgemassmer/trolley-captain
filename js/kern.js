@@ -44,29 +44,18 @@ function splitName(n) {
   return m ? [m[1], n.slice(m[0].length)] : ["", n || ""];
 }
 
-/* Emojis eines Gangs: höchstens drei, durch Leerzeichen getrennt, sonst "" */
-const emojisPruefen = x => {
-  const l = typeof x === "string" && x.length < 60 ? x.split(" ") : [];
-  return l.length < 4 &&
-    l.every(e => {
-      const m = EMOJI_VORN.exec(e);
-      return m && m[1] === e;
-    })
-    ? l.join(" ")
-    : "";
-};
-/* Ein Gang aus fremden Daten, oder null */
-function gang(id, name, e) {
+/* Eine Kategorie aus fremden Daten, oder null. Bis Version 4 der Zeile stand hinter dem Namen noch eine Dreiergruppe Emojis. */
+function gang(id, name) {
   id = alsKennung(id);
   name = alsText(name, GRENZEN.aname);
-  e = emojisPruefen(e);
-  return id && name ? { id, name, ...(e ? { e } : {}) } : null;
+  return id && name ? { id, name } : null;
 }
 
 /* Zeiten für Teile einer Zeile (Angaben, Haken, Name, Gänge). Ältere Versionen schreiben nur t, dann gilt es für alle. */
 const zeit = (x, t) => (x == null ? t : Math.min(alsZeit(x), t));
 /* Ein Produkt aus dem Speicher oder vom Server, oder null. Beide benutzen dieselben Namen:
-   n = Name, a = Gang, s = Geschäft, d = im Wagen, q = Menge, o = Notiz, x = gelöscht, t/ct/dt = Zeiten, siehe produktMischen() */
+   n = Name, a = Gang, s = Geschäft, d = im Wagen, q = Menge, o = Notiz, x = gelöscht,
+   w = von wem eingetragen (Kennung der Person), e = wann eingetragen, f = gab es nicht, t/ct/dt/ft = Zeiten, siehe produktMischen() */
 function produkt(id, r) {
   id = alsKennung(id);
   const n = alsText(r.n, GRENZEN.name),
@@ -83,13 +72,26 @@ function produkt(id, r) {
       dt: zeit(r.dt, t),
     },
     q = alsText(r.q, GRENZEN.q),
-    o = alsText(r.o, GRENZEN.note);
+    o = alsText(r.o, GRENZEN.note),
+    w = r.w ? alsKennung(r.w) : "",
+    e = r.e ? Math.min(alsZeit(r.e), t) : 0;
   if (r.x) i.x = 1;
   if (q) i.q = q;
   if (o) i.o = o;
+  if (w) i.w = w;
+  if (e) i.e = e;
+  if (r.ft) {
+    i.f = r.f ? 1 : 0;
+    i.ft = zeit(r.ft, t);
+  }
   return i;
 }
-/* Ein Geschäft, oder null: s = nach Gängen sortiert, t/nt/at = Zeiten, siehe geschaeftMischen() */
+/* Als „Gab es nicht“ markiert? Gilt nur an dem Tag, an dem es jemand markiert hat. */
+function fehltHeute(i, jetzt) {
+  return !!i.f && !i.d && i.ft >= new Date(jetzt).setHours(0, 0, 0, 0);
+}
+/* Ein Geschäft, oder null: s = hat Kategorien, ty = Geschäftstyp (js/kategorien.js), p = Platz in der Reihenfolge,
+   t/nt/at/pt = Zeiten, siehe geschaeftMischen() */
 function geschaeft(id, r) {
   id = alsKennung(id);
   const name = alsText(r.name, GRENZEN.sname),
@@ -98,28 +100,69 @@ function geschaeft(id, r) {
     seen = new Set();
   if (!id || !name) return null;
   (Array.isArray(r.aisles) ? r.aisles : []).slice(0, GRENZEN.aisles).forEach(a => {
-    const g = isObj(a) && gang(a.id, a.name, a.e);
+    const g = isObj(a) && gang(a.id, a.name);
     if (g && !seen.has(g.id)) {
       seen.add(g.id);
       aisles.push(g);
     }
   });
-  return { id, name, s: r.s ? 1 : 0, aisles, t, nt: zeit(r.nt, t), at: zeit(r.at, t) };
+  const g = { id, name, s: r.s ? 1 : 0, aisles, t, nt: zeit(r.nt, t), at: zeit(r.at, t) },
+    ty = typeof r.ty === "string" && /^(?:-|[a-z]{1,20})$/.test(r.ty) ? r.ty : "";
+  if (ty) g.ty = ty;
+  if (Number.isInteger(r.p) && r.p >= 0 && r.p < 1000 && r.pt) {
+    g.p = r.p;
+    g.pt = zeit(r.pt, t);
+  }
+  return g;
+}
+
+/* Ein Rezept oder eine Vorlage, oder null: n = Name, v = 1 bei einer Vorlage, p = für so viele Personen, x = gelöscht,
+   z = Zutaten [{n, q, o, s}], s = Geschäft (nur in Vorlagen). Gilt als Ganzes, die neuere Fassung gewinnt. */
+function rezept(id, r) {
+  id = alsKennung(id);
+  const n = alsText(r.n, GRENZEN.lname),
+    t = alsZeit(r.t),
+    p = Math.min(Math.floor(Number(r.p)) || 0, GRENZEN.personen);
+  if (!id || !n) return null;
+  const z = (Array.isArray(r.z) ? r.z : [])
+    .filter(isObj)
+    .slice(0, GRENZEN.zutaten)
+    .map(x => {
+      const w = { n: alsText(x.n, GRENZEN.name) },
+        mehr = { q: alsText(x.q, GRENZEN.q), o: alsText(x.o, GRENZEN.note), s: x.s ? alsKennung(x.s) : "" };
+      Object.keys(mehr).forEach(k => mehr[k] && (w[k] = mehr[k]));
+      return w;
+    })
+    .filter(x => x.n);
+  return { id, n, z, t, ...(r.v ? { v: 1 } : {}), ...(p > 0 ? { p } : {}), ...(r.x ? { x: 1 } : {}) };
+}
+/* Fassungen eines Rezepts in die Sammlung l übernehmen. Gibt zurück, ob sich etwas geändert hat. */
+function rezeptMischen(l, r) {
+  const x = l.findIndex(o => o.id === r.id);
+  if (x >= 0 && l[x].t >= r.t) return false;
+  if (x >= 0) l[x] = r;
+  else l.push(r);
+  return true;
 }
 
 /* ---- Produkt von einem anderen Gerät übernehmen ----
-   Jedes Produkt hat drei Zeiten: ct = Angaben (Name, Menge, Notiz, Geschäft, Gang), dt = Haken, t = die ganze Zeile.
-   Angaben und Haken gelten getrennt, jeweils die neueren. So bleibt Milch abgehakt, auch wenn jemand danach die Menge ändert.
+   Jedes Produkt hat vier Zeiten: ct = Angaben (Name, Menge, Notiz, Geschäft, Gang), dt = Haken, ft = „Gab es nicht“, t = die ganze Zeile.
+   Sie gelten getrennt, jeweils die neueren. Ältere Versionen schicken f und ft nicht mit, dann bleiben die eigenen.
+   So bleibt Milch abgehakt, auch wenn jemand danach die Menge ändert.
    Gelöscht (x) richtet sich nach t. Hat dieses Gerät etwas Neueres als der Server, rückt t vor: Dann lädt es den gemeinsamen Stand hoch.
    r.v = von einer alten Version ohne Mengen geschrieben: Eigene Menge und Notiz behalten. */
 function produktMischen(o, r) {
-  let own = o.ct > r.ct || o.dt > r.dt;
+  let own = o.ct > r.ct || o.dt > r.dt || (o.ft || 0) > (r.ft || 0);
   const c = r.ct > o.ct,
-    h = r.dt > o.dt;
+    h = r.dt > o.dt,
+    f = (r.ft || 0) > (o.ft || 0);
   if (c) {
     o.n = r.n;
     o.a = r.a;
     if (r.s) o.s = r.s;
+    /* Ältere Versionen schicken w und e nicht mit */
+    if (r.w) o.w = r.w;
+    if (r.e) o.e = r.e;
     o.ct = r.ct;
     if (!r.v) {
       if (r.q) o.q = r.q;
@@ -132,19 +175,25 @@ function produktMischen(o, r) {
     o.d = !!r.d;
     o.dt = r.dt;
   }
+  if (f) {
+    o.f = r.f;
+    o.ft = r.ft;
+  }
   if (r.t > o.t) {
     if (r.x) o.x = 1;
     else delete o.x;
   }
-  o.t = neueZeilenzeit(o, r, own, c || h);
+  o.t = neueZeilenzeit(o, r, own, c || h || f);
 }
 /* Neue Zeit der Zeile. own = hier ist etwas neuer als dort, neu = von dort kam etwas dazu */
 const neueZeilenzeit = (o, r, own, neu) => (r.t >= o.t ? r.t + (own ? 1 : 0) : o.t + (neu ? 1 : 0));
-/* Dasselbe für ein Geschäft: nt = Name, at = Gänge samt Reihenfolge und Schalter */
+/* Dasselbe für ein Geschäft: nt = Name, at = Kategorien samt Reihenfolge und Typ, pt = Platz des Geschäfts.
+   Ältere Versionen schicken Typ und Platz nicht mit, dann bleiben die eigenen. */
 function geschaeftMischen(o, r) {
-  const own = o.nt > r.nt || o.at > r.at,
-    n = r.nt > o.nt,
-    g = r.at > o.at;
+  const n = r.nt > o.nt,
+    g = r.at > o.at,
+    p = (r.pt || 0) > (o.pt || 0),
+    own = o.nt > r.nt || o.at > r.at || (o.pt || 0) > (r.pt || 0) || (g && !!o.ty && !r.ty);
   if (n) {
     o.name = r.name;
     o.nt = r.nt;
@@ -153,9 +202,16 @@ function geschaeftMischen(o, r) {
     o.s = r.s;
     o.aisles = r.aisles.map(a => ({ ...a }));
     o.at = r.at;
+    if (r.ty) o.ty = r.ty;
   }
-  o.t = neueZeilenzeit(o, r, own, n || g);
+  if (p) {
+    o.p = r.p;
+    o.pt = r.pt;
+  }
+  o.t = neueZeilenzeit(o, r, own, n || g || p);
 }
+/* Geschäfte in die gemeinsame Reihenfolge bringen. Neue ohne Platz stehen hinten. */
+const geschaefteOrdnen = l => l.sort((a, b) => (a.p ?? 1000) - (b.p ?? 1000));
 
 /* Produktnamen aus dem Katalog, die trotz Zahl keine Menge enthalten (setzt katalog.js) */
 let bekannteNamen = new Map();
@@ -284,9 +340,41 @@ const MEHRERE_PACKS = new RegExp("^(\\d{1,2})(?: ?[x×])? " + PACK_VORN.source.s
 const ZAHLWORT = ["zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"],
   ZAHLWORT_RE = new RegExp("^(" + ZAHLWORT.join("|") + ")(einhalb)? (?=\\S)", "i"),
   zahlwort = (m, w, h) => ZAHLWORT.indexOf(w.toLowerCase()) + 2 + (h ? ",5 " : " ");
+const MAL_VORN = new RegExp("^(\\d{1,2}|" + ZAHLWORT.join("|") + ") ?mal (?=\\S)", "i"),
+  MAL_HINTEN = new RegExp("^(.*\\S) (\\d{1,2}|" + ZAHLWORT.join("|") + ") ?mal$", "i");
 /* Namen, die mit einer Zahl beginnen */
 const ZAHL_IM_NAMEN =
   /^(7 ?up|(3|drei) wetter taft|5 gum|(4|vier) käse|\d+ minuten|(3|drei) glocken|8 ?x ?4)(?=[\s-]|$)/i;
+/* ---- Größen, keine Mengen: „Müllbeutel 35 l“, „Ibuprofen 400“, „Wein 2019“ ---- */
+const BEUTEL = "(?:\\S+ )?(?:[a-zäöüß-]*(?:müll|abfall|gefrier|bio|kompost|papier)[- ]?(?:beutel|säcke|sack|tüten?))",
+  ARZNEI =
+    "(?:ibuprofen|ibu|paracetamol|aspirin|ass|diclofenac|naproxen|magnesium|calcium|vitamin [a-z]\\d*|melatonin)",
+  JAHRGANG = "(?:\\S+ )?(?:[a-zäöüß-]*(?:wein|riesling|burgunder|merlot|chardonnay|sekt|champagner|port))",
+  NAME_MIT_LITER = new RegExp("^(?:\\d+ ?x? )?(" + BEUTEL + ") \\d+(?:[.,]\\d+)? ?(?:l|liter)$", "i"),
+  LITER_VOR_NAME = new RegExp("^(\\d+(?:[.,]\\d+)?) ?(?:l|liter) (" + BEUTEL + ")$", "i"),
+  GROESSE_IM_NAMEN = new RegExp(
+    "^(.*?)((?:" +
+      BEUTEL +
+      " \\d+(?:[.,]\\d+)? ?(?:l|liter)|" +
+      ARZNEI +
+      " \\d{2,4}(?: ?mg)?|" +
+      JAHRGANG +
+      " (?:19[5-9]|20\\d)\\d)(?=\\s|$))(.*)$",
+    "i",
+  );
+/* {n, q}, wenn die Zahl zum Namen gehört. Davor oder dahinter kann noch eine Menge stehen: „2 Rollen Müllbeutel 35 l“ */
+function groesseImNamen(t) {
+  t = t.replace(LITER_VOR_NAME, "$2 $1 l");
+  const m = GROESSE_IM_NAMEN.exec(t);
+  if (!m) return null;
+  const menge = (m[1] + m[3]).trim(),
+    a = menge && mengeLesen(menge.replace(/^(\d+) ?x$/i, "$1"));
+  if (menge && !a) return null;
+  return {
+    n: m[2].replace(/(\d) ?(?:l|liter)$/i, "$1 l").replace(/(\d) ?mg$/i, "$1 mg"),
+    q: a ? mengeSchreiben(a.v, a.u) : "",
+  };
+}
 /* Deutsche Mengenwörter in Zahlen umschreiben: „halbes Brot“, „1/2 Brot“, „ein Pfund“, „Dutzend“, „10er Pack Eier“, „zwei Gurken“ */
 const BRUCH_GETIPPT = {
   "1/2": "½",
@@ -332,6 +420,9 @@ const mengenwoerter = t =>
     .replace(/^(?:eine?n? )?viertel (?=\S)/i, "¼ ")
     .replace(/^(?:anderthalb|eineinhalb) (?=\S)/i, "1,5 ")
     .replace(ZAHLWORT_RE, zahlwort)
+    /* „4 mal Joghurt“, „dreimal Milch“, „Milch 2 mal“ */
+    .replace(MAL_VORN, (m, a) => (/\d/.test(a) ? a : ZAHLWORT.indexOf(a.toLowerCase()) + 2) + " ")
+    .replace(MAL_HINTEN, (m, a, b) => a + " " + (/\d/.test(b) ? b : ZAHLWORT.indexOf(b.toLowerCase()) + 2))
     /* „ein Paar Socken“ sind zwei, „ein paar Trauben“ einige */
     .replace(new RegExp("^eine?n? (?=(?:" + EINHEIT_WORTE + ") \\S)", "i"), (m, x, s) =>
       /^ein paar/i.test(s) && s[4] === "p" ? m : "1 ",
@@ -387,6 +478,8 @@ function mengeTrennen(t) {
   const no = { n: t, q: "" };
   if (bekannteNamen.has(t.toLowerCase()) || ZAHL_IM_NAMEN.test(t)) return no;
   t = mengenwoerter(t);
+  const fest = groesseImNamen(t);
+  if (fest) return fest;
   const ok = (n, v, u) => {
     const a = mengeLesen(v + " " + (u || ""));
     return a && /[a-zäöüß]/i.test(n) ? { n: n.trim(), q: mengeSchreiben(a.v, a.u) } : null;
@@ -538,6 +631,12 @@ function parse(t) {
     const r = parse(m[2]);
     if (r.q) return { ...r, q: mengenAddieren(m[1], r.q) };
   }
+  /* „Milch 1 l + 2“ */
+  m = /^(.*\S) ?\+ ?(\d[^+]*)$/.exec(t);
+  if (m && mengeLesen(m[2])) {
+    const r = parse(m[1]);
+    if (r.q) return { ...r, q: mengenAddieren(r.q, m[2]) };
+  }
   let { n, o } = notizTrennen(t),
     q = "",
     r = artTrennen(n) || mengeTrennen(n);
@@ -570,46 +669,84 @@ const ausGrundeinheit = (v, u) =>
     : u === "ml" && v >= 1000
       ? mengeSchreiben(v / 1000, "l")
       : mengeSchreiben(v, u);
-/* zweimal dasselbe Produkt: Mengen zusammenzählen (ohne Angabe = 1) */
+/* ---- Mengen aus mehreren Teilen: „1 l + 2“ ----
+   Was sich nicht zusammenzählen lässt, bleibt nebeneinander stehen. Jeder Teil hat beim Bearbeiten eigene Knöpfe. */
+const mengenTeile = q => String(q || "1").split(/\s*\+\s*/);
+/* Alle Teile gelesen, oder null, wenn einer keine Menge ist („viel“) */
+const teileLesen = q => {
+  const l = mengenTeile(q).map(mengeLesen);
+  return l.every(Boolean) ? l : null;
+};
+const zusammenzaehlen = (x, y) => {
+  if (x.u === y.u && !["g", "ml"].includes(x.u)) return { v: x.v + y.v, u: x.u };
+  const p = inGrundeinheit(x),
+    q = inGrundeinheit(y);
+  return p.u === q.u ? mengeLesen(ausGrundeinheit(p.v + q.v, p.u)) : null;
+};
+const teileSchreiben = l => l.map(a => mengeSchreiben(a.v, a.u)).join(" + ");
+/* Zweimal dasselbe Produkt: Mengen zusammenzählen. Steht auf der Liste keine Menge, gilt die neue. Kommt eine ohne Menge dazu,
+   zählt sie als 1: „500 g“ und noch einmal ergibt „500 g + 1“. */
 function mengenAddieren(a, b) {
-  const x = mengeLesen(a || "1"),
-    y = mengeLesen(b || "1");
-  if (!x || !y) return a || b;
-  if (x.u === y.u) return mengeSchreiben(x.v + y.v, x.u);
-  const p = inGrundeinheit(x),
-    q = inGrundeinheit(y);
-  if (p.u === q.u) return ausGrundeinheit(p.v + q.v, p.u);
-  if (!a) return b;
-  if (!b) return a;
-  const j = a + " + " + b;
-  return j.length <= GRENZEN.q ? j : a;
+  if (!a && b) return b;
+  const l = teileLesen(a),
+    dazu = teileLesen(b);
+  if (!l || !dazu) return a || b;
+  dazu.forEach(y => {
+    const x = l.findIndex(z => zusammenzaehlen(z, y));
+    if (x < 0) l.push(y);
+    else l[x] = zusammenzaehlen(l[x], y);
+  });
+  const text = teileSchreiben(l);
+  return text.length <= GRENZEN.q ? text : a || b;
 }
-/* gleichzeitig auf zwei Geräten eingetragen: größere Menge behalten */
+/* gleichzeitig auf zwei Geräten eingetragen: je Teil die größere Menge behalten */
 function groessereMenge(a, b) {
-  const x = mengeLesen(a),
-    y = mengeLesen(b);
+  const l = teileLesen(a),
+    andere = teileLesen(b);
   if (!a) return b;
-  if (!b || !x || !y) return a;
-  const p = inGrundeinheit(x),
-    q = inGrundeinheit(y);
-  return p.u === q.u && q.v > p.v ? b : a;
+  if (!b || !l || !andere) return a;
+  const neu = l.map(x => {
+    const y = andere.find(z => zusammenzaehlen(x, z));
+    return y && inGrundeinheit(y).v > inGrundeinheit(x).v ? y : x;
+  });
+  return neu.every((x, n) => x === l[n]) ? a : teileSchreiben(neu);
 }
-function mengeSchritt(q, d) {
-  const a = mengeLesen(q || "1");
+/* Einen Schritt mehr (d = 1) oder weniger (-1). welcher = Nummer des Teils bei „1 l + 2“ */
+function mengeSchritt(q, d, welcher = 0) {
+  const teile = mengenTeile(q),
+    a = mengeLesen(teile[welcher]);
   if (!a) return q;
-  const s =
-    a.u === "g" || a.u === "ml"
-      ? a.v < 100 || (d < 0 && a.v <= 100)
-        ? 50
-        : 100
-      : a.u === "kg" || a.u === "l"
-        ? 0.5
-        : a.u === "cl"
-          ? 10
-          : 1;
-  const v = a.v + d * s;
-  if (v <= 0 || (v === 1 && !a.u)) return v <= 0 && !a.u ? q : "";
-  return mengeSchreiben(v, a.u);
+  const klein = d < 0 && (a.u === "kg" || a.u === "l") && a.v <= 0.5 ? inGrundeinheit(a) : a,
+    s =
+      klein.u === "g" || klein.u === "ml"
+        ? klein.v < 100 || (d < 0 && klein.v <= 100)
+          ? 50
+          : 100
+        : klein.u === "kg" || klein.u === "l"
+          ? 0.5
+          : klein.u === "cl"
+            ? 10
+            : 1,
+    v = klein.v + d * s;
+  if (teile.length > 1) {
+    teile[welcher] = v > 0 ? ausGrundeinheit(v, klein.u) : "";
+    const rest = teile.filter(Boolean).join(" + ");
+    return rest === "1" ? "" : rest;
+  }
+  if (v <= 0 || (v === 1 && !klein.u)) return v <= 0 && !klein.u ? q : "";
+  return ausGrundeinheit(v, klein.u);
+}
+/* Einen Teil von Hand ändern. Unlesbares wie „viel“ bleibt, wie es getippt ist. */
+function mengeTeilSetzen(q, welcher, text) {
+  const teile = mengenTeile(q),
+    neu = mengenTeile(text.trim() || " ").map(x => {
+      const a = mengeLesen(x);
+      return a ? mengeSchreiben(a.v, a.u) : x.trim();
+    });
+  teile.splice(welcher, 1, ...neu);
+  const l = teile.filter(Boolean),
+    alle = l.length > 1 && l.every(mengeLesen) ? l.reduce(mengenAddieren) : l.join(" + ");
+  return alle === "1" ? "" : alsText(alle, GRENZEN.q);
 }
 /* Eingabe an Kommas trennen, aber nicht in Zahlen wie 1,5 und nicht in Klammern: „Minze (frisch, TK oder gerebelt)“ */
 const trennerSchuetzen = v =>

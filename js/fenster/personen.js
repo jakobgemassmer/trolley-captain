@@ -57,7 +57,7 @@ function joined(l) {
     n.length ? und(n) + (n.length > 1 ? " sind" : " ist") + " jetzt dabei" : "Ein neues Gerät ist jetzt dabei",
     MITTEL,
   );
-  if (qrOn) personenSheet();
+  if (qrOn) zurueck();
 }
 /* Der Code liegt nur im Adress-Fragment (wird nie an einen Server gesendet) */
 const qrBild = url => {
@@ -108,7 +108,7 @@ function renewSheet() {
   const e = entry(aktuell),
     nm = others(inhalt, e).map(p => p.n || "Ohne Namen");
   sheet(
-    `<h2>Zugang zu „${esc(lname(e))}“ erneuern?</h2><p class="hint">Der alte Link und QR-Code gelten danach nicht mehr. Produkte, Geschäfte und Gänge bleiben. ${nm.length ? `${esc(und(nm))} ${nm.length > 1 ? "brauchen" : "braucht"} eine neue Einladung.` : "Alle anderen brauchen eine neue Einladung."}</p>` +
+    `<h2>Zugang zu „${esc(lname(e))}“ erneuern?</h2><p class="hint">Der alte Link und QR-Code gelten danach nicht mehr. Produkte, Geschäfte und Kategorien bleiben. ${nm.length ? `${esc(und(nm))} ${nm.length > 1 ? "brauchen" : "braucht"} eine neue Einladung.` : "Alle anderen brauchen eine neue Einladung."}</p>` +
       `<button class="fin m0" id="rnz">Zugang erneuern</button><button class="skip" id="qok">Abbrechen</button>`,
   );
 }
@@ -136,24 +136,22 @@ $("shr").onclick = () => {
   else personenSheet();
 };
 Object.assign(TIPP, {
-  nmb() {
-    nameSheet(personenSheet);
-  },
+  nmb: () => weiter(() => nameSheet(zurueck), personenSheet),
   nmk() {
     nameSpeichern();
   },
   nms() {
     nameSpeichern(true);
   },
-  gqr: qrSheet,
+  gqr: () => weiter(qrSheet, personenSheet),
   lks() {
     shareLink();
   },
-  rnw: renewSheet,
+  rnw: () => weiter(renewSheet, personenSheet),
   rnz: renew,
-  gx: leaveSheet,
+  gx: () => weiter(leaveSheet, personenSheet),
   lvk: leaveList,
-  dl: deleteSheet,
+  dl: () => weiter(deleteSheet, personenSheet),
   dlk: deleteList,
 });
 EINGABE.nmi = TIPP.nmk;

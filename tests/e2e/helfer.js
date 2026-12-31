@@ -106,8 +106,9 @@ class Server {
 }
 /* Ein Handy mit eigenem Speicher. Fehler in der App lassen den Test scheitern. */
 class Phone {
-  constructor(page) {
+  constructor(page, server) {
     this.page = page;
+    this.server = server;
     this.errors = [];
     page.on("pageerror", e => this.errors.push(e.message));
     page.on("console", m => {
@@ -118,6 +119,13 @@ class Phone {
     return this.page.locator(s);
   }
   async open(hash = "") {
+    /* Der Tipp zum Wagen verdeckt den Anfang der Liste. Er hat einen eigenen Test. */
+    if (!this.mitTipp)
+      await this.page.addInitScript(() => {
+        try {
+          localStorage.setItem("tc-h-w", "1");
+        } catch (e) {}
+      });
     await this.page.goto("./" + hash);
     await expect(this.$("body.st #mk, #lnt:visible").first()).toBeVisible();
   }
@@ -164,6 +172,34 @@ class Phone {
     await expect.poll(() => this.sheetOpen()).toBe(false);
     await this.page.waitForTimeout(150);
   }
+  /* Nach dem Schließen geht die App im Verlauf zurück. Das bräche ein Neuladen gleich danach ab. */
+  async verlauf() {
+    await expect.poll(() => this.page.evaluate(() => !eigenes && eintraege <= ebenen())).toBe(true);
+  }
+  async neuLaden() {
+    await this.still();
+    await this.page.reload();
+  }
+  async gehe(url) {
+    await this.still();
+    await this.page.goto(url);
+  }
+  /* Vor einem Seitenwechsel: erst alles fertig senden lassen, dann keine neue Anfrage mehr zulassen. Sonst startet der regelmäßige
+     Abgleich womöglich genau dazwischen. */
+  async still() {
+    await this.verlauf();
+    await this.server.ruhig();
+    await this.page.evaluate(() => {
+      window.fetch = () => new Promise(() => {});
+    });
+    await this.server.ruhig();
+  }
+  /* Warten, bis dieses Handy ein neues bemerkt hat. Die Meldung käme sonst irgendwann später und schlösse das Fenster mit dem QR-Code. */
+  async bemerkt(neues) {
+    await neues.synced();
+    await this.page.evaluate(() => sync());
+    await expect(this.$("#ts")).toContainText("jetzt dabei");
+  }
   async name(n) {
     await this.$("#nmi").fill(n);
     await this.$("#nmk").click();
@@ -176,7 +212,7 @@ class Phone {
   }
   async synced() {
     await expect
-      .poll(() => this.page.evaluate(() => !laeuft && !outbox({ liste, inhalt, gedaechtnis }).length), {
+      .poll(() => this.page.evaluate(() => !!liste && !laeuft && !outbox({ liste, inhalt, gedaechtnis }).length), {
         timeout: 10_000,
       })
       .toBe(true);
@@ -203,7 +239,7 @@ const test = base.test.extend({
         ...o,
       });
       await server.attach(c);
-      const p = new Phone(await c.newPage());
+      const p = new Phone(await c.newPage(), server);
       all.push([c, p]);
       return p;
     });
