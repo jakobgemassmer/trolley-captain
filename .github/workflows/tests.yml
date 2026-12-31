@@ -69,12 +69,15 @@ jobs:
         run: |
           mkdir _site
           # Alle Dateien außer Tests, Datenbank, Werkzeug und README
-          git ls-files -z | grep -zvE '^(\.|tests/|datenbank/|package(-lock)?\.json$|(playwright|eslint)\.config\.js$|README\.md$)' | xargs -0 cp --parents -t _site
+          git ls-files -z | grep -zvE '^(\.|tests/|werkzeug/|datenbank/|package(-lock)?\.json$|(playwright|eslint)\.config\.js$|README\.md$)' | xargs -0 cp --parents -t _site
           # Version für den Offline-Speicher
           sed -i "s/^const V = \"dev\"/const V = \"${GITHUB_SHA::12}\"/" _site/sw.js
           grep -q "^const V = \"${GITHUB_SHA::12}\"" _site/sw.js || { echo "::error::Version in sw.js fehlt"; exit 1; }
           # Alles, was die App offline braucht (Liste in sw.js), muss dabei sein
           for f in $(sed -n '/^const F = \[/,/^\];/p' sw.js | grep -o '"[^"]*"' | tr -d '"'); do test -e "_site/$f" || { echo "::error::$f fehlt"; exit 1; }; done
+          # Die Demo ist dieselbe App ohne Server
+          node werkzeug/demo.js _site
+          grep -q "connect-src 'self';" _site/demo/index.html || { echo "::error::Die Demo darf keinen Server erreichen"; exit 1; }
           find _site -type f | sort
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -87,7 +90,7 @@ jobs:
         run: |
           for i in $(seq 1 30); do
             ok=1
-            for f in sw.js $(sed -n '/^const F = \[/,/^\];/p' sw.js | grep -o '"[^"]*"' | tr -d '"' | grep -vx ./); do
+            for f in demo/index.html demo/js/start.js sw.js $(sed -n '/^const F = \[/,/^\];/p' sw.js | grep -o '"[^"]*"' | tr -d '"' | grep -vx ./); do
               curl -fsS "$URL$f?v=$GITHUB_SHA-$i" 2>/dev/null | cmp -s - "_site/$f" || ok=0
             done
             [ $ok = 1 ] && { echo "Online: $URL"; exit 0; }

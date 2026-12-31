@@ -12,6 +12,7 @@ const F = [
   "js/config/grenzen.js",
   "js/config/bedienung.js",
   "js/config/namen.js",
+  "js/config/demo.js",
   "js/config/sprache.js",
   "js/farben.js",
   "js/kern.js",
@@ -37,9 +38,11 @@ const F = [
   "js/fenster/sicherung.js",
   "js/fenster/ansagen.js",
   "js/fenster/listen.js",
+  "js/fenster/zugang.js",
   "js/fenster/personen.js",
   "js/fenster/einstellungen.js",
   "js/fenster/scannen.js",
+  "js/demo.js",
   "js/start.js",
   "style.css",
   "manifest.webmanifest",
@@ -74,7 +77,7 @@ self.addEventListener("install", e =>
       .then(() => self.skipWaiting()),
   ),
 );
-/* Alle Apps unter derselben github.io-Adresse teilen sich im Browser einen Speicher. Räumt eine andere App dort auf, fehlen hier
+/* Alle Apps unter derselben Adresse teilen sich im Browser einen Speicher. Räumt eine andere App dort auf, fehlen hier
    Dateien. Die Seite fragt deshalb bei jedem Start nach, und die App lädt Fehlendes neu. Nur, solange online noch dieselbe Version
    steht: Eine neue holt sich der Browser ohnehin vollständig. */
 async function reparieren() {

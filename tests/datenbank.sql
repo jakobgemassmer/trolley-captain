@@ -1,7 +1,8 @@
 /* Prüft datenbank/schema.sql in einer leeren Datenbank:
    psql -v ON_ERROR_STOP=1 -c "create role anon" -c "create role authenticated" -c "create role service_role" -f datenbank/schema.sql -f datenbank/schema.sql -f tests/datenbank.sql */
 \set QUIET on
-create or replace function pg_temp.liste(c text) returns text language sql as $$ select set_config('request.headers',json_build_object('x-list-id',repeat(c,64))::text,false) $$;
+create or replace function pg_temp.liste(c text,code text default null,beleg text default null) returns text language sql as $$
+  select set_config('request.headers',json_strip_nulls(json_build_object('x-list-id',repeat(c,64),'x-code',code,'x-beleg',repeat(beleg,64)))::text,false) $$;
 create or replace function pg_temp.gleich(was text,ist bigint,soll bigint) returns void language plpgsql as $$ begin if ist is distinct from soll then raise exception '%: % statt %',was,ist,soll; end if; end $$;
 create or replace function pg_temp.scheitert(was text,q text,grund text) returns void language plpgsql as $$ begin
   begin execute q; exception when others then if sqlerrm not like '%'||grund||'%' then raise exception '%: falscher Grund: %',was,sqlerrm; end if; return; end;
@@ -14,11 +15,35 @@ insert into public.items values(repeat('b',64),'i1',repeat('x',40),false,now()-i
   (repeat('c',64),'i1',repeat('x',40),false,now()-interval '25 months',1),(repeat('c',64),'p1',repeat('x',40),false,now()-interval '1 month',1),(repeat('c',64),'i2',repeat('x',40),true,now()-interval '31 days',1),
   (repeat('f',64),'u0',repeat('x',16000),true,now()-interval '31 days',1);
 alter table public.items enable trigger items_guard_trg;
+/* Zugangscodes und Links: Die Kette ist dieselbe wie in tests/unit/demo.test.js */
+insert into public.geheimnisse values('adresse','https://x.example/app/'),('demo',repeat('0',32));
+select pg_temp.gleich('zufälliger Code',(select count(*) from public.code_anlegen('zufall') c where c ~ '^https://x\.example/app/#code=[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$'),1);
+select public.code_anlegen('eigener','Mein-eigener-Code');
+select pg_temp.scheitert('Code zu kurz','select public.code_anlegen(''kurz'',''abc-123'')','10 bis 64');
+select pg_temp.gleich('Code nur als Hash',(select count(*) from public.zugangscodes where length(hash)=64),2);
+select pg_temp.gleich('Demo-Link',(select count(*) from public.demo_link() l where l ~ '^https://x\.example/app/demo/#[A-Za-z0-9_-]{22}$'),1);
 set role anon;
+select pg_temp.gleich('Code gilt, egal wie geschrieben',(select count(*) from unnest(array['Mein-eigener-Code','meineigenercode',' MEIN EIGENER CODE ']) c where public.code_gueltig(c)),3);
+select pg_temp.gleich('falscher und leerer Code',(select count(*) from unnest(array['','x',null,'Mein-eigener-Code2']) c where public.code_gueltig(c)),0);
+select pg_temp.scheitert('Codes lesen','select * from public.zugangscodes','permission denied');
+select pg_temp.scheitert('Geheimnisse lesen','select * from public.geheimnisse','permission denied');
+select pg_temp.scheitert('Code anlegen','select public.code_anlegen(''x'')','permission denied');
+select pg_temp.scheitert('Demo-Link erzeugen','select public.demo_link()','permission denied');
 /* Ohne Kopf und mit fremdem Kopf sieht man nichts */
 select pg_temp.gleich('ohne Kopf',(select count(*) from public.items),0);
 select pg_temp.liste('d'),pg_temp.gleich('fremde Liste',(select count(*) from public.items),0);
 select pg_temp.scheitert('in fremde Liste schreiben','insert into public.items(list_id,id,data) values(repeat(''c'',64),''i9'',repeat(''x'',40))','row-level security');
+/* Neue Liste nur mit Code oder mit einer bestehenden Liste als Beleg */
+select pg_temp.scheitert('neue Liste ohne Code','insert into public.items(list_id,id,data) values(repeat(''d'',64),''i1'',repeat(''y'',40))','Zugangscode');
+select pg_temp.liste('d','falscher-code');
+select pg_temp.scheitert('neue Liste mit falschem Code','insert into public.items(list_id,id,data) values(repeat(''d'',64),''i1'',repeat(''y'',40))','Zugangscode');
+select pg_temp.liste('d',null,'9');
+select pg_temp.scheitert('Beleg gibt es nicht','insert into public.items(list_id,id,data) values(repeat(''d'',64),''i1'',repeat(''y'',40))','Zugangscode');
+begin;
+select pg_temp.liste('d',null,'c');
+insert into public.items(list_id,id,data) values(repeat('d',64),'i1',repeat('y',40));
+rollback;
+select pg_temp.liste('d','mein-eigener-code');
 /* Neuere Änderung gewinnt, ältere wird still verworfen */
 insert into public.items(list_id,id,data,t) values(repeat('d',64),'i1',repeat('y',40),5);
 insert into public.items(list_id,id,data,t) values(repeat('d',64),'i1',repeat('z',40),4) on conflict(list_id,id) do update set data=excluded.data,t=excluded.t;
@@ -55,7 +80,7 @@ reset role;
 select pg_temp.gleich('neue Listen gezählt',(select sum(anzahl) from public.neue_listen),1);
 update public.neue_listen set anzahl=100;
 set role anon;
-select pg_temp.liste('e');
+select pg_temp.liste('e','mein-eigener-code');
 select pg_temp.scheitert('101. neue Liste','insert into public.items(list_id,id,data) values(repeat(''e'',64),''i1'',repeat(''x'',40))','keine neuen Listen');
 select pg_temp.liste('d');
 insert into public.items(list_id,id,data) values(repeat('d',64),'i5',repeat('x',40));

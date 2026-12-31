@@ -50,6 +50,71 @@ create table if not exists public.neue_listen(stunde timestamptz primary key,anz
 alter table public.neue_listen enable row level security;
 revoke all on public.neue_listen from anon,authenticated;
 
+/* ---- Zugangscodes ----
+   Eine neue Liste anlegen darf nur, wer schon bei einer Liste dabei ist oder einen Zugangscode hat. Zum Mitmachen genügt die Einladung.
+   Hier liegt nur der Hash eines Codes, der Code selbst steht nirgends. Codes gelten, bis man ihre Zeile löscht.
+   Die Funktionen code_anlegen() und demo_link() ruft man im SQL-Editor auf, die App kann es nicht. */
+create table if not exists public.zugangscodes(hash text primary key,notiz text not null default '',angelegt timestamptz not null default now());
+/* adresse = Adresse der App mit / am Ende, demo = Geheimnis für demo_link(). Trägt man einmal von Hand ein. */
+create table if not exists public.geheimnisse(name text primary key,wert text not null);
+alter table public.zugangscodes enable row level security;
+alter table public.geheimnisse enable row level security;
+revoke all on public.zugangscodes,public.geheimnisse from public,anon,authenticated;
+
+/* Groß und klein, Striche und Leerzeichen zählen nicht, genau wie codeForm() in js/fenster/zugang.js */
+create or replace function public.code_hash(code text) returns text language sql immutable set search_path='' as $$
+  select encode(sha256(convert_to(upper(regexp_replace(coalesce(code,''),'[^A-Za-z0-9]','','g')),'UTF8')),'hex')
+$$;
+/* Fragt die App beim Eingeben eines Codes */
+create or replace function public.code_gueltig(code text) returns boolean language sql stable security definer set search_path='' as $$
+  select exists(select 1 from public.zugangscodes z where z.hash=public.code_hash(code))
+$$;
+/* Kopf x-code = Zugangscode. Oder x-beleg = Kennung einer bestehenden Liste: Wer schon dabei ist, braucht keinen Code, auch nicht für
+   „Zugang erneuern“ und den Umzug auf ein neues Gerät, die ebenfalls eine neue anlegen. Kennungen sind geheim, raten lassen sie sich nicht. */
+create or replace function public.darf_anlegen() returns boolean language plpgsql stable security definer set search_path='' as $$
+declare kopf json:=nullif(current_setting('request.headers',true),'')::json;
+begin
+  return public.code_gueltig(kopf->>'x-code') or exists(select 1 from public.items where list_id=kopf->>'x-beleg');
+end $$;
+create or replace function public.adresse() returns text language plpgsql stable set search_path='' as $$
+declare a text:=(select wert from public.geheimnisse where name='adresse');
+begin
+  if a is null then raise exception 'Erst die Adresse der App in geheimnisse eintragen'; end if;
+  return a;
+end $$;
+/* select code_anlegen('Familie');  legt einen zufälligen Code an und gibt den fertigen Link zurück. Nur jetzt sichtbar, also gleich kopieren.
+   Eigener Code: select code_anlegen('Familie','Mein-Eigener-Code'); mindestens zehn Buchstaben und Ziffern, ohne Umlaute.
+   Sperren: delete from zugangscodes where notiz='Familie'; */
+create or replace function public.code_anlegen(notiz text,wunsch text default null) returns text language plpgsql set search_path='' as $$
+declare c text:=wunsch; b bytea;
+begin
+  if c is null then
+    b:=sha256(convert_to(gen_random_uuid()::text||gen_random_uuid()::text,'UTF8'));
+    c:='';
+    for n in 0..11 loop
+      c:=c||case when n in(4,8) then '-' else '' end||substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789',(get_byte(b,n)&31)+1,1);
+    end loop;
+  elsif c !~ '^[A-Za-z0-9-]+$' or length(replace(c,'-','')) not between 10 and 64 then
+    raise exception 'Der Code braucht 10 bis 64 Zeichen, nur Buchstaben ohne Umlaute, Ziffern und Striche';
+  end if;
+  insert into public.zugangscodes(hash,notiz) values(public.code_hash(c),notiz);
+  return public.adresse()||'#code='||c;
+end $$;
+/* select demo_link();  gibt einen Link zur Demo zurück, der ab heute drei Monate gilt, für beliebig viele Personen.
+   Die Demo selbst fragt hier nie nach: Sie rechnet den Ablauf aus dem Link, siehe js/config/demo.js. */
+create or replace function public.demo_link() returns text language plpgsql stable set search_path='' as $$
+declare w bytea:=decode((select wert from public.geheimnisse where name='demo'),'hex');
+  tag int:=(current_date+interval '3 months')::date-date '2027-01-01';
+begin
+  if w is null then raise exception 'Erst das Geheimnis für die Demo in geheimnisse eintragen'; end if;
+  if tag not between 0 and 4000 then raise exception 'Der Zeitraum in js/config/demo.js ist abgelaufen'; end if;
+  for n in 1..4000-tag loop w:=substring(sha256(w) from 1 for 16); end loop;
+  return public.adresse()||'demo/#'||rtrim(translate(encode(w,'base64'),'+/','-_'),'=');
+end $$;
+revoke all on function public.code_hash(text),public.code_gueltig(text),public.darf_anlegen(),public.adresse(),
+  public.code_anlegen(text,text),public.demo_link() from public,anon,authenticated,service_role;
+grant execute on function public.code_gueltig(text) to anon;
+
 /* Wächter: Die neuere Änderung gewinnt. Dazu die Grenzen:
    je Liste 3000 Zeilen, davon höchstens 100 große (gebraucht werden bis zu 60: 30 Geschäfte und ihre gelernten Gänge),
    100 neue Listen je Stunde, und ab 400 MB gar keine neuen mehr. Bestehende Listen laufen dann weiter.
@@ -61,6 +126,7 @@ begin
     if new.list_id<>old.list_id or new.id<>old.id then raise exception 'list_id und id sind unveraenderlich'; end if;
     if new.t<old.t then return old; end if;
   elsif not exists(select 1 from public.items where list_id=new.list_id) then
+    if not public.darf_anlegen() then raise exception 'Zugangscode fehlt'; end if;
     if pg_total_relation_size('public.items')<400*1024*1024 then
       insert into public.neue_listen as n values(date_trunc('hour',now()),1) on conflict(stunde) do update set anzahl=n.anzahl+1 returning anzahl into neu;
     end if;

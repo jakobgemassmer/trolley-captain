@@ -19,7 +19,7 @@ function listSheet() {
           `<div class="lr${e.k === aktuell ? " on" : ""}" data-lz="${esc(e.k)}">${listenKnopf(e)}<button class="lp" data-lr="${esc(e.k)}" aria-label="${esc(lname(e))} umbenennen">${ICONS.pen}</button></div>`,
       )
       .join("")}` +
-      `<button class="add2" id="nl">+ Neue Liste</button><button class="skip wi" id="sc">${ICONS.scan}Geteilte Liste öffnen</button>`,
+      `<button class="add2" id="nl">+ Neue Liste</button>${DEMO ? "" : `<button class="skip wi" id="sc">${ICONS.scan}Geteilte Liste öffnen</button>`}`,
   );
   /* Name und Zahlen der anderen Listen auffrischen */
   lists().forEach(async ({ k }) => {
@@ -117,6 +117,7 @@ async function restUebernehmen() {
   if (!r) return closeSheet();
   if (!ziel && verzeichnis.l.length >= GRENZEN.lists)
     return toast("Höchstens " + GRENZEN.lists + " Listen. Verlasse erst eine andere.", LANG);
+  if (!ziel && !darfAnlegen()) return codeSheet(restUebernehmen);
   const alt = restInhalt(r);
   closeSheet();
   if (!ziel) {
@@ -149,7 +150,7 @@ function umbenennenSheet(k) {
   const [em, tx] = splitName(e.n);
   listenEmoji = em || "🛒";
   sheet(
-    `<h2>Liste umbenennen</h2><input class="fi" id="rnn" value="${esc(tx)}" placeholder="Name der Liste" maxlength="${GRENZEN.lname - 3}" autocomplete="off" enterkeyhint="done" aria-label="Name der Liste">${symbolReihe()}<p class="hint">Der Name ändert sich für alle, die diese Liste nutzen.</p><button class="fin m0" id="rnk">Speichern</button>`,
+    `<h2>Liste umbenennen</h2><input class="fi" id="rnn" value="${esc(tx)}" placeholder="Name der Liste" maxlength="${GRENZEN.lname - 3}" autocomplete="off" enterkeyhint="done" aria-label="Name der Liste">${symbolReihe()}${DEMO ? "" : `<p class="hint">Der Name ändert sich für alle, die diese Liste nutzen.</p>`}<button class="fin m0" id="rnk">Speichern</button>`,
   );
   $("rnn").focus();
 }
@@ -192,7 +193,7 @@ Object.assign(TIPP, {
     b.classList.toggle("on", geschaefteMitnehmen);
     b.setAttribute("aria-checked", geschaefteMitnehmen);
   },
-  nl: () => weiter(newListSheet, listSheet),
+  nl: () => weiter(() => mitCode(newListSheet), listSheet),
   nlk: neueListeAnlegen,
   rsk: restUebernehmen,
   rsx: restVerwerfen,

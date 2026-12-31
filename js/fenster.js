@@ -3,7 +3,7 @@
 /* stapel = Fenster darunter, jeweils die Funktion, die es wieder zeichnet */
 let stapel = [],
   vorherFokus = null;
-const HINTERGRUND = ["header", ".pr", "#tabs", "#ib", "#sik", "#list", ".bar", "#start"];
+const HINTERGRUND = ["header", ".pr", "#dm", "#tabs", "#ib", "#sik", "#list", ".bar", "#start"];
 const fensterOffen = () => document.body.classList.contains("so");
 /* ---- Verlauf des Browsers ----
    Jede Ebene hat einen eigenen Eintrag, damit die Zurück-Geste genau eine Ebene schließt. eintraege = so viele sind es gerade,

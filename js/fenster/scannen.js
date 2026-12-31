@@ -106,7 +106,12 @@ function scanSheet() {
   scanner.run();
 }
 TIPP.jn = () => {
-  const v = $("lk").value;
+  const v = $("lk").value,
+    code = parseCode(v);
+  if (code) {
+    closeSheet();
+    return codeAusLink(code);
+  }
   if (parseSecret(v) || parseUmzug(v)) joinGo(v);
   else toast("Das ist kein gültiger Listen-Link");
 };
