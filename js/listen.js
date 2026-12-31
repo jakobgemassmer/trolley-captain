@@ -119,6 +119,7 @@ async function openLink(t, eigene) {
       );
     return false;
   }
+  l = await zugaengeVereinen(l);
   const [s, ...also] = l,
     neu = l.filter(x => !kannte.has(x)).length;
   listenAufnehmen(also);
@@ -136,6 +137,28 @@ async function openLink(t, eigene) {
   else if (neu && (umzug || also.length)) toast(neu + (neu === 1 ? " Liste" : " Listen") + " übernommen", MITTEL);
   return ohneNetz ? "später" : true;
 }
+/* Dieselbe Liste kann als Gast oder mit allen Rechten kommen. Ist sie schon da, bleibt es bei einem Eintrag, und die vollen Rechte
+   gewinnen. Gibt den Schlüssel zurück, unter dem sie im Verzeichnis steht, sonst den neuen. */
+async function zugangVereinen(sec) {
+  if (verzeichnis.l.some(e => e.sec === sec) || !verzeichnis.l.some(e => istGast(e.sec) !== istGast(sec))) return sec;
+  const { id } = await derive(sec);
+  for (const e of verzeichnis.l.slice()) {
+    if (istGast(e.sec) === istGast(sec) || (await derive(e.sec)).id !== id) continue;
+    if (istGast(sec)) return e.sec;
+    verzeichnisAendern(x => {
+      const o = x.l.find(z => z.k === e.k);
+      if (o) o.sec = sec;
+    });
+    if (liste && liste.k === e.k) liste.sec = sec;
+    return sec;
+  }
+  return sec;
+}
+const zugaengeVereinen = async l => {
+  const r = [];
+  for (const sec of l) r.push(await zugangVereinen(sec).catch(() => sec));
+  return [...new Set(r)];
+};
 /* Neue Listen ins Verzeichnis aufnehmen, ohne sie zu öffnen */
 function listenAufnehmen(secs) {
   const neu = secs

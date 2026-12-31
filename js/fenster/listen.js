@@ -19,7 +19,8 @@ function listSheet() {
           `<div class="lr${e.k === aktuell ? " on" : ""}" data-lz="${esc(e.k)}">${listenKnopf(e)}<button class="lp" data-lr="${esc(e.k)}" aria-label="${esc(lname(e))} umbenennen">${ICONS.pen}</button></div>`,
       )
       .join("")}` +
-      `<button class="add2" id="nl">+ Neue Liste</button>${DEMO ? "" : `<button class="skip wi" id="sc">${ICONS.scan}Geteilte Liste öffnen</button>`}`,
+      (nurGast() ? "" : `<button class="add2" id="nl">+ Neue Liste</button>`) +
+      `${DEMO ? "" : `<button class="skip wi" id="sc">${ICONS.scan}Geteilte Liste öffnen</button>`}`,
   );
   /* Name und Zahlen der anderen Listen auffrischen */
   lists().forEach(async ({ k }) => {

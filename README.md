@@ -33,6 +33,8 @@ App für gemeinsame Einkaufslisten. Produkte eintragen, im Geschäft abhaken, so
 
 Es gibt kein Konto. Teilen-Symbol > „Person einladen“ zeigt einen QR-Code und darunter „Link senden“. Die andere Person scannt den Code mit der Handykamera oder in der App über „Geteilte Liste öffnen“. Code und Link enthalten den Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern.
 
+Zur Wahl stehen „Mitglied“ und „Gast“. Gäste tragen ein und haken ab wie alle anderen, können aber niemanden einladen und keine eigenen Listen anlegen. Der Gast-Link gilt für beliebig viele Personen, etwa für die Urlaubsgruppe.
+
 Ebenfalls über das Teilen-Symbol: „Liste verlassen“ entfernt sie nur auf diesem Gerät, „Liste für alle löschen“ löscht sie nach einer Rückfrage überall. „Zugang erneuern“ sperrt alte Links und QR-Codes: Der Inhalt bleibt, alle anderen brauchen eine neue Einladung.
 
 ## Datenschutz

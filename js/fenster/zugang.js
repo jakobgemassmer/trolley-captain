@@ -41,6 +41,8 @@ async function codeAusLink(code) {
   else toast("Keine Verbindung. Öffne den Link gleich noch einmal.", LANG);
 }
 const darfAnlegen = () => DEMO || !!zugangscode() || bekannteListen().length > 0;
+/* Nur als Gast dabei: Dann fehlt „Neue Liste“, denn der Server nähme sie nicht an */
+const nurGast = () => !darfAnlegen() && lists().length > 0 && lists().every(e => istGast(e.sec));
 /* f erst ausführen, wenn neue Listen erlaubt sind. f schließt das Fenster selbst oder zeichnet das nächste. */
 const mitCode = f => (darfAnlegen() ? f() : codeSheet(f));
 let nachDemCode = null;

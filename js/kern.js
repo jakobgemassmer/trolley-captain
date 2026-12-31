@@ -17,18 +17,20 @@ const alsZeit = x => {
   return Number.isFinite(x) && x >= 0 ? Math.min(Math.floor(x), Date.now() + FRIST.zukunft) : 0;
 };
 const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
-const SCHLUESSEL = /^[A-Za-z0-9_-]{43,128}$/;
+const SCHLUESSEL = /^(?:[A-Za-z0-9_-]{43,128}|~[A-Za-z0-9_-]{86})$/;
+/* Mit ~ vorn ist es ein Gast-Schlüssel, siehe gastSchluessel() in krypto.js */
+const istGast = sec => sec[0] === "~";
 /* Schlüssel aus Link, QR-Code oder eingefügtem Text lesen, sonst "" */
 function parseSecret(t) {
   t = String(t || "").trim();
-  const m = /secret=([A-Za-z0-9_-]+)/.exec(t);
-  const s = m ? m[1] : /^[A-Za-z0-9_-]+$/.test(t) ? t : "";
+  const m = /secret=(~?[A-Za-z0-9_-]+)/.exec(t.replace(/%7e/gi, "~"));
+  const s = m ? m[1] : /^~?[A-Za-z0-9_-]+$/.test(t) ? t : "";
   return SCHLUESSEL.test(s) ? s : "";
 }
 /* Alle Schlüssel aus einem Link, der mehrere Listen mitnimmt: #secret=A&also=B.C */
 function parseSecrets(t) {
   const s = parseSecret(t),
-    m = /also=([A-Za-z0-9_.-]+)/.exec(String(t || ""));
+    m = /also=([A-Za-z0-9_.~-]+)/.exec(String(t || "").replace(/%7e/gi, "~"));
   return s ? [...new Set([s, ...(m ? m[1].split(".").filter(x => SCHLUESSEL.test(x)) : [])])] : [];
 }
 /* Schlüssel des Pakets vom Umzug auf ein neues Gerät, sonst "" */

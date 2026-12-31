@@ -212,6 +212,9 @@ async function sicherungEinlesen() {
     return toast("Das Passwort stimmt nicht, oder die Datei ist beschädigt", LANG);
   }
   $("spw").value = "";
+  for (const x of p.l)
+    if (isObj(x) && isObj(x.e) && SCHLUESSEL.test(x.e.sec))
+      x.e.sec = await zugangVereinen(x.e.sec).catch(() => x.e.sec);
   const neu = sicherungUebernehmen(p);
   sicherungDatei = null;
   closeSheet();
