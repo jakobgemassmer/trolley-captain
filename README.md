@@ -1,6 +1,6 @@
 # Trolley Captain <img src="icons/favicon.svg" alt="" height="36" align="absmiddle">
 
-Gemeinsame Einkaufslisten fürs Handy, sortiert nach Kategorien, ohne Konto. Änderungen erscheinen sofort bei allen, die die Liste nutzen, und ohne Netz läuft die App weiter. Alle Einträge und Namen werden im Browser verschlüsselt, bevor sie gespeichert werden.
+Gemeinsame Einkaufslisten fürs Handy, ohne Konto. Synchronisierung in Echtzeit bei allen, die die Liste nutzen, ohne Netz läuft die App weiter. Alle Einträge und Namen werden im Browser verschlüsselt, bevor sie gespeichert werden.
 
 ## Funktionen
 
