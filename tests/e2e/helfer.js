@@ -177,14 +177,22 @@ class Phone {
     await expect.poll(() => this.page.evaluate(() => !eigenes && eintraege <= ebenen())).toBe(true);
   }
   async neuLaden() {
-    await this.verlauf();
-    await this.server.ruhig();
+    await this.still();
     await this.page.reload();
   }
   async gehe(url) {
+    await this.still();
+    await this.page.goto(url);
+  }
+  /* Vor einem Seitenwechsel: erst alles fertig senden lassen, dann keine neue Anfrage mehr zulassen. Sonst startet der regelmäßige
+     Abgleich womöglich genau dazwischen. */
+  async still() {
     await this.verlauf();
     await this.server.ruhig();
-    await this.page.goto(url);
+    await this.page.evaluate(() => {
+      window.fetch = () => new Promise(() => {});
+    });
+    await this.server.ruhig();
   }
   /* Warten, bis dieses Handy ein neues bemerkt hat. Die Meldung käme sonst irgendwann später und schlösse das Fenster mit dem QR-Code. */
   async bemerkt(neues) {
