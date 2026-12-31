@@ -52,7 +52,10 @@ async function demoStarten() {
     );
   }
   demoBis = bis;
-  speicher.set(SPEICHERNAMEN.hinweis + "w", "1"); /* Der Tipp zum Einkaufsmodus würde den Hinweis auf die Demo verdecken */
+  speicher.set(
+    SPEICHERNAMEN.hinweis + "w",
+    "1",
+  ); /* Der Tipp zum Einkaufsmodus würde den Hinweis auf die Demo verdecken */
   await katalogLaden();
   const e = entry(aktuell);
   if (e) await openList(e.sec);
