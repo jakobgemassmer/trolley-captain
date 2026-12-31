@@ -1458,6 +1458,15 @@ body.ek {
   margin: 4px auto 14px;
   max-width: 320px;
 }
+.qrbox.leer {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 24px;
+  text-align: center;
+  color: var(--mut);
+  background: var(--raise);
+}
 .qr {
   display: block;
   width: 100%;

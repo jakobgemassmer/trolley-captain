@@ -78,57 +78,79 @@ function qrFenster(svg, oben, unten) {
     qrTimer = setTimeout(closeSheet, TAKT.qr);
   }
 }
-/* gastLink = Link für Gäste, solange das Fenster „Als Gast“ zeigt, sonst "" */
-let gastLink = "";
-const einladung = () => gastLink || secUrl();
-const einladungArt = gast =>
-  `<div class="nb" role="radiogroup" aria-label="Einladen als">${[
-    ["0", "Mitglied"],
-    ["1", "Gast"],
-  ]
-    .map(([k, t]) => `<button role="radio" aria-checked="${gast === (k === "1")}" data-ga="${k}">${t}</button>`)
-    .join("")}</div>`;
-function qrSheet() {
+/* Voreingestellt ist „Gast“, damit niemand aus Versehen ein Mitglied einlädt. gastLinks = fertige Links je Liste, bis die App neu lädt */
+let alsGast = true;
+const gastLinks = new Map(),
+  einladung = () => (alsGast ? gastLinks.get(liste.id) || "" : secUrl());
+/* warten = Der Gast-Link wird gerade vorbereitet. Ohne Link und ohne warten hat das nicht geklappt. */
+function qrSheet(warten) {
   if (!liste || istGast(liste.sec)) return;
-  const svg = qrBild(einladung()),
-    gast = !!gastLink;
+  const url = einladung(),
+    svg = url && qrBild(url),
+    name = esc(lname(entry(aktuell))),
+    fokus = document.activeElement && document.activeElement.dataset.ga,
+    wahl = [
+      ["1", "Gast", alsGast],
+      ["0", "Mitglied", !alsGast],
+    ];
   qrFenster(
     svg,
-    `<h2>Person einladen</h2>${einladungArt(gast)}<p class="hint">${gast ? "Gäste können eintragen und abhaken, aber niemanden einladen und keine eigenen Listen anlegen." : "Mitglieder dürfen alles, auch andere einladen und eigene Listen anlegen."} Geteilt wird nur „${esc(lname(entry(aktuell)))}“.</p>` +
-      (svg ? "" : `<p class="hint warn">Der Code ist zu lang für einen QR-Code.</p>`),
-    `<button class="add2 wi" id="lks">${ICONS.link}Link senden</button><p class="hint sm">${gast ? "Der Link gilt für alle, die ihn bekommen, zum Beispiel in einer Gruppe. Wird er weitergeleitet, sind auch diese Personen Gast. „Zugang erneuern“ sperrt ihn wieder." : "Code und Link sind der Schlüssel zur Liste: Wer sie hat, kann mitlesen und ändern."} Der Code wird nach ${TAKT.qr / SEKUNDE} Sekunden ausgeblendet.</p><button class="fin" id="qok">Fertig</button>`,
+    `<h2>Person einladen</h2><div class="nb" role="radiogroup" aria-label="Einladen als">${wahl.map(([k, t, an]) => `<button role="radio" aria-checked="${an}" data-ga="${k}">${t}</button>`).join("")}</div>` +
+      (alsGast
+        ? `<p class="hint">Gäste können in „${name}“ eintragen und abhaken. Andere einladen oder eigene Listen anlegen können sie nicht.</p>`
+        : `<p class="hint warn">Mitglieder können andere einladen und eigene Listen anlegen. Wähle das nur für Personen, denen du das erlauben möchtest, zum Beispiel aus deinem Haushalt.</p>`) +
+      (svg
+        ? ""
+        : url
+          ? `<p class="hint warn">Der Code ist zu lang für einen QR-Code.</p>`
+          : `<div class="qrbox leer" role="status">${warten ? "Einen Moment …" : "Keine Verbindung. Gäste kannst du nur mit Netz einladen."}</div>`),
+    (url
+      ? `<button class="add2 wi" id="lks">${ICONS.link}Link senden</button><p class="hint sm">${alsGast ? "Der Link gilt für alle, die ihn bekommen, zum Beispiel in einer Gruppe. „Zugang erneuern“ sperrt ihn wieder." : `Wer Code oder Link hat, kann „${name}“ lesen und ändern.`} Der Code wird nach ${TAKT.qr / SEKUNDE} Sekunden ausgeblendet.</p>`
+      : warten
+        ? ""
+        : `<button class="add2" id="gnv">Noch einmal versuchen</button>`) +
+      `<button class="fin" id="qok">Fertig</button>`,
   );
+  if (fokus)
+    $("sh")
+      .querySelector(`[data-ga="${alsGast ? 1 : 0}"]`)
+      .focus({ preventScroll: true });
 }
 /* Bevor es den ersten Gast gibt, muss der Server wissen, woran er Mitglieder erkennt. Sonst hielte er Gäste auch dafür. */
 async function gastFreigeben(l) {
-  try {
+  const mitglied = await mitgliedNachweis(l.sec);
+  for (let n = 0; n < 5; n++) {
     const r = await fetch(SERVER.url + "/rest/v1/rpc/gast_freigeben", {
       method: "POST",
       cache: "no-store",
       headers: { apikey: SERVER.key, "Content-Type": "application/json" },
-      body: JSON.stringify({ liste: l.id, mitglied: await mitgliedNachweis(l.sec) }),
+      body: JSON.stringify({ liste: l.id, mitglied }),
       signal: AbortSignal.timeout(SERVER.zeitlimit),
     });
-    return r.ok && (await r.json()) === true;
-  } catch (e) {
-    return false;
+    if (!r.ok) return false;
+    if ((await r.json()) === true) return true;
+    /* Eine gerade erst angelegte Liste kennt der Server noch nicht: abgleichen und noch einmal fragen */
+    if (liste !== l) return false;
+    sync();
+    await new Promise(f => setTimeout(f, 800));
   }
+  return false;
 }
-async function einladungWaehlen(k, b) {
+async function gastEinladen() {
   const l = liste;
-  gastLink = "";
-  if (k === "1") {
-    b.disabled = true;
-    const ok = await gastFreigeben(l);
-    if (liste !== l || !nochOffen(b)) return;
-    if (ok) gastLink = APP_ADRESSE + "#secret=" + (await gastSchluessel(l.sec));
-    else toast("Keine Verbindung. Gäste kannst du nur mit Netz einladen.", LANG);
-    if (liste !== l || !nochOffen(b)) return;
-  }
+  alsGast = true;
+  if (!l || gastLinks.has(l.id)) return qrSheet();
+  qrSheet(true);
+  const feld = $("sh").querySelector(".leer");
+  if (!feld) return;
+  if (await gastFreigeben(l).catch(() => false))
+    gastLinks.set(l.id, APP_ADRESSE + "#secret=" + (await gastSchluessel(l.sec)));
+  /* Inzwischen „Mitglied“ gewählt, geschlossen oder eine andere Liste geöffnet */
+  if (liste === l && nochOffen(feld)) qrSheet();
+}
+function mitgliedEinladen() {
+  alsGast = false;
   qrSheet();
-  $("sh")
-    .querySelector(`[data-ga="${gastLink ? 1 : 0}"]`)
-    .focus({ preventScroll: true });
 }
 /* Gibt zurück, ob der Link wirklich verschickt oder kopiert wurde */
 async function shareLink(url = secUrl(), title = "Einkaufsliste „" + lname(entry(aktuell)) + "“") {
@@ -189,11 +211,9 @@ Object.assign(TIPP, {
   nms() {
     nameSpeichern(true);
   },
-  gqr() {
-    gastLink = "";
-    weiter(qrSheet, personenSheet);
-  },
-  ".ga": einladungWaehlen,
+  gqr: () => weiter(gastEinladen, personenSheet),
+  ".ga": k => (k === "1" ? gastEinladen() : mitgliedEinladen()),
+  gnv: gastEinladen,
   lks() {
     shareLink(einladung());
   },
