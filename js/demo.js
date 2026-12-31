@@ -39,11 +39,7 @@ function demoStartseite(titel, text = "") {
 }
 async function demoStarten() {
   const [bis, jetzt] = await Promise.all([demoGiltBis(location.hash), serverZeit()]);
-  if (!bis)
-    return demoStartseite(
-      "Demo",
-      "Zum Öffnen brauchst du den vollständigen Link aus der Bewerbung. Hier fehlt ein Teil davon.",
-    );
+  if (!bis) return demoStartseite("Demo", "Zum Öffnen brauchst du den vollständigen Link. Hier fehlt ein Teil davon.");
   if (jetzt >= bis) {
     speicher.leeren("tc-demo-");
     return demoStartseite(
