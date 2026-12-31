@@ -50,7 +50,7 @@ module.exports = [
   { files: ["sw.js"], languageOptions: { sourceType: "script", globals: globals.serviceworker }, rules: regeln },
   {
     /* Die Tests führen Teile ihres Codes im Browser aus, deshalb kennen sie beide Welten */
-    files: ["tests/**/*.js", "*.config.js"],
+    files: ["tests/**/*.js", "werkzeug/**/*.js", "*.config.js"],
     languageOptions: {
       sourceType: "commonjs",
       globals: { ...globals.node, ...globals.browser, ...app, axe: "readonly" },

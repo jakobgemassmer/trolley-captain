@@ -3,6 +3,7 @@ const { expect } = base;
 
 /* Ersatz für Supabase mit denselben Regeln wie die echte Datenbank: Kennung im Kopf, nur neuere Stände
    überschreiben, updated_at als Zeiger, Echtzeit-Nachrichten. Kein Test spricht mit der echten Datenbank. */
+const CODE = "TESTCODE2345";
 class Server {
   constructor() {
     this.lists = new Map();
@@ -14,6 +15,7 @@ class Server {
     this.sockets = new Set();
     this.bad = [];
     this.uhr = true;
+    this.code = CODE;
   }
   rows(id) {
     if (!this.lists.has(id)) this.lists.set(id, new Map());
@@ -69,10 +71,15 @@ class Server {
     if (this.hang) return; /* keine Antwort, wie bei einem Balken Empfang */
     if (this.delay) await new Promise(f => setTimeout(f, this.delay));
     const table = url.pathname.split("/").pop();
+    if (table === "code_gueltig")
+      return route.fulfill({ headers, json: JSON.parse(req.postData()).code === this.code });
     if (table !== "items" || !list) return route.fulfill({ status: 404, headers, json: {} });
     const rows = this.rows(list);
     if (req.method() === "POST") {
       const body = JSON.parse(req.postData());
+      const h = req.headers(),
+        darf = h["x-code"] === this.code || (h["x-beleg"] && this.lists.get(h["x-beleg"])?.size);
+      if (!rows.size && !darf) return route.fulfill({ status: 400, headers, json: { message: "Zugangscode fehlt" } });
       if (this.closed && !rows.size)
         return route.fulfill({ status: 400, headers, json: { message: "Gerade keine neuen Listen moeglich" } });
       if (this.max && body.some(x => !rows.has(x.id)) && rows.size + body.length > this.max)
@@ -119,6 +126,13 @@ class Phone {
     return this.page.locator(s);
   }
   async open(hash = "") {
+    /* Wer keinen Zugangscode haben soll, setzt ohneCode */
+    if (!this.ohneCode)
+      await this.page.addInitScript(c => {
+        try {
+          localStorage.setItem("tc-code", c);
+        } catch (e) {}
+      }, CODE);
     /* Der Tipp zum Wagen verdeckt den Anfang der Liste. Er hat einen eigenen Test. */
     if (!this.mitTipp)
       await this.page.addInitScript(() => {
@@ -261,4 +275,4 @@ const langsameSchluessel = () => {
     return echt(...a);
   };
 };
-module.exports = { test, expect, langsameSchluessel };
+module.exports = { CODE, test, expect, langsameSchluessel };

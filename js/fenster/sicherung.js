@@ -27,6 +27,7 @@ async function sicherungPacken(passwort) {
       name: meinName,
       farben: speicher.get(SPEICHERNAMEN.farben),
       gross: speicher.get(SPEICHERNAMEN.gross),
+      code: zugangscode(),
       cur: aktuell,
       l: lists()
         .filter(e => !e.weg)
@@ -90,6 +91,7 @@ function sicherungUebernehmen(p) {
     speicher.set(SPEICHERNAMEN.gross, "1");
     groesseZeigen();
   }
+  codeUebernehmen(p.code);
   const neu = p.l
     .filter(x => isObj(x) && isObj(x.e) && isObj(x.j) && typeof x.e.sec === "string" && SCHLUESSEL.test(x.e.sec))
     .filter(x => !verzeichnis.l.some(e => e.sec === x.e.sec))

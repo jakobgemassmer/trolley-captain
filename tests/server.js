@@ -1,7 +1,8 @@
 /* Kleiner Webserver für Tests und lokales Ausprobieren: npm start */
 const http = require("http"),
   fs = require("fs"),
-  path = require("path");
+  path = require("path"),
+  { demoSeite } = require("../werkzeug/demo");
 const ROOT = path.join(__dirname, "..");
 const TYPES = {
   ".html": "text/html",
@@ -16,15 +17,15 @@ const TYPES = {
 function start(port, state = {}) {
   const server = http.createServer((req, res) => {
     if (state.hang) return;
-    const file = path.join(
-      ROOT,
-      decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"),
-    );
+    const seite = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"),
+      demo = seite.startsWith("/demo/"),
+      file = path.join(ROOT, demo ? seite.slice(5) : seite);
     if (!file.startsWith(ROOT + path.sep)) return res.writeHead(403).end();
     fs.readFile(file, (err, data) => {
       if (err) return res.writeHead(404).end();
       if (state.version && file.endsWith("sw.js"))
         data = String(data).replace('const V = "dev"', `const V = "${state.version}"`);
+      if (demo && file.endsWith("index.html")) data = demoSeite(String(data));
       res.writeHead(200, { "content-type": (TYPES[path.extname(file)] || "text/plain") + "; charset=utf-8" }).end(data);
     });
   });
@@ -38,5 +39,5 @@ const offlineDateien = () => {
 module.exports = { start, offlineDateien };
 if (require.main === module) {
   const port = Number(process.env.PORT) || 8123;
-  start(port).then(() => console.log("http://localhost:" + port + "/"));
+  start(port).then(() => console.log(`http://localhost:${port}/ und die Demo unter http://localhost:${port}/demo/`));
 }

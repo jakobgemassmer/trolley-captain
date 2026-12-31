@@ -75,6 +75,12 @@ const speicher = {
       } catch (e) {}
     });
   },
+  /* Alles, dessen Name so beginnt */
+  leeren(vorn) {
+    try {
+      speicher.del(...Object.keys(localStorage).filter(k => k.startsWith(vorn)));
+    } catch (e) {}
+  },
 };
 uhrFehler = Math.round(Number(speicher.get(SPEICHERNAMEN.uhr))) || 0;
 /* Für die Vorschläge merken: [Name, wie oft, {Geschäft: zuletzt}]. Ganze Sätze und Zeilen aus Rezepten sind kein Vorschlag. */

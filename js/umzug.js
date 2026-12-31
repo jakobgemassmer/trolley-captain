@@ -15,6 +15,7 @@ const umzugQr = umzug => qrBild(moveUrl(umzug)) || (umzug ? qrBild(APP_ADRESSE +
 const umzugPaket = () => ({
   name: meinName,
   farben: farbenLesen(),
+  code: zugangscode(),
   l: lists()
     .sort((a, b) => (b.k === aktuell) - (a.k === aktuell))
     .map(e => {
@@ -33,7 +34,7 @@ async function umzugSenden() {
       const t = now();
       return ["u" + x, { n, t, s: text.slice(x * SERVER.umzugTeil, (x + 1) * SERVER.umzugTeil) }, t, true];
     });
-    await hochladen(await derive(sec), zeilen);
+    await hochladen({ ...(await derive(sec)), beleg: liste.id }, zeilen);
     return sec;
   } catch (e) {
     return "";
@@ -62,6 +63,7 @@ function umzugUebernehmen(paket) {
     speicher.set(SPEICHERNAMEN.farben, paket.farben);
     farbenZeigen();
   }
+  codeUebernehmen(paket.code);
   paket.l = paket.l.filter(x => isObj(x) && SCHLUESSEL.test(x.sec));
   listenAufnehmen(paket.l.map(x => x.sec));
   paket.l.forEach(x => {

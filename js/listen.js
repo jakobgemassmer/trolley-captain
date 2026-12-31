@@ -5,7 +5,17 @@ const adresseSetzen = url => {
     history.replaceState(history.state, "", url);
   } catch (e) {}
 };
-const setHash = () => adresseSetzen(location.pathname + location.search + (liste ? "#secret=" + liste.sec : ""));
+/* Die Demo behält ihren Link, sonst ließe sie sich nicht neu laden. Auf dem iPhone bleibt vor der ersten Liste der Zugangscode stehen:
+   Die installierte App hat dort einen eigenen Speicher und kennt nur die Adresse. */
+const adressTeil = () =>
+  DEMO
+    ? location.hash
+    : liste
+      ? "#secret=" + liste.sec
+      : IOS && !STANDALONE && zugangscode()
+        ? "#code=" + zugangscode()
+        : "";
+const setHash = () => adresseSetzen(location.pathname + location.search + adressTeil());
 const APP_ADRESSE = location.origin + location.pathname;
 const secUrl = () => APP_ADRESSE + "#secret=" + liste.sec;
 let beigetreten = false;
@@ -415,7 +425,11 @@ async function renew() {
   const sec = neuerSchluessel(),
     d = await derive(sec),
     k = uid() + uid(),
-    c = { liste: { sec, k, id: d.id, key: d.key }, inhalt: copyStores(inhalt, inhalt.items), gedaechtnis: newSY() };
+    c = {
+      liste: { sec, k, id: d.id, key: d.key, beleg: l.id },
+      inhalt: copyStores(inhalt, inhalt.items),
+      gedaechtnis: newSY(),
+    };
   verzeichnisAendern(x =>
     x.l.splice(x.l.findIndex(z => z.k === e.k) + 1, 0, { k, sec, n: e.n, nt: now(), me: uid() + uid() }),
   );

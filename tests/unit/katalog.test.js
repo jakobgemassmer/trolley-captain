@@ -165,7 +165,7 @@ test("Standard-Gang: Zusammengesetztes landet richtig", () => {
     assert.ok(vm.runInContext("storeCat(n)", ctx), n);
   }
 });
-/* Alle Apps unter derselben github.io-Adresse teilen sich im Browser einen Speicher */
+/* Alle Apps unter derselben Adresse teilen sich im Browser einen Speicher */
 test("Getrennt von anderen Apps: nur eigene Namen, nie alles löschen", () => {
   for (const n of Object.values(vm.runInContext("SPEICHERNAMEN", umgebung()))) assert.match(n, /^tc-/);
   for (const f of [...skripte, "sw.js"]) {

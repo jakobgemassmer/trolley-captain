@@ -27,6 +27,7 @@ function toastOff() {
 /* Stand des Abgleichs: Wolke = alles angekommen, Wolke mit rotem X = nicht. Tippen erklärt es. */
 const NETZ_TEXT = {
   neu: "Gerade lassen sich keine neuen Listen speichern. Die App versucht es weiter, bis dahin liegt alles auf diesem Gerät.",
+  code: "Neue Listen speichert der Server nur mit einem Zugangscode. Bis dahin liegt alles auf diesem Gerät.",
   full: "Die Liste ist voll. Leere erledigte Produkte, dann geht es weiter.",
   ok: "Alles gespeichert und für alle aktuell",
   off: "Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",
@@ -35,6 +36,7 @@ const NETZ_TEXT = {
 };
 const NETZ_KURZ = {
   neu: "Noch nicht gespeichert",
+  code: "Zugangscode fehlt",
   off: "Kein Netz",
   full: "Liste ist voll",
   deny: "Kein Zugriff",
@@ -730,7 +732,15 @@ $("in").onkeydown = e => {
   if (e.key === "Enter") eintragen();
 };
 $("cl").onclick = () =>
-  toast(NETZ_TEXT[netz], netz === "ok" ? MITTEL : LANG, netz === "ok" ? null : { t: "Neu versuchen", f: sync });
+  toast(
+    NETZ_TEXT[netz],
+    netz === "ok" ? MITTEL : LANG,
+    netz === "ok"
+      ? null
+      : netz === "code"
+        ? { t: "Code eingeben", f: () => codeSheet(() => (closeSheet(), sync())) }
+        : { t: "Neu versuchen", f: sync },
+  );
 $("cok").onclick = () => coachDone("l");
 $("cqk").onclick = () => coachDone("q");
 $("cpk").onclick = () => coachDone("p");

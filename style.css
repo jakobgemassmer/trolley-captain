@@ -1677,6 +1677,31 @@ body.st #start {
   color: var(--mut);
   background: none;
 }
+/* Streifen der Demo */
+#dm {
+  max-width: 612px;
+  margin: 4px auto 2px;
+  padding: 0 4px 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--mut);
+  font-size: 0.88rem;
+}
+#dm b {
+  color: var(--acc);
+}
+#dm button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--acc);
+  font: inherit;
+  font-weight: 650;
+}
 .tab,
 .tg button,
 .chip {

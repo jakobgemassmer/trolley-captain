@@ -30,4 +30,5 @@ const GRENZEN = fest({
   pname: 24, // Person
   q: 30, // Menge, auch aus mehreren Teilen: „1 l + 2“
   note: 100,
+  code: 64, // Zugangscode, wie in code_anlegen() in der Datenbank
 });

@@ -3,8 +3,11 @@ $("start").onclick = e => {
   const b = e.target.closest("button");
   if (!b) return;
   if (b.id === "mk") {
-    CNEW = true;
-    openList(neuerSchluessel(), { inhalt: aufbereiten({ ob: 1 }) });
+    mitCode(() => {
+      closeSheet();
+      CNEW = true;
+      openList(neuerSchluessel(), { inhalt: aufbereiten({ ob: 1 }) });
+    });
     return;
   }
   if (b.id === "opn") {
@@ -17,6 +20,9 @@ $("start").onclick = e => {
   }
 };
 addEventListener("hashchange", () => {
+  if (DEMO) return location.reload();
+  const code = parseCode(location.hash);
+  if (code) codeAusLink(code);
   const s = parseSecret(location.hash);
   if (!parseUmzug(location.hash) && (!s || (liste && s === liste.sec))) return;
   closeSheet();
@@ -55,7 +61,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 addEventListener("offline", () => {
-  if (liste) {
+  if (liste && !DEMO) {
     netz = "off";
     standZeigen();
   }
@@ -84,6 +90,7 @@ function schnellstart() {
 render();
 katalogLaden();
 (async () => {
+  if (DEMO) return demoStarten();
   speicher.del("einkauf-gh", "tc-cat", "tc-del", "tc-log"); /* Reste früherer Versionen */
   const h0 = location.hash;
   let hs = parseSecret(h0) || parseUmzug(h0);
@@ -99,6 +106,8 @@ katalogLaden();
     if (e0) await openList(e0.sec);
     else document.body.classList.add("st");
   }
+  const code = parseCode(h0);
+  if (code) codeAusLink(code);
   schnellstart();
   bannerZeigen();
   setTimeout(flushOthers, TAKT.andere);
@@ -116,7 +125,7 @@ const nichtsOffen = () =>
   !aufgeklappt &&
   !(document.activeElement && document.activeElement.tagName === "INPUT") &&
   !ungesichert.has(gedaechtnis);
-if ("serviceWorker" in navigator) {
+if (!DEMO && "serviceWorker" in navigator) {
   const sw = navigator.serviceWorker,
     /* Fehlt etwas im Offline-Speicher, lädt sw.js es nach */
     pruefen = () => sw.controller && sw.controller.postMessage("pruefen");

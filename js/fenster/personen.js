@@ -132,6 +132,7 @@ function deleteSheet() {
 }
 $("shr").onclick = () => {
   if (!liste) return;
+  if (DEMO) return demoSheet();
   if (meinName === null) nameSheet(personenSheet);
   else personenSheet();
 };

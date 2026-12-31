@@ -1,6 +1,7 @@
 /* Abgleich mit Supabase: laden, hochladen, zusammenführen, Echtzeit */
 /* Anfrage an den Server. Bricht nach dem Zeitlimit ab, sonst würde eine hängende Verbindung den Abgleich blockieren. */
 async function anfrage(l, q, o = {}) {
+  if (DEMO) throw { status: 0 };
   const t = Date.now(),
     r = await fetch(SERVER.url + "/rest/v1/items?" + q, {
       cache: "no-store",
@@ -63,8 +64,13 @@ function zeitenVerschieben(inhalt, y, um) {
 const kopfzeilen = (j, l = liste) => ({
   apikey: SERVER.key,
   "x-list-id": l.id,
-  ...(j ? { "Content-Type": "application/json" } : {}),
+  ...(j ? { "Content-Type": "application/json", ...nachweis(l) } : {}),
 });
+/* Eine neue Liste nimmt der Server nur mit Zugangscode an. Ohne Code genügt beim Erneuern und beim Umzug eine bestehende Liste (beleg). */
+const nachweis = l => {
+  const c = zugangscode();
+  return c ? { "x-code": c } : l.beleg ? { "x-beleg": l.beleg } : {};
+};
 /* Alle Zeilen einer Abfrage laden, seitenweise */
 async function zeilenLaden(l, q) {
   const all = [],
@@ -385,7 +391,7 @@ function outbox({ liste, inhalt, gedaechtnis }) {
   return w;
 }
 /* Grenzen der Datenbank, siehe items_guard() in datenbank/schema.sql */
-const warum = t => ({ full: /voll/.test(t), neu: /neuen Listen/.test(t) });
+const warum = t => ({ full: /voll/.test(t), neu: /neuen Listen/.test(t), code: /Zugangscode/.test(t) });
 async function hochladen(l, ch) {
   const body = [];
   for (const [rid, o, t, del] of ch)
@@ -458,12 +464,14 @@ function fehlerArt(e) {
   const s = e && e.status;
   if (e && e.full) return "full";
   if (e && e.neu) return "neu";
+  if (e && e.code) return "code";
   if (s === 401 || s === 403) return "deny";
   return s === -1 || (s >= 400 && s < 500 && s !== 408 && s !== 429) ? "bad" : "off";
 }
 /* Die geöffnete Liste abgleichen */
 async function sync() {
   if (!liste) return;
+  if (DEMO) return demoAbgleich({ liste, inhalt, gedaechtnis });
   if (laeuft) {
     nochmal = true;
     return;
@@ -497,7 +505,7 @@ async function sync() {
    liegen und der nächste Versuch holt es nach. */
 const unterwegs = new Map();
 async function nebenbeiAbgleichen(e, immer) {
-  if (unterwegs.has(e.k)) return;
+  if (DEMO || unterwegs.has(e.k)) return;
   unterwegs.set(e.k, null);
   try {
     const text = speicher.get(speicherListe(e.k)) || "",
@@ -544,7 +552,7 @@ const echtzeit = {
     } catch (e) {}
   },
   open() {
-    if (echtzeit.ws || !liste || document.hidden || typeof WebSocket === "undefined") return;
+    if (DEMO || echtzeit.ws || !liste || document.hidden || typeof WebSocket === "undefined") return;
     let ws;
     try {
       ws = new WebSocket(

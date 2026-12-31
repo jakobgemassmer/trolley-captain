@@ -5,9 +5,9 @@ function menuSheet() {
     `<h2>Einstellungen</h2>` +
       zeile("ms", ICONS.shop, "Geschäfte und Kategorien", inhalt.stores.map(s => s.name).join(", ")) +
       (liste ? zeile("mr", ICONS.buch, "Vorlagen und Rezepte", rezeptZahl()) : "") +
-      zeile("me", ICONS.regler, "Einstellungen", "Dein Name, Schrift, Modus") +
-      (liste ? zeile("mv", ICONS.mv, "Umziehen und sichern", "Mit QR-Code oder Link, Datei") : "") +
-      (STANDALONE ? "" : zeile("inst", ICONS.dl, "Als App installieren", "Auch ohne Netz nutzen")) +
+      zeile("me", ICONS.regler, "Einstellungen", DEMO ? "Schrift, Modus" : "Dein Name, Schrift, Modus") +
+      (liste && !DEMO ? zeile("mv", ICONS.mv, "Umziehen und sichern", "Mit QR-Code oder Link, Datei") : "") +
+      (STANDALONE || DEMO ? "" : zeile("inst", ICONS.dl, "Als App installieren", "Auch ohne Netz nutzen")) +
       zeile("ab", ICONS.lock, "Über & Datenschutz", "Was gespeichert wird"),
   );
 }
@@ -17,7 +17,7 @@ function eigenesSheet() {
     `<p class="fl nbl">${titel}</p><div class="nb" role="radiogroup" aria-label="${titel}">${wahl.map(([k, t, an]) => `<button role="radio" aria-checked="${an}" data-${data}="${k}">${t}</button>`).join("")}</div>`;
   sheet(
     `<h2>Einstellungen</h2>` +
-      zeile("mn", ICONS.me, "Dein Name", meinName || "Noch kein Name") +
+      (DEMO ? "" : zeile("mn", ICONS.me, "Dein Name", meinName || "Noch kein Name")) +
       auswahl("Schrift der Liste", "gross", [
         ["0", "Normal", !grossDauerhaft()],
         ["1", "Groß", grossDauerhaft()],
@@ -55,16 +55,20 @@ function aboutSheet() {
   const p = (ic, t, s) => `<div class="pt"><span class="pi">${ic}</span><p><b>${t}</b>${s}</p></div>`;
   sheet(
     `<h2>Über & Datenschutz</h2>` +
-      p(
-        ICONS.lock,
-        "Verschlüsselt",
-        "Produkte und Namen kann nur lesen, wer den Schlüssel zur Liste hat. Er steckt im QR-Code und im Link.",
-      ) +
+      (DEMO
+        ? ""
+        : p(
+            ICONS.lock,
+            "Verschlüsselt",
+            "Produkte und Namen kann nur lesen, wer den Schlüssel zur Liste hat. Er steckt im QR-Code und im Link.",
+          )) +
       p(ICONS.eye, "Kein Konto, kein Tracking", "Keine Werbung, keine Auswertung, keine Cookies.") +
       p(
         ICONS.srv,
         "Wo es liegt",
-        "Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.",
+        DEMO
+          ? "Nur in diesem Browser. Die Seite selbst kommt von GitHub, und GitHub sieht beim Aufruf deine IP-Adresse."
+          : "Verschlüsselt bei Supabase in Irland. Die App selbst kommt von GitHub. Beide sehen beim Aufruf deine IP-Adresse.",
       ) +
       `<a class="pt" id="abm" href="mailto:${MAIL}"><span class="pi">${ICONS.me}</span><p><b>Wer dahintersteckt</b>${AUTOR}<br><span class="ml">${MAIL}</span></p></a><p class="hint sm lz">Open-Source-Projekt auf <a id="abg" href="${REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>, Lizenz: AGPL-3.0</p>` +
       `<button class="add2" id="abd">Datenschutzerklärung</button>`,
@@ -74,6 +78,7 @@ function aboutSheet() {
 /* Beschreibt, was die App wirklich tut. Bei Änderungen an Speicher, Abgleich oder Anbietern mit anpassen. */
 function privacySheet() {
   const t = (h, x) => `<h3>${h}</h3><p>${x}</p>`;
+  if (DEMO) return demoPrivacySheet(t);
   sheet(
     `<h2>Datenschutzerklärung</h2><div class="tx">` +
       t("Verantwortlich", `${AUTOR}, <a href="mailto:${MAIL}">${MAIL}</a>`) +
@@ -87,12 +92,16 @@ function privacySheet() {
         "Einträge, Listen- und Personennamen werden auf deinem Gerät verschlüsselt und bei Supabase (Supabase Pte. Ltd., Singapur) in einer Datenbank in Irland gespeichert. Ich kann die Inhalte ohne den Link zur Liste nicht lesen. Unverschlüsselt sind technische Kennungen, die Art eines Eintrags (zum Beispiel Produkt, Geschäft oder Person), seine Größe, Zeitpunkte und Löschvermerke. Gezählt wird, wie viele neue Listen es je Stunde gibt, ohne Bezug zu dir. Supabase verarbeitet außerdem deine IP-Adresse, den daraus geschätzten Ort und Angaben zu Browser und Gerät. Für Zugriffe außerhalb der EU gelten Standardvertragsklauseln. Auch Rezepte, Vorlagen, Geschäfte, Kategorien und die gelernte Zuordnung der Produkte werden verschlüsselt gespeichert. Dein Laufweg und wie oft du etwas kaufst, bleiben auf deinem Gerät.",
       ) +
       t(
+        "Zugangscode",
+        "Neue Listen lassen sich nur mit einem Zugangscode anlegen. Er bleibt auf deinem Gerät gespeichert. Beim Eingeben und beim Hochladen schickt die App ihn mit, und die Datenbank prüft ihn. Mit welchem Code eine Liste angelegt wurde, speichert sie nicht.",
+      ) +
+      t(
         "Ansagen",
         "Die App hört nicht zu. Aufgenommen wird mit dem Mikrofon deiner Tastatur, die App bekommt nur den fertigen Text und wertet ihn auf deinem Gerät aus. Korrigierst du dabei ein falsch verstandenes Wort, merkt sie sich das nur auf diesem Gerät. Es kommt weder in den Abgleich noch zu Supabase oder GitHub, auch nicht beim Umzug, und wird gelöscht, wenn du die letzte Liste verlässt. Ob die Tastatur deine Stimme zum Erkennen an ihren Anbieter schickt, zum Beispiel Google, Apple oder Microsoft, steht in ihren Einstellungen.",
       ) +
       t(
         "Neues Gerät",
-        `Mit „Umziehen und sichern“ und beim Installieren auf dem iPhone kommen auch oft Gekauftes, Laufweg, Rhythmus, dein Name und der Modus (hell oder dunkel) mit. Dafür liegen sie verschlüsselt bei Supabase, bis das neue Gerät sie abholt, höchstens etwa ${FRIST.geloescht / TAG} Tage. Den Schlüssel dazu enthält nur der angezeigte Code oder Link.`,
+        `Mit „Umziehen und sichern“ und beim Installieren auf dem iPhone kommen auch oft Gekauftes, Laufweg, Rhythmus, dein Name, dein Zugangscode und der Modus (hell oder dunkel) mit. Dafür liegen sie verschlüsselt bei Supabase, bis das neue Gerät sie abholt, höchstens etwa ${FRIST.geloescht / TAG} Tage. Den Schlüssel dazu enthält nur der angezeigte Code oder Link.`,
       ) +
       t(
         "Sicherung",
@@ -111,6 +120,40 @@ function privacySheet() {
         `Erledigte Produkte werden nach ${FRIST.erledigt / TAG} Tagen gelöscht, Listen nach 24 Monaten, in denen sie niemand benutzt. Gelöschte Einträge bleiben verschlüsselt noch ${FRIST.geloescht / TAG} Tage in der Datenbank, damit alle Geräte davon erfahren, und werden dann entfernt. „Liste verlassen“ löscht nur die Daten auf deinem Gerät. „Liste für alle löschen“ (über das Teilen-Symbol) überschreibt alle Inhalte auf dem Server sofort. Von den anderen Geräten verschwindet die Liste, sobald sie dort mit Netz geöffnet wird. Hat dort jemand noch nicht gesendete Einträge, bleiben diese auf dem Gerät, bis die Person sie übernimmt oder verwirft. Leere technische Einträge werden ebenfalls nach ${FRIST.geloescht / TAG} Tagen entfernt. Der Vermerk, dass die Liste gelöscht ist, wird nach 24 Monaten entfernt. Wie lange Supabase und GitHub IP-Adressen und andere Zugriffsdaten aufbewahren, legen sie selbst fest.`,
       ) +
       t("Rechtsgrundlage", "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse am Betrieb der App).") +
+      t(
+        "Deine Rechte",
+        "Auskunft, Berichtigung, Löschung, Einschränkung und Beschwerde bei einer Aufsichtsbehörde. Der Verarbeitung kannst du aus Gründen deiner besonderen Situation jederzeit widersprechen.",
+      ) +
+      `<p class="dt">Stand: Dezember 2026</p></div>`,
+  );
+  $("sh").scrollTop = 0;
+}
+/* Dasselbe für die Demo. t = Absatz mit Überschrift */
+function demoPrivacySheet(t) {
+  sheet(
+    `<h2>Datenschutzerklärung</h2><div class="tx">` +
+      t("Verantwortlich", `${AUTOR}, <a href="mailto:${MAIL}">${MAIL}</a>`) +
+      t(
+        "Kurz gesagt",
+        "Kein Konto, keine Werbung, keine Tracker, keine Cookies. Deine Einträge verlassen das Gerät nicht.",
+      ) +
+      t(
+        "Auf deinem Gerät",
+        "Was du in der Demo einträgst und einstellst, liegt nur in diesem Browser. „Demo zurücksetzen“ (über das Teilen-Symbol) löscht es sofort. Öffnest du die Demo nach Ablauf des Links noch einmal, löscht sie es ebenfalls. Sonst bleibt es, bis du die Websitedaten im Browser löschst. Das ist technisch erforderlich (§ 25 Abs. 2 TDDDG).",
+      ) +
+      t(
+        "Ansagen",
+        "Die App hört nicht zu. Aufgenommen wird mit dem Mikrofon deiner Tastatur, die App bekommt nur den fertigen Text. Ob die Tastatur deine Stimme an ihren Anbieter schickt, steht in ihren Einstellungen.",
+      ) +
+      t(
+        "Link",
+        "Der Link zur Demo enthält nur, bis wann er gilt. Er ist für alle gleich, die ihn bekommen, und wird auf deinem Gerät geprüft. Der Teil hinter dem # wird nicht an GitHub gesendet.",
+      ) +
+      t(
+        "Hosting",
+        "GitHub Pages (GitHub Inc., USA) verarbeitet beim Aufruf deine IP-Adresse und Angaben zum Browser. GitHub ist nach dem EU-US Data Privacy Framework zertifiziert. Wie lange GitHub diese Daten aufbewahrt, legt GitHub selbst fest.",
+      ) +
+      t("Rechtsgrundlage", "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse am Zeigen der App).") +
       t(
         "Deine Rechte",
         "Auskunft, Berichtigung, Löschung, Einschränkung und Beschwerde bei einer Aufsichtsbehörde. Der Verarbeitung kannst du aus Gründen deiner besonderen Situation jederzeit widersprechen.",
@@ -162,6 +205,7 @@ if (IOS && !STANDALONE) {
   if (m) m.remove();
 } /* sonst startet iOS mit start_url und die Listen in der Adresse gehen verloren */
 function bannerZeigen() {
+  if (DEMO) return;
   const sik = IOS && !STANDALONE && !!liste; /* auf dem iPhone mit Liste steht stattdessen die Karte „Liste sichern“ */
   $("ib").hidden =
     sik || speicher.get(SPEICHERNAMEN.banner) === "1" || STANDALONE || !(IOS || ANDROID || installDialog);
