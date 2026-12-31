@@ -15,6 +15,7 @@ const SPEICHERNAMEN = fest({
   hinweis: "tc-h-",
   einkauf: "tc-einkauf",
   gross: "tc-gross",
+  verhoert: "tc-verhoert", // Korrekturen beim Ansagen, bleiben immer auf diesem Gerät
   uebernommen: "tc-took",
   alt: "tc-secret",
 });

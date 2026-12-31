@@ -58,7 +58,7 @@ const SPRACHE = fest({
     "ungefähr etwa circa ca ruhig einfach nur bloß wohl denn doch leider zumindest wenigstens mindestens höchstens dort hier da dazu " +
     "dabei dafür davon deshalb nämlich heute morgen übermorgen gestern neulich ansonsten übrigens quasi sozusagen echt wirklich total " +
     "genau okay ok super prima alles klar gell oder nun tja mhm hallo danke gern gerne mehr nix nichts was wie wo wann warum ob dass weil " +
-    "damit falls wenn zwar letztens langsam bald welche welcher welches übliche übliches oft meistens normalerweise wichtig nötig zufällig"
+    "damit falls wenn zwar letztens langsam bald welche welcher welches übliche übliches oft meistens normalerweise wichtig nötig zufällig woche wochen tag tage tagen"
   ).split(" "),
   /* Fallen vor einem Produkt weg: „in Essig“, „nach Tomatensoße“ */
   vorwort: (
@@ -220,7 +220,7 @@ const SPRACHE = fest({
     "cherry roma ochsenherz datterini san marzano granny smith boskop braeburn gala elstar jonagold fuji topaz pink lady cox holsteiner " +
     "williams conference abate hass medjool deglet linda belana annabelle drillinge hokkaido butternut " +
     "earl grey darjeeling assam ceylon matcha chai pinot grigio merlot riesling chardonnay sauvignon blanc cabernet primitivo dornfelder silvaner " +
-    "penne fusilli rigatoni farfalle spaghetti tagliatelle rooibos kamillen pils weizen export helles arabica espresso crema halb classic deluxe premium"
+    "penne fusilli rigatoni farfalle spaghetti tagliatelle rooibos kamillen pils weizen export helles arabica espresso crema halb classic deluxe premium größe prozent hawaii margherita tonno multivitamin filet sprudel"
   ).split(" "),
   /* Woraus oder wonach etwas ist. Direkt vor einem Produkt gehören sie dazu: „Dinkel Brötchen“, „Rinder Hackfleisch“ */
   vorsilben:

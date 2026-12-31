@@ -2,7 +2,8 @@
    Die Wörter stehen in js/config/sprache.js. Geprüft in tests/unit/sprache.test.js.
    gesprochenLesen(text) → { l: [{n, q, o, s, alt, statt, neu}], weg: [{n, g}] }
      n Name, q Menge, o Notiz, s Name des Geschäfts, alt = vorher genannte Menge, statt = ersetzt dieses Produkt,
-     neu = der App unbekannt, frage = ein Wort davor passt nicht zum Produkt, siehe ansagePruefen(); weg = Gestrichenes, g = warum */
+     neu = der App unbekannt, frage = unklar: { w: das Wort, l: Vorschläge, roh: so gesagt, zu: Produkt davor,
+   leise: steht für sich, nur anbieten statt fragen }; weg = Gestrichenes, g = warum */
 const ZAHLWOERTER = (() => {
   const einer = "null ein zwei drei vier fünf sechs sieben acht neun".split(" "),
     z = { eins: 1, zwo: 2, zehn: 10, elf: 11, zwölf: 12, sechzehn: 16, siebzehn: 17, hundert: 100, einhundert: 100 };
@@ -29,9 +30,9 @@ const ANSAGE_MENGE =
 /* Kennt die App das Wort als Produkt? Auch „Aufbackbrötchen“, das nur an seinem Ende zu erkennen ist */
 const ansageKennt = s =>
   kennt(s) || (/^[a-zäöüß]{5,}$/i.test(s) && !EIGENSCHAFTSWORT.test(s) && !!katalogGang(s)) || kauftSonst(s);
-/* Schon eingetragen, auch wenn es nicht im Katalog steht. Mehrere Wörter erst beim zweiten Mal, sonst bliebe Falsches für immer. */
+/* Schon eingetragen, auch wenn es nicht im Katalog steht. Erst beim zweiten Mal, sonst gälte jedes falsch Verstandene als bekannt. */
 const kauftSonst = s =>
-  Object.values(inhalt.hist).some(h => (h[1] > 1 || !h[0].includes(" ")) && same(h[0], s)) &&
+  Object.values(inhalt.hist).some(h => h[1] > 1 && same(h[0], s)) &&
   !s.split(" ").some(w => ansageWissen().leer.has(ansageWort(w)) || ANSAGE_EINHEIT.test(w));
 const ansageSchreiben = n => {
   let x = schreiben(n);
@@ -183,6 +184,12 @@ function ansageSorten(kern, wort) {
     .slice(0, 3)
     .map(x => x[1]);
 }
+/* Für ein unbekanntes Wort: nur was fast gleich geschrieben wird oder gleich klingt. Raten wäre schlechter als fragen. */
+function ansageAehnlich(n) {
+  const k = ansageKlang(n),
+    l = [tippfehler(n), ...(k.length > 3 ? katalogIndex.sug.filter(x => ansageKlang(x) === k) : [])];
+  return [...new Set(l.filter(Boolean))].slice(0, 2);
+}
 /* Name mit Wörtern davor prüfen: { n, frage }. frage = { w: das unklare Wort, l: Vorschläge, roh: so gesagt } */
 function ansagePruefen(n, kern) {
   const roh = n;
@@ -213,8 +220,9 @@ function ansagePruefen(n, kern) {
     ? { n: rest }
     : { n: rest, frage: { w: fremd.join(" "), l: ansageSorten(kern, fremd.join(" ")), roh } };
 }
+const ANSAGE_BINDET = /^(?:für|fürs|zum|zur|mit|ohne|gegen|aus|von|vom|am|im|in)$/i;
 /* Ein Stück ohne Satzzeichen an bekannten Produkten trennen: „mehl milch 5 äpfel gurken“. [{t, k}], k = Produkt ohne das davor,
-   unklar = vielleicht gar kein Produkt */
+   unklar = vielleicht gar kein Produkt, dahinter = Unbekanntes hinter einem Produkt */
 function ansageStuecke(s) {
   if (ansageKennt(parse(s).n)) return [{ t: s, k: "" }];
   const { marken, satz } = ansageWissen(),
@@ -303,11 +311,19 @@ function ansageStuecke(s) {
   const menge = vor.length && !/^(?:am|in|im|zum)$/i.test(vor[0]) && ansageVorn(vor).join(" ");
   if (menge && ANSAGE_NUR_MENGE.test(menge)) l.push({ t: menge, k: "" });
   else if (vor.length && l.length) {
-    const rest = ansageRest(vor, true).join(" ");
-    if (rest) l[l.length - 1].t += " " + rest;
+    /* „Joghurt Natur“ und „Shampoo gegen Schuppen“ gehören zusammen, in „Tahin Silbermond“ ist das zweite etwas Eigenes */
+    const rest = ansageRest(vor, true),
+      bis = rest.findIndex(x => ANSAGE_BINDET.test(x)),
+      worte = bis < 0 ? rest : rest.slice(0, bis),
+      ende = bis < 0 ? [] : rest.slice(bis),
+      passt = x => x.length < 2 || ansagePasst(x),
+      fremd = worte.filter(x => !passt(x)),
+      dabei = [...worte.filter(passt), ...(fremd.length ? [] : ende)];
+    if (dabei.length) l[l.length - 1].t += " " + dabei.join(" ");
+    if (fremd.length) l.push({ t: [...fremd, ...ende].join(" "), k: "", unklar: fremd.length > 3, dahinter: true });
   } else if (vor.length) {
     const rest = ansageRest(vor),
-      bis = rest.findIndex(x => /^(?:für|fürs|zum|zur|mit|ohne|gegen|aus|von|vom)$/i.test(x)),
+      bis = rest.findIndex(x => ANSAGE_BINDET.test(x)),
       name = rest.slice(0, bis < 0 ? rest.length : bis);
     /* „der Kühlschrank ist kaputt“ ist ein Satz, „Geburtstagskarte für Oma“ ein Produkt */
     if (name.length && !vor.slice(0, bis < 0 ? vor.length : vor.indexOf(rest[bis])).some(x => satz.has(ansageWort(x))))
@@ -490,8 +506,8 @@ function gesprochenLesen(text) {
     if (zuletzt.q) mengeSetzen(zuletzt, neu);
     else zuletzt.q = neu;
   };
-  const eintragen = ({ t, k, unklar }, wofuer, ort, dazu, erstes) => {
-    const m = M.wofuerHinter.exec(t) || (wofuer && [0, t, wofuer]),
+  const eintragen = ({ t, k, unklar, dahinter }, wofuer, ort, dazu, erstes) => {
+    const m = (!kennt(t) && M.wofuerHinter.exec(t)) || (wofuer && [0, t, wofuer]),
       roh = (m ? m[1] : t).replace(/ (\d+) stück$/i, " $1"),
       ohneEin = roh.replace(/^(?:eine[nr]?|ein) (?!paar)(?=\S+$)/i, ""),
       p = parse(ohneEin),
@@ -521,9 +537,12 @@ function gesprochenLesen(text) {
       neu: !ansageKennt(geprueft.n) && !katalogGang(geprueft.n),
     };
     if (geprueft.frage) neu.frage = geprueft.frage;
-    /* „Zwibeln“: nicht einfach ändern, sondern fragen */
-    const aehnlich = neu.neu && tippfehler(n);
-    if (aehnlich) neu.frage = { w: n, l: [aehnlich], roh: n };
+    /* „Zwibeln“, „Silbermond“: nicht einfach ändern, sondern fragen */
+    if (neu.neu) {
+      const aehnlich = ansageAehnlich(n);
+      neu.frage = { w: n, l: aehnlich, roh: n, leise: !aehnlich.length && !dahinter };
+      if (dahinter && zuletzt) neu.frage.zu = zuletzt.n;
+    }
     /* Erst nur „Tomatensoße“, dann „2 Barilla Tomatensoße“, oder erst „Rhodel Linsen“, dann „rote Linsen“: Das Genauere gilt */
     const vorher = l.findIndex(
       y =>

@@ -232,6 +232,7 @@ async function dropList(k, next) {
     await openList(next || lists()[0].sec);
     return;
   }
+  speicher.del(SPEICHERNAMEN.verhoert);
   setHash();
   render();
   document.body.classList.add("st");

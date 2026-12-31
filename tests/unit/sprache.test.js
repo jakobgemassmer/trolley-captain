@@ -54,6 +54,26 @@ test("Was nicht zum Produkt passt, wird nachgefragt", () => {
   assert.deepEqual(frage("rhodellinsen")[0].slice(0, 4), ["Linsen", "", "rhodel", "Rote Linsen"]);
   assert.deepEqual(frage("Kokus Milch")[0].slice(0, 4), ["Milch", "", "Kokus", "Kokosmilch"]);
   assert.deepEqual(frage("Zwibeln")[0].slice(0, 4), ["Zwibeln", "", "Zwibeln", "Zwiebeln"]);
+  /* Unbekanntes hinter einem Produkt ist etwas Eigenes. Klingt nichts ähnlich, rät die App nicht. */
+  for (const [t, zu, leise] of [
+    ["Tahin Silbermond", "Tahin", false],
+    ["Tahin und Silbermond", undefined, true],
+  ]) {
+    const [a, b] = lesen(t).l;
+    assert.deepEqual(
+      [a.n, a.frage, b.n, b.frage.l.length, b.frage.zu, b.frage.leise],
+      ["Tahin", undefined, "Silbermond", 0, zu, leise],
+    );
+  }
+  for (const t of [
+    "Joghurt Natur",
+    "Eier Größe L",
+    "Shampoo gegen Schuppen",
+    "Pizza Hawaii",
+    "Tahin und Sesampaste",
+    "Wochen Mehl",
+  ])
+    assert.ok(!lesen(t).l.some(x => x.frage), t);
   /* Sagt man es danach richtig, erledigt sich die Frage */
   assert.deepEqual(
     frage("Rhodel Linsen, Milch, nein rote Linsen").map(x => [x[0], !!x[2]]),

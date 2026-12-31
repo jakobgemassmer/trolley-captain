@@ -88,7 +88,7 @@ function privacySheet() {
       ) +
       t(
         "Ansagen",
-        "Die App hört nicht zu. Aufgenommen wird mit dem Mikrofon deiner Tastatur, die App bekommt nur den fertigen Text und wertet ihn auf deinem Gerät aus. Ob die Tastatur deine Stimme zum Erkennen an ihren Anbieter schickt, zum Beispiel Google, Apple oder Microsoft, steht in ihren Einstellungen.",
+        "Die App hört nicht zu. Aufgenommen wird mit dem Mikrofon deiner Tastatur, die App bekommt nur den fertigen Text und wertet ihn auf deinem Gerät aus. Korrigierst du dabei ein falsch verstandenes Wort, merkt sie sich das nur auf diesem Gerät. Es kommt weder in den Abgleich noch zu Supabase oder GitHub, auch nicht beim Umzug, und wird gelöscht, wenn du die letzte Liste verlässt. Ob die Tastatur deine Stimme zum Erkennen an ihren Anbieter schickt, zum Beispiel Google, Apple oder Microsoft, steht in ihren Einstellungen.",
       ) +
       t(
         "Neues Gerät",
@@ -96,7 +96,7 @@ function privacySheet() {
       ) +
       t(
         "Sicherung",
-        "Die Datei entsteht auf deinem Gerät und ist mit deinem Passwort verschlüsselt. Sie enthält alle Listen mit ihren Schlüsseln, deinen Namen und was sonst nur auf deinem Gerät liegt. Die App schickt sie nirgendwohin, und wo du sie aufbewahrst, entscheidest du. Das Passwort benutzt die App nur in dem Moment auf deinem Gerät. Sie speichert es nicht, und weder ich noch Supabase oder GitHub bekommen es.",
+        "Die Datei entsteht auf deinem Gerät und ist mit deinem Passwort verschlüsselt. Sie enthält alle Listen mit ihren Schlüsseln, deinen Namen und was sonst nur auf deinem Gerät liegt, außer den gemerkten Korrekturen beim Ansagen. Die App schickt sie nirgendwohin, und wo du sie aufbewahrst, entscheidest du. Das Passwort benutzt die App nur in dem Moment auf deinem Gerät. Sie speichert es nicht, und weder ich noch Supabase oder GitHub bekommen es.",
       ) +
       t(
         "Teilen",

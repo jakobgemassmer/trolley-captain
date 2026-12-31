@@ -93,3 +93,55 @@ test("Eine einzelne Ansage mit Nachfrage kommt nicht ungefragt auf die Liste", a
   await phone.closed();
   await phone.has("Linsen");
 });
+test("Die App lernt aus Korrekturen, das bleibt auf dem Gerät", async ({ phone }) => {
+  await phone.start();
+  const sagen = async t => {
+      await phone.$("#mic").click();
+      await phone.$("#ant").fill(t);
+      await phone.$("#anl").click();
+    },
+    frage = phone.$("#sh .asf"),
+    an = frage.locator(".on"),
+    wahl = name => frage.getByRole("radio", { name, exact: true }).click();
+  await sagen("Tahin Silbermond");
+  await expect(frage).toContainText("„Silbermond“ kennt die App nicht");
+  await expect(an).toHaveText("Silbermond");
+  await wahl("Gehört zu Tahin");
+  await expect(phone.$("#sh .lr").last()).toContainText("Tahin Silbermond");
+  await expect(phone.$("#ang")).toHaveText("1 Produkt auf die Liste");
+  await wahl("Weglassen");
+  await expect(an).toHaveText("Weglassen");
+  await expect(phone.$("#sh .lr").last()).toHaveText("Tahin");
+  await frage.getByText("Etwas anderes").click();
+  await phone.$("#asi").fill("Sesampaste");
+  await phone.$("#asi").press("Enter");
+  await expect(an).toHaveText("Sesampaste");
+  await phone.$("#ang").click();
+  await phone.closed();
+  await phone.has("Tahin", "Sesampaste");
+  /* Nur im Speicher des Geräts, nicht in Liste, Umzug oder Sicherung */
+  const wo = await phone.page.evaluate(async () => {
+    save(true);
+    const da = x => /silbermond/i.test(JSON.stringify(x)),
+      p = await sicherungOeffnen(sicherungErkennen(await sicherungPacken("geheim-123")), "geheim-123");
+    return {
+      speicher: Object.keys(localStorage).filter(k => da(localStorage.getItem(k))),
+      umzug: da(umzugPaket()),
+      sicherung: !p || da(p),
+    };
+  });
+  expect(wo).toEqual({ speicher: ["tc-verhoert"], umzug: false, sicherung: false });
+  /* Beim nächsten Mal der erste Vorschlag */
+  await sagen("Brot und Silbermond");
+  await expect(frage.getByRole("radio").first()).toHaveText("Sesampaste");
+  await wahl("Sesampaste");
+  await phone.$("#ang").click();
+  await phone.closed();
+  /* Unbekanntes, das für sich steht, bietet die App nur leise an */
+  await sagen("Milch, Lametta");
+  await frage.getByText("Falsch verstanden?").click();
+  await expect(an).toHaveText("Lametta");
+  /* Mit der letzten Liste ist auch das Gelernte weg */
+  await phone.page.evaluate(() => dropList(aktuell));
+  expect(await phone.page.evaluate(() => localStorage.getItem("tc-verhoert"))).toBeNull();
+});

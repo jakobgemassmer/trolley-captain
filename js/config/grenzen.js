@@ -12,6 +12,7 @@ const GRENZEN = fest({
   merkenWoerter: 5, // solche mit mehr Wörtern auch nicht
   kauf: 300, // Produkte mit gemerkten Einkäufen („Wieder einkaufen“)
   gone: 200, // Löschvermerke von Geschäften
+  verhoert: 200, // gemerkte Korrekturen beim Ansagen
   vorschlaege: 6, // über dem Eingabefeld und in „Wieder einkaufen“
   oft: 12, // „Oft“ über dem leeren Eingabefeld
   rezepte: 200, // Rezepte und Vorlagen je Liste

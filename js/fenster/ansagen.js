@@ -36,26 +36,76 @@ function ansageAuswerten() {
   const eintrag = p => {
     const s = p.s && inhalt.stores.find(z => z.name === p.s);
     /* Ein Geschäft, das es in der Liste nicht gibt, bleibt als Notiz stehen */
-    if (p.frage) p.frage.nur = p.n;
+    if (p.frage) {
+      p.frage.nur = p.n;
+      p.frage.l = [...new Set([verhoert().get(verhoertAls(p.frage)), ...p.frage.l].filter(Boolean))];
+      if (p.frage.l.length) p.frage.leise = false;
+    }
     return { ...p, s: s ? s.id : inhalt.sel, o: notizen(p.o, p.s && !s ? "von " + p.s : ""), on: true };
   };
   ansage = [...x.l.map(eintrag), ...x.weg.map(p => ({ ...eintrag({ n: p.n, q: "", o: "" }), g: p.g, on: false }))];
+  /* „Gehört zu Tahin“ ändert den Namen dort */
+  ansage.forEach(p => {
+    if (p.frage && p.frage.zu) p.frage.haupt = ansage.find(y => y.n === p.frage.zu && !y.g);
+  });
   /* Wo die App nachfragt, steht oben */
-  ansage.sort((a, b) => !!b.frage - !!a.frage);
-  if (x.l.length === 1 && !x.weg.length && !x.l[0].frage) return ansageEintragen();
+  const fragt = p => !!p.frage && !p.frage.leise;
+  ansage.sort((a, b) => fragt(b) - fragt(a));
+  if (x.l.length === 1 && !x.weg.length && !fragt(ansage[0])) return ansageEintragen();
   weiter(ansageSheet, ansagenSheet);
+}
+/* ---- Aus Korrekturen lernen ----
+   Tastaturen verhören sich oft gleich. Was du aus „Silbermond“ gemacht hast, ist beim nächsten Mal der erste Vorschlag. Das steht nur im
+   Speicher dieses Geräts: Es gehört nicht zur Liste und kommt weder in den Abgleich noch in den Umzug oder die Sicherung. */
+const verhoertAls = f => clean(f.roh).toLowerCase(),
+  verhoert = () => {
+    const j = speicher.json(SPEICHERNAMEN.verhoert);
+    return new Map(isObj(j) ? Object.entries(j).filter(x => typeof x[1] === "string") : []);
+  };
+function verhoertMerken(l) {
+  const v = verhoert(),
+    vorher = v.size;
+  let neu = false;
+  l.forEach(p => {
+    if (!p.frage) return;
+    const k = verhoertAls(p.frage);
+    if (p.on && p.n !== p.frage.nur && !same(p.n, p.frage.roh)) {
+      v.delete(k);
+      v.set(k, alsText(p.n, GRENZEN.name));
+      neu = true;
+    } else if (p.on) v.delete(k);
+  });
+  if (neu || v.size !== vorher)
+    speicher.set(SPEICHERNAMEN.verhoert, Object.fromEntries([...v].slice(-GRENZEN.verhoert)));
 }
 /* „Rhodel“ passt nicht zu Linsen: Vorschläge, nur Linsen, doch so wie gesagt, oder selbst schreiben */
 function ansageFrage(p, x) {
-  const { w, l, roh, nur, eigen } = p.frage,
+  if (p.frage.leise)
+    return `<div class="asf leise"><div class="chips"><button class="chip" data-asl="${x}">Falsch verstanden?</button></div></div>`;
+  const { w, l, roh, nur, eigen, haupt, dran } = p.frage,
     wahl = [...new Set([...l, ...(eigen ? [eigen] : []), nur, ansageSchreiben(roh)])],
     text = w === roh ? `„${roh}“ kennt die App nicht. Was meinst du?` : `„${w}“ passt nicht zu ${nur}. Was meinst du?`;
   return `<div class="asf" role="radiogroup" aria-label="${esc(text)}"><p>${esc(text)}</p><div class="chips">${wahl
     .map(
       n =>
-        `<button class="chip${n === p.n ? " on" : ""}" role="radio" aria-checked="${n === p.n}" data-asw="${x}" data-n="${esc(n)}">${esc(n === nur && w !== roh ? "Nur " + n : n)}</button>`,
+        `<button class="chip${p.on && n === p.n ? " on" : ""}" role="radio" aria-checked="${p.on && n === p.n}" data-asw="${x}" data-n="${esc(n)}">${esc(n === nur && w !== roh ? "Nur " + n : n)}</button>`,
     )
-    .join("")}<button class="chip" data-asn="${x}">Etwas anderes</button></div></div>`;
+    .join(
+      "",
+    )}<button class="chip" data-asn="${x}">Etwas anderes</button>${haupt ? `<button class="chip${dran ? " on" : ""}" role="radio" aria-checked="${!!dran}" data-ash="${x}">Gehört zu ${esc(p.frage.zu)}</button>` : ""}${w === roh ? `<button class="chip${p.on || dran ? "" : " on"}" role="radio" aria-checked="${!p.on && !dran}" data-asx="${x}">Weglassen</button>` : ""}</div></div>`;
+}
+/* Auswahl bei einer Nachfrage. dran = das Wort gehört doch zum Produkt davor */
+function ansageWaehlen(p, on, n, dran) {
+  const { haupt, zu, roh } = p.frage;
+  p.on = on;
+  if (n) {
+    p.n = n;
+    p.neu = false;
+  }
+  if (haupt) {
+    p.frage.dran = dran;
+    haupt.n = dran ? zu + " " + roh : zu;
+  }
 }
 /* Neu zeichnen, ohne dass die Liste springt */
 function ansageAuffrischen(ziel) {
@@ -71,10 +121,9 @@ function ansageEigenes() {
     p = ansage[x],
     e = eingabeLesen(f.value)[0];
   if (e && e.n) {
-    p.n = p.frage.eigen = e.n;
+    p.frage.eigen = e.n;
     if (e.q) p.q = e.q;
-    p.neu = false;
-    p.on = true;
+    ansageWaehlen(p, true, e.n);
   }
   ansageAuffrischen(`[data-asg="${x}"]`);
 }
@@ -103,6 +152,7 @@ function ansageZaehlen() {
 }
 function ansageEintragen() {
   const l = ansage.filter(p => p.on);
+  verhoertMerken(ansage);
   ansage = [];
   angesagt = "";
   closeSheet();
@@ -116,20 +166,33 @@ Object.assign(TIPP, {
   anl: ansageAuswerten,
   ".asg"(x, b) {
     const p = ansage[x];
+    if (p.frage) {
+      ansageWaehlen(p, !p.on);
+      return ansageAuffrischen(`[data-asg="${x}"]`);
+    }
     p.on = !p.on;
     b.classList.toggle("on", p.on);
     b.setAttribute("aria-checked", p.on);
     ansageZaehlen();
   },
   ".asw"(x, b) {
-    const p = ansage[x];
-    p.n = b.dataset.n;
-    p.neu = false;
-    p.on = true;
+    ansageWaehlen(ansage[x], true, b.dataset.n);
     ansageAuffrischen(`[data-asw="${x}"].on`);
   },
+  ".asl"(x) {
+    ansage[x].frage.leise = false;
+    ansageAuffrischen(`[data-asn="${x}"]`);
+  },
+  ".ash"(x) {
+    ansageWaehlen(ansage[x], false, "", true);
+    ansageAuffrischen(`[data-ash="${x}"]`);
+  },
+  ".asx"(x) {
+    ansageWaehlen(ansage[x], false);
+    ansageAuffrischen(`[data-asx="${x}"]`);
+  },
   ".asn"(x, b) {
-    b.outerHTML = `<input class="fi" id="asi" data-x="${x}" aria-label="Was meinst du?" placeholder="Zum Beispiel ${esc(ansage[x].frage.l[0] || ansage[x].n)}" maxlength="${GRENZEN.name}" autocomplete="off" enterkeyhint="done">`;
+    b.outerHTML = `<input class="fi" id="asi" data-x="${x}" aria-label="Was meinst du?" placeholder="${esc(ansage[x].frage.l.length ? "Zum Beispiel " + ansage[x].frage.l[0] : "Sagen oder tippen")}" maxlength="${GRENZEN.name}" autocomplete="off" enterkeyhint="done">`;
     $("asi").onblur = () => $("asi") && ansageEigenes();
     $("asi").focus();
   },
