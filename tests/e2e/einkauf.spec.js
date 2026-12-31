@@ -496,6 +496,7 @@ test("Link senden: Teilen-Menü des Handys, sonst Zwischenablage", async ({ phon
   await phone.$("#shr").click();
   await phone.$("#nms").click();
   await phone.$("#gqr").click();
+  await phone.$('[data-ga="0"]').click();
   await phone.$("#lks").click();
   const sent = () => phone.page.evaluate(() => window.sent),
     url = phone.page.url();

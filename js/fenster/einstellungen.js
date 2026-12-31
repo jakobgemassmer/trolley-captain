@@ -113,7 +113,7 @@ function privacySheet() {
       ) +
       t(
         "Gäste",
-        "Wer eine Liste über einen Gast-Link öffnet, kann sie lesen und ändern, aber mit der App niemanden einladen und keine eigenen Listen anlegen. Die anderen sehen, wer Gast ist. Damit die Datenbank Gäste erkennt, speichert sie je Liste mit Gast-Link einen Prüfwert, der nichts über Personen oder Inhalte verrät.",
+        "Wer eine Liste über einen Gast-Link öffnet, kann sie lesen und ändern, aber mit der App niemanden einladen und keine eigenen Listen anlegen. Die anderen sehen, wer Gast ist. Damit die Datenbank Gäste erkennt, speichert sie je Liste einen Prüfwert, sobald dort jemand das Fenster zum Einladen öffnet. Er verrät nichts über Personen oder Inhalte.",
       ) +
       t(
         "Hosting",

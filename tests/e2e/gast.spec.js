@@ -1,6 +1,6 @@
 const { test, expect } = require("./helfer");
 
-/* Gast-Link wie in der App erzeugen: Teilen-Symbol, „Person einladen“, „Gast“ */
+/* Gast-Link wie in der App erzeugen: Teilen-Symbol, „Person einladen“. „Gast“ ist voreingestellt. */
 async function gastLink(p) {
   await p.page.evaluate(() => {
     window.geteilt = "";
@@ -11,11 +11,9 @@ async function gastLink(p) {
   await p.$("#shr").click();
   if (await p.$("#nmi").isVisible()) await p.name("Anna");
   await p.$("#gqr").click();
-  await expect(p.$('[data-ga="0"]')).toHaveAttribute("aria-checked", "true");
-  await p.$('[data-ga="1"]').click();
   await expect(p.$('[data-ga="1"]')).toHaveAttribute("aria-checked", "true");
   await expect(p.$("#sh .qrbox svg")).toBeVisible();
-  await expect(p.$("#sh")).toContainText("Gäste können eintragen und abhaken");
+  await expect(p.$("#sh")).toContainText("Andere einladen oder eigene Listen anlegen können sie nicht");
   await p.$("#lks").click();
   await expect.poll(() => p.page.evaluate(() => window.geteilt)).toContain("#secret=~");
   const url = await p.page.evaluate(() => window.geteilt);
@@ -144,10 +142,19 @@ test("Ohne Netz gibt es keinen Gast-Link, und ein Gast nimmt seine Liste auf ein
   server.offline = true;
   await phone.$("#shr").click();
   await phone.$("#gqr").click();
-  await phone.$('[data-ga="1"]').click();
-  await expect(phone.$("#ts")).toContainText("nur mit Netz");
-  await expect(phone.$('[data-ga="0"]')).toHaveAttribute("aria-checked", "true");
+  await expect(phone.$("#lks")).toBeVisible();
+  /* Der Link von eben gilt noch. Nach dem Neuladen fragt die App den Server wieder. */
+  await phone.$("#zu").click();
+  await phone.closed();
+  await phone.page.evaluate(() => gastLinks.clear());
+  await phone.$("#shr").click();
+  await phone.$("#gqr").click();
+  await expect(phone.$("#sh")).toContainText("nur mit Netz");
+  await expect(phone.$('[data-ga="1"]')).toHaveAttribute("aria-checked", "true");
+  for (const x of ["#lks", "#sh .qr"]) await expect(phone.$(x)).toHaveCount(0);
   server.offline = false;
+  await phone.$("#gnv").click();
+  await expect(phone.$("#sh .qr")).toBeVisible();
   await ben.$("#gear").click();
   await ben.$("#mv").click();
   await expect(ben.$("#mvl")).toBeVisible();
@@ -158,4 +165,47 @@ test("Ohne Netz gibt es keinen Gast-Link, und ein Gast nimmt seine Liste auf ein
   await neu.open(new URL(url).hash);
   await neu.has("Milch");
   expect(await neu.page.evaluate(() => nurGast())).toBe(true);
+});
+test("Gast ist voreingestellt, Mitglied muss man wählen, und beim nächsten Mal steht wieder Gast da", async ({
+  phone,
+}) => {
+  await phone.start();
+  /* Gleich nach dem Anlegen, noch vor dem ersten Abgleich */
+  await phone.$("#shr").click();
+  await phone.name("Anna");
+  await phone.$("#gqr").click();
+  await expect(phone.$("#sh .qr")).toBeVisible();
+  expect(await phone.page.evaluate(() => istGast(parseSecret(einladung())))).toBe(true);
+  await phone.$('[data-ga="0"]').click();
+  await expect(phone.$("#sh")).toContainText("Mitglieder können andere einladen");
+  await expect(phone.$('[data-ga="0"]')).toBeFocused();
+  expect(await phone.page.evaluate(() => einladung() === secUrl())).toBe(true);
+  await phone.$("#zr").click();
+  await phone.$("#gqr").click();
+  await expect(phone.$('[data-ga="1"]')).toHaveAttribute("aria-checked", "true");
+  expect(await phone.page.evaluate(() => istGast(parseSecret(einladung())))).toBe(true);
+});
+test("Schnell auf Mitglied gewechselt: Der Gast-Link kommt nicht nachträglich dazwischen", async ({
+  phone,
+  server,
+}) => {
+  await phone.start();
+  await phone.add("Milch");
+  await phone.synced();
+  let frei;
+  const warten = new Promise(f => (frei = f));
+  await phone.page.route("**/rpc/gast_freigeben", async r => {
+    await warten;
+    await server.http(r);
+  });
+  await phone.$("#shr").click();
+  await phone.name("Anna");
+  await phone.$("#gqr").click();
+  await expect(phone.$("#sh")).toContainText("Einen Moment");
+  await expect(phone.$("#lks")).toHaveCount(0);
+  await phone.$('[data-ga="0"]').click();
+  frei();
+  await expect.poll(() => phone.page.evaluate(() => gastLinks.size)).toBe(1);
+  await expect(phone.$('[data-ga="0"]')).toHaveAttribute("aria-checked", "true");
+  expect(await phone.page.evaluate(() => einladung() === secUrl())).toBe(true);
 });
