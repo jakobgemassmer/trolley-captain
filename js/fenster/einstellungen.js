@@ -45,7 +45,7 @@ async function moveSheet() {
   qrFenster(
     svg,
     `<h2>Umziehen und sichern</h2><p class="hint">${svg ? "Scanne den Code mit dem neuen Handy." : `Für ${n} Listen reicht ein QR-Code nicht. Schick dir den Link selbst und öffne ihn auf dem neuen Handy.`} Es bekommt ${listen}${umzugCode ? ", dazu oft Gekauftes, deinen Laufweg und deinen Namen" : ""}. Auf diesem bleibt alles, wie es ist.</p>` +
-      (umzugCode
+      (umzugCode || nurGast()
         ? ""
         : `<p class="hint warn">Keine Verbindung: Oft Gekauftes und Laufweg kommen gerade nicht mit. Versuche es dafür später noch einmal.</p>`),
     `<button class="add2 wi" id="mvl">${ICONS.link}Link senden</button><p class="hint sm">Wer Code oder Link hat, kann ${n > 1 ? "alle deine Listen" : "deine Liste"} lesen und ändern.${svg ? ` Der Code wird nach ${TAKT.qr / SEKUNDE} Sekunden ausgeblendet.` : ""}</p>${zeile("msi", ICONS.lock, "Sicherung als Datei", sicherungStand(), "on si")}<button class="fin" id="qok">Fertig</button>`,
@@ -93,7 +93,7 @@ function privacySheet() {
       ) +
       t(
         "Zugangscode",
-        "Neue Listen kann anlegen, wer schon bei einer Liste dabei ist oder einen Zugangscode hat. Der Code bleibt auf deinem Gerät gespeichert. Beim Eingeben und beim Hochladen schickt die App ihn mit, und die Datenbank prüft ihn. Ohne Code nennt die App beim Anlegen die technische Kennung einer deiner anderen Listen. Mit welchem Code oder welcher Liste eine neue angelegt wurde, speichert die Datenbank nicht.",
+        "Neue Listen kann anlegen, wer schon bei einer Liste dabei ist (nicht nur als Gast) oder einen Zugangscode hat. Der Code bleibt auf deinem Gerät gespeichert. Beim Eingeben und beim Hochladen schickt die App ihn mit, und die Datenbank prüft ihn. Ohne Code nennt die App beim Anlegen die technische Kennung einer deiner anderen Listen und weist nach, dass du dort nicht nur Gast bist. Mit welchem Code oder welcher Liste eine neue angelegt wurde, speichert die Datenbank nicht.",
       ) +
       t(
         "Ansagen",
@@ -110,6 +110,10 @@ function privacySheet() {
       t(
         "Teilen",
         "Wer Link oder QR-Code hat, kann die Liste lesen und ändern. Der Schlüssel steht in der Adresse der Seite. Dein Browser merkt sie sich deshalb im Verlauf, und wenn er den Verlauf zwischen Geräten abgleicht, auch dort. An GitHub oder Supabase wird dieser Teil der Adresse nicht gesendet. Mit „Zugang erneuern“ (über das Teilen-Symbol) werden Link und QR-Code ungültig. Was jemand schon auf dem Gerät hat, lässt sich nicht zurückholen.",
+      ) +
+      t(
+        "Gäste",
+        "Wer eine Liste über einen Gast-Link öffnet, kann sie lesen und ändern, aber mit der App niemanden einladen und keine eigenen Listen anlegen. Die anderen sehen, wer Gast ist. Damit die Datenbank Gäste erkennt, speichert sie je Liste mit Gast-Link einen Prüfwert, der nichts über Personen oder Inhalte verrät.",
       ) +
       t(
         "Hosting",

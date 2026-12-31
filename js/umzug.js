@@ -25,6 +25,8 @@ const umzugPaket = () => ({
 });
 /* Paket ablegen. Gibt seinen Schlüssel zurück oder "", wenn es nicht geklappt hat */
 async function umzugSenden() {
+  /* Das Paket ist für den Server eine neue Liste. Wer nur Gast ist, nimmt allein die Listen mit. */
+  if (nurGast()) return "";
   try {
     const sec = neuerSchluessel(),
       text = JSON.stringify(umzugPaket()),
@@ -49,6 +51,8 @@ async function umzugHolen(sec) {
   if (!teile[0] || Object.keys(teile).length !== teile[0].n) return null;
   const paket = JSON.parse(teile.map(x => x.s).join(""));
   if (!isObj(paket) || !Array.isArray(paket.l)) return null;
+  for (const x of paket.l)
+    if (isObj(x) && SCHLUESSEL.test(x.sec)) x.sec = await zugangVereinen(x.sec).catch(() => x.sec);
   umzugUebernehmen(paket);
   const leer = teile.map((x, n) => ["u" + n, {}, newer(x.t), true]);
   hochladen(l, leer).catch(() => {});

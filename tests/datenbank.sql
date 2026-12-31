@@ -1,8 +1,8 @@
 /* Prüft datenbank/schema.sql in einer leeren Datenbank:
    psql -v ON_ERROR_STOP=1 -c "create role anon" -c "create role authenticated" -c "create role service_role" -f datenbank/schema.sql -f datenbank/schema.sql -f tests/datenbank.sql */
 \set QUIET on
-create or replace function pg_temp.liste(c text,code text default null,beleg text default null) returns text language sql as $$
-  select set_config('request.headers',json_strip_nulls(json_build_object('x-list-id',repeat(c,64),'x-code',code,'x-beleg',repeat(beleg,64)))::text,false) $$;
+create or replace function pg_temp.liste(c text,code text default null,beleg text default null,mitglied text default null) returns text language sql as $$
+  select set_config('request.headers',json_strip_nulls(json_build_object('x-list-id',repeat(c,64),'x-code',code,'x-beleg',repeat(beleg,64),'x-mitglied',repeat(mitglied,64)))::text,false) $$;
 create or replace function pg_temp.gleich(was text,ist bigint,soll bigint) returns void language plpgsql as $$ begin if ist is distinct from soll then raise exception '%: % statt %',was,ist,soll; end if; end $$;
 create or replace function pg_temp.scheitert(was text,q text,grund text) returns void language plpgsql as $$ begin
   begin execute q; exception when others then if sqlerrm not like '%'||grund||'%' then raise exception '%: falscher Grund: %',was,sqlerrm; end if; return; end;
@@ -41,6 +41,24 @@ select pg_temp.liste('d',null,'9');
 select pg_temp.scheitert('Beleg gibt es nicht','insert into public.items(list_id,id,data) values(repeat(''d'',64),''i1'',repeat(''y'',40))','Zugangscode');
 begin;
 select pg_temp.liste('d',null,'c');
+insert into public.items(list_id,id,data) values(repeat('d',64),'i1',repeat('y',40));
+rollback;
+/* Gäste: Sobald eine Liste einen Gast-Link hat, zählt sie nur noch mit dem Nachweis eines Mitglieds. Den ersten Nachweis kann niemand ändern. */
+begin;
+select pg_temp.gleich('ungültiger Nachweis',(select count(*) from unnest(array[null,'','x',repeat('G',64)]) m where public.gast_freigeben(repeat('c',64),m)),0);
+select pg_temp.gleich('unbekannte Liste',public.gast_freigeben(repeat('9',64),repeat('1',64))::int,0);
+select pg_temp.gleich('Mitglied gibt frei',public.gast_freigeben(repeat('c',64),repeat('1',64))::int,1);
+select pg_temp.gleich('noch einmal',public.gast_freigeben(repeat('c',64),repeat('1',64))::int,1);
+select pg_temp.gleich('Gast will den Nachweis ändern',public.gast_freigeben(repeat('c',64),repeat('2',64))::int,0);
+select pg_temp.scheitert('Nachweise lesen','select * from public.gastlisten','permission denied');
+select pg_temp.liste('d',null,'c');
+select pg_temp.scheitert('Gast legt Liste an','insert into public.items(list_id,id,data) values(repeat(''d'',64),''i1'',repeat(''y'',40))','Zugangscode');
+select pg_temp.liste('d',null,'c','2');
+select pg_temp.scheitert('Gast mit falschem Nachweis','insert into public.items(list_id,id,data) values(repeat(''d'',64),''i1'',repeat(''y'',40))','Zugangscode');
+select pg_temp.liste('c');
+insert into public.items(list_id,id,data,t) values(repeat('c',64),'i7',repeat('y',40),1);
+select pg_temp.gleich('Gast schreibt in seine Liste',(select count(*) from public.items where id='i7'),1);
+select pg_temp.liste('d',null,'c','1');
 insert into public.items(list_id,id,data) values(repeat('d',64),'i1',repeat('y',40));
 rollback;
 select pg_temp.liste('d','mein-eigener-code');
@@ -87,10 +105,14 @@ insert into public.items(list_id,id,data) values(repeat('d',64),'i5',repeat('x',
 reset role;
 insert into public.neue_listen values(now()-interval '2 days',7);
 set role anon;
+reset role;
+insert into public.gastlisten values(repeat('b',64),'x'),(repeat('c',64),'x');
+set role anon;
 /* Aufräumen entfernt alte Löschvermerke, alte Zähler und die Liste, die 24 Monate niemand benutzt hat */
 select public.aufraeumen();
 reset role;
 select pg_temp.gleich('verwaiste Liste',(select count(*) from public.items where list_id=repeat('b',64)),0);
+select pg_temp.gleich('Nachweise verwaister Listen weg',(select count(*) from public.gastlisten),1);
 select pg_temp.gleich('benutzte Liste',(select count(*) from public.items where list_id=repeat('c',64)),2);
 select pg_temp.gleich('nicht abgeholtes Paket',(select count(*) from public.items where list_id=repeat('f',64)),0);
 select pg_temp.gleich('frische Löschvermerke bleiben',(select count(*) from public.items where deleted),2);

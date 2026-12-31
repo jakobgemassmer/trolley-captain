@@ -57,9 +57,13 @@ revoke all on public.neue_listen from anon,authenticated;
 create table if not exists public.zugangscodes(hash text primary key,notiz text not null default '',angelegt timestamptz not null default now());
 /* adresse = Adresse der App mit / am Ende, demo = Geheimnis für demo_link(). Trägt man einmal von Hand ein. */
 create table if not exists public.geheimnisse(name text primary key,wert text not null);
+/* Listen mit Gast-Link: woran man Mitglieder erkennt. Gäste kennen Kennung und Schlüssel der Liste, aber diesen Nachweis nicht
+   (siehe gastSchluessel() in js/krypto.js). Gespeichert ist nur der Hash. */
+create table if not exists public.gastlisten(list_id text primary key,mitglied text not null);
+alter table public.gastlisten enable row level security;
 alter table public.zugangscodes enable row level security;
 alter table public.geheimnisse enable row level security;
-revoke all on public.zugangscodes,public.geheimnisse from public,anon,authenticated;
+revoke all on public.zugangscodes,public.geheimnisse,public.gastlisten from public,anon,authenticated;
 
 /* Groß und klein, Striche und Leerzeichen zählen nicht, genau wie codeForm() in js/fenster/zugang.js */
 create or replace function public.code_hash(code text) returns text language sql immutable set search_path='' as $$
@@ -70,11 +74,23 @@ create or replace function public.code_gueltig(code text) returns boolean langua
   select exists(select 1 from public.zugangscodes z where z.hash=public.code_hash(code))
 $$;
 /* Kopf x-code = Zugangscode. Oder x-beleg = Kennung einer bestehenden Liste: Wer schon dabei ist, braucht keinen Code, auch nicht für
-   „Zugang erneuern“ und den Umzug auf ein neues Gerät, die ebenfalls eine neue anlegen. Kennungen sind geheim, raten lassen sie sich nicht. */
+   „Zugang erneuern“ und den Umzug auf ein neues Gerät, die ebenfalls eine neue anlegen. Kennungen sind geheim, raten lassen sie sich nicht.
+   Hat die Liste einen Gast-Link, muss auch x-mitglied stimmen: Gäste legen nichts Neues an. */
 create or replace function public.darf_anlegen() returns boolean language plpgsql stable security definer set search_path='' as $$
 declare kopf json:=nullif(current_setting('request.headers',true),'')::json;
 begin
-  return public.code_gueltig(kopf->>'x-code') or exists(select 1 from public.items where list_id=kopf->>'x-beleg');
+  return public.code_gueltig(kopf->>'x-code') or (
+    exists(select 1 from public.items where list_id=kopf->>'x-beleg')
+    and not exists(select 1 from public.gastlisten g where g.list_id=kopf->>'x-beleg'
+      and g.mitglied is distinct from public.code_hash(kopf->>'x-mitglied')));
+end $$;
+/* Ruft die App auf, bevor sie den ersten Gast-Link einer Liste zeigt. Bis dahin haben alle in der Liste das volle Geheimnis, also darf
+   der Erste den Nachweis festlegen. Danach ändert er sich nie mehr. Gibt zurück, ob er stimmt. */
+create or replace function public.gast_freigeben(liste text,mitglied text) returns boolean language plpgsql security definer set search_path='' as $$
+begin
+  if mitglied is null or mitglied !~ '^[0-9a-f]{64}$' or not exists(select 1 from public.items where list_id=liste) then return false; end if;
+  insert into public.gastlisten values(liste,public.code_hash(mitglied)) on conflict do nothing;
+  return exists(select 1 from public.gastlisten g where g.list_id=liste and g.mitglied=public.code_hash(gast_freigeben.mitglied));
 end $$;
 create or replace function public.adresse() returns text language plpgsql stable set search_path='' as $$
 declare a text:=(select wert from public.geheimnisse where name='adresse');
@@ -112,8 +128,8 @@ begin
   return public.adresse()||'demo/#'||rtrim(translate(encode(w,'base64'),'+/','-_'),'=');
 end $$;
 revoke all on function public.code_hash(text),public.code_gueltig(text),public.darf_anlegen(),public.adresse(),
-  public.code_anlegen(text,text),public.demo_link() from public,anon,authenticated,service_role;
-grant execute on function public.code_gueltig(text) to anon;
+  public.code_anlegen(text,text),public.demo_link(),public.gast_freigeben(text,text) from public,anon,authenticated,service_role;
+grant execute on function public.code_gueltig(text),public.gast_freigeben(text,text) to anon;
 
 /* Wächter: Die neuere Änderung gewinnt. Dazu die Grenzen:
    je Liste 3000 Zeilen, davon höchstens 100 große (gebraucht werden bis zu 60: 30 Geschäfte und ihre gelernten Gänge),
@@ -151,6 +167,7 @@ create or replace function public.aufraeumen() returns void language sql securit
   delete from public.items where deleted and updated_at<now()-interval '30 days';
   delete from public.neue_listen where stunde<now()-interval '1 day';
   delete from public.items where list_id in(select list_id from public.items group by list_id having max(updated_at)<now()-interval '24 months');
+  delete from public.gastlisten g where not exists(select 1 from public.items i where i.list_id=g.list_id);
 $$;
 revoke all on function public.aufraeumen() from public,authenticated,service_role;
 grant execute on function public.aufraeumen() to anon;

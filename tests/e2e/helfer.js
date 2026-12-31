@@ -16,6 +16,7 @@ class Server {
     this.bad = [];
     this.uhr = true;
     this.code = CODE;
+    this.gastlisten = new Map();
   }
   rows(id) {
     if (!this.lists.has(id)) this.lists.set(id, new Map());
@@ -73,12 +74,21 @@ class Server {
     const table = url.pathname.split("/").pop();
     if (table === "code_gueltig")
       return route.fulfill({ headers, json: JSON.parse(req.postData()).code === this.code });
+    if (table === "gast_freigeben") {
+      const { liste, mitglied } = JSON.parse(req.postData()),
+        da = !!this.lists.get(liste)?.size;
+      if (da && !this.gastlisten.has(liste)) this.gastlisten.set(liste, mitglied);
+      return route.fulfill({ headers, json: da && this.gastlisten.get(liste) === mitglied });
+    }
     if (table !== "items" || !list) return route.fulfill({ status: 404, headers, json: {} });
     const rows = this.rows(list);
     if (req.method() === "POST") {
       const body = JSON.parse(req.postData());
       const h = req.headers(),
-        darf = h["x-code"] === this.code || (h["x-beleg"] && this.lists.get(h["x-beleg"])?.size);
+        b = h["x-beleg"],
+        darf =
+          h["x-code"] === this.code ||
+          (this.lists.get(b)?.size && (!this.gastlisten.has(b) || this.gastlisten.get(b) === h["x-mitglied"]));
       if (!rows.size && !darf) return route.fulfill({ status: 400, headers, json: { message: "Zugangscode fehlt" } });
       if (this.closed && !rows.size)
         return route.fulfill({ status: 400, headers, json: { message: "Gerade keine neuen Listen moeglich" } });

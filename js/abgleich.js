@@ -159,7 +159,7 @@ const ZEILE = {
     if (r) p.rezepte.push(r);
   },
   p(p, id, o, t) {
-    p.ppl.push({ id, n: alsText(o.n, GRENZEN.pname), t, ...(o.x ? { x: 1 } : {}) });
+    p.ppl.push({ id, n: alsText(o.n, GRENZEN.pname), t, ...(o.x ? { x: 1 } : {}), ...(o.g ? { g: 1 } : {}) });
   },
 };
 /* Neues vom Server laden und einarbeiten */
@@ -381,7 +381,7 @@ function outbox({ liste, inhalt, gedaechtnis }) {
   if (e) {
     if (e.nt) put("mname", { n: e.n, t: e.nt }, e.nt);
     const m = inhalt.ppl[e.me];
-    if (m) put("p" + e.me, { n: m.n, x: m.x ? 1 : 0, t: m.t }, m.t);
+    if (m) put("p" + e.me, { n: m.n, x: m.x ? 1 : 0, t: m.t, ...(m.g ? { g: 1 } : {}) }, m.t);
   }
   return w;
 }
@@ -391,12 +391,12 @@ async function hochladen(l, ch) {
   const body = [];
   for (const [rid, o, t, del] of ch)
     body.push({ list_id: l.id, id: rid, data: await seal(rid, o, l), deleted: del, t });
-  const versuch = async beleg => {
+  const versuch = async (kopf = {}) => {
     const r = await anfrage(l, "on_conflict=list_id,id", {
       method: "POST",
       headers: {
         ...kopfzeilen(true, l),
-        ...(beleg ? { "x-beleg": beleg } : {}),
+        ...kopf,
         Prefer: "resolution=merge-duplicates,return=minimal",
       },
       body: JSON.stringify(body),
@@ -404,17 +404,18 @@ async function hochladen(l, ch) {
     return r.ok ? null : { status: r.status, ...warum(await r.text().catch(() => "")) };
   };
   let fehler = await versuch();
-  /* Neue Liste ohne Zugangscode: Es genügt, schon bei einer Liste dabei zu sein. Welche, erfährt der Server nur in diesem Moment.
+  /* Neue Liste ohne Zugangscode: Es genügt, schon bei einer Liste dabei zu sein, nur nicht als Gast. Welche, erfährt der Server nur in diesem Moment.
      Die erste kann dort inzwischen fehlen, deshalb notfalls noch zwei andere. */
   if (fehler && fehler.code)
     for (const e of bekannteListen(l).slice(0, 3)) {
-      fehler = await versuch((await derive(e.sec)).id);
+      fehler = await versuch({ "x-beleg": (await derive(e.sec)).id, "x-mitglied": await mitgliedNachweis(e.sec) });
       if (!fehler || !fehler.code) break;
     }
   if (fehler) throw fehler;
 }
-/* Listen dieses Geräts, die der Server schon kennt, außer l */
-const bekannteListen = l => verzeichnis.l.filter(e => !(l && e.sec === l.sec) && Object.keys(loadSY(e.k).k).length > 0);
+/* Listen dieses Geräts, die der Server schon kennt, außer l und denen, in denen man nur Gast ist */
+const bekannteListen = l =>
+  verzeichnis.l.filter(e => !istGast(e.sec) && !(l && e.sec === l.sec) && Object.keys(loadSY(e.k).k).length > 0);
 async function senden(c, w = outbox(c)) {
   for (let x = 0; x < w.length; x += SERVER.paket) {
     const ch = w.slice(x, x + SERVER.paket);
@@ -431,9 +432,10 @@ let namensfrage = false; /* Beim Beitreten wird gerade nach dem Namen gefragt: e
 function melden(inhalt, e) {
   if (namensfrage) return false;
   const m = inhalt.ppl[e.me],
-    n = meinName || "";
-  if (m && !m.x && m.n === n && m.t > now() - FRIST.gesehen) return false;
-  inhalt.ppl[e.me] = { n, t: newer(m && m.t) };
+    n = meinName || "",
+    g = istGast(e.sec);
+  if (m && !m.x && m.n === n && !m.g === !g && m.t > now() - FRIST.gesehen) return false;
+  inhalt.ppl[e.me] = { n, t: newer(m && m.t), ...(g ? { g: 1 } : {}) };
   return true;
 }
 /* Vergessenes im Wagen verschwindet nach sieben Tagen. Der Zeitstempel rückt nur um eins vor: So gewinnt jede echte

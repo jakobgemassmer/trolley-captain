@@ -171,7 +171,12 @@ function aufbereiten(j) {
       .forEach(k => {
         const p = j.ppl[k];
         if (k !== "__proto__" && alsKennung(k) && isObj(p))
-          R.ppl[k] = { n: alsText(p.n, GRENZEN.pname), t: alsZeit(p.t), ...(p.x ? { x: 1 } : {}) };
+          R.ppl[k] = {
+            n: alsText(p.n, GRENZEN.pname),
+            t: alsZeit(p.t),
+            ...(p.x ? { x: 1 } : {}),
+            ...(p.g ? { g: 1 } : {}),
+          };
       });
   if (isObj(j.gone))
     Object.keys(j.gone)
