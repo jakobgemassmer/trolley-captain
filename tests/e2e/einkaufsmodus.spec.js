@@ -123,16 +123,16 @@ test("Einkaufsmodus: groß, ohne Eingabe und Ändern, endet mit dem Einkauf", as
 test("Schnellstart über das Symbol der App", async ({ phone }) => {
   await phone.start();
   await phone.add("Milch");
-  await phone.page.goto("./?start=einkaufen");
+  await phone.gehe("./?start=einkaufen");
   await expect(phone.$("body.ek")).toBeVisible();
   await phone.has("Milch");
   expect(new URL(phone.page.url()).search).toBe("");
-  await phone.page.goto("./?start=neu");
+  await phone.gehe("./?start=neu");
   await expect(phone.$("#in")).toBeFocused();
   await expect(phone.$("body.ek")).toHaveCount(0);
   /* Noch keine Liste: ganz normal anfangen */
   await phone.page.evaluate(() => localStorage.clear());
-  await phone.page.goto("./?start=neu");
+  await phone.gehe("./?start=neu");
   await expect(phone.$("#mk")).toBeVisible();
 });
 

@@ -181,6 +181,11 @@ class Phone {
     await this.server.ruhig();
     await this.page.reload();
   }
+  async gehe(url) {
+    await this.verlauf();
+    await this.server.ruhig();
+    await this.page.goto(url);
+  }
   /* Warten, bis dieses Handy ein neues bemerkt hat. Die Meldung käme sonst irgendwann später und schlösse das Fenster mit dem QR-Code. */
   async bemerkt(neues) {
     await neues.synced();

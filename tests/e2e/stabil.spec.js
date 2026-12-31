@@ -81,7 +81,7 @@ test("Nach mehr als 30 Tagen Pause taucht Gelöschtes nicht wieder auf, Eigenes 
     gedaechtnis.cur = new Date(Date.now() - 40 * 864e5).toISOString();
     saveSY({ liste, gedaechtnis });
   });
-  await anna.page.goto("about:blank");
+  await anna.gehe("about:blank");
   server.offline = false;
   await phone.page.evaluate(() => {
     alsGeloescht(inhalt.items.find(i => i.n === "Milch"));

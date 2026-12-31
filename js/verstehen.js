@@ -33,10 +33,10 @@ const buchstaben = t =>
     .replace(/ß/g, "ss")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]|[^\p{L}\p{N},%]/gu, "");
-/* Ohne Mehrzahl-Endung */
+/* Ohne Mehrzahl-Endung. „Schokoeis“ ist keine Mehrzahl, sonst würden daraus Schokoeier. */
 function grundform(n) {
   const k = clean(n).toLowerCase();
-  return EIGENES_WORT.has(k) ? "=" + k : buchstaben(k.endsWith("ss") ? k : stem(k)) || k || n;
+  return EIGENES_WORT.has(k) ? "=" + k : buchstaben(/(?:ss|eis)$/.test(k) ? k : stem(k)) || k || n;
 }
 /* Zwei Namen mit demselben Schlüssel sind dasselbe Produkt: Apfel und Äpfel, Möhren und Karotten */
 function schluessel(n) {

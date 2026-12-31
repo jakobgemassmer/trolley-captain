@@ -2,7 +2,7 @@
    Die Wörter stehen in js/config/sprache.js. Geprüft in tests/unit/sprache.test.js.
    gesprochenLesen(text) → { l: [{n, q, o, s, alt, statt, neu}], weg: [{n, g}] }
      n Name, q Menge, o Notiz, s Name des Geschäfts, alt = vorher genannte Menge, statt = ersetzt dieses Produkt,
-     neu = der App unbekannt; weg = Gestrichenes, g = warum */
+     neu = der App unbekannt, frage = ein Wort davor passt nicht zum Produkt, siehe ansagePruefen(); weg = Gestrichenes, g = warum */
 const ZAHLWOERTER = (() => {
   const einer = "null ein zwei drei vier fünf sechs sieben acht neun".split(" "),
     z = { eins: 1, zwo: 2, zehn: 10, elf: 11, zwölf: 12, sechzehn: 16, siebzehn: 17, hundert: 100, einhundert: 100 };
@@ -17,6 +17,9 @@ const ZAHLWOERTER = (() => {
   });
   return z;
 })();
+/* Was beim Sprechen zwischen den Wörtern steht: „wir haben jetzt leider auch keine Milch“ */
+const NEBENBEI =
+  "(?: (?:gar|fast|auch|bald|schon|leider|jetzt|mal|kurz|eben|grad|gerade|schnell|noch|nochmal|ja|glaube ich|übrigens|inzwischen|überhaupt|eigentlich|wohl|wieder|uns|mir|mich|da|ich|wir))*";
 const ANSAGE_MENGE =
     "(?:\\d+(?:[.,]\\d+)?|eine[nr]?|ein)(?: ?(?:kg|g|ml|l|liter|kilo|gramm|packung(?:en)?|dosen?|flaschen?|gläser|glas|gläschen|becher|beutel|tüten?|kisten?|kästen|kasten|stück|bund))?",
   ANSAGE_NUR_MENGE = new RegExp("^(?:nur )?(" + ANSAGE_MENGE + ")$", "i"),
@@ -26,8 +29,10 @@ const ANSAGE_MENGE =
 /* Kennt die App das Wort als Produkt? Auch „Aufbackbrötchen“, das nur an seinem Ende zu erkennen ist */
 const ansageKennt = s =>
   kennt(s) || (/^[a-zäöüß]{5,}$/i.test(s) && !EIGENSCHAFTSWORT.test(s) && !!katalogGang(s)) || kauftSonst(s);
-/* Schon einmal eingetragen, auch wenn es nicht im Katalog steht */
-const kauftSonst = s => Object.values(inhalt.hist).some(h => same(h[0], s));
+/* Schon eingetragen, auch wenn es nicht im Katalog steht. Mehrere Wörter erst beim zweiten Mal, sonst bliebe Falsches für immer. */
+const kauftSonst = s =>
+  Object.values(inhalt.hist).some(h => (h[1] > 1 || !h[0].includes(" ")) && same(h[0], s)) &&
+  !s.split(" ").some(w => ansageWissen().leer.has(ansageWort(w)) || ANSAGE_EINHEIT.test(w));
 const ansageSchreiben = n => {
   let x = schreiben(n);
   /* „passierte tomaten“: Manche Tastaturen schreiben alles klein */
@@ -48,26 +53,267 @@ function ansageLaden(n) {
     k = eigen ? null : storeCat(n);
   return eigen ? eigen.name : k ? k[0] : "";
 }
-/* Ein Stück ohne Satzzeichen an bekannten Produkten trennen: „mehl milch 5 äpfel gurken“ */
+/* ---- Was gehört zum Produkt? ----
+   Vor und hinter einem Produkt steht beim Sprechen vieles, was keins ist. Die Wortlisten als Mengen, dazu alle Wörter aus dem Katalog. */
+let ansageWoerter = null;
+function ansageWissen() {
+  if (ansageWoerter && ansageWoerter.von === katalogIndex) return ansageWoerter;
+  const teile = new Set(),
+    namen = [...katalogIndex.namen, ...SPRACHE.arten];
+  namen.forEach(n =>
+    n
+      .toLowerCase()
+      .split(/[^a-zäöüßé]+/)
+      .forEach(w => w.length > 2 && teile.add(w)),
+  );
+  return (ansageWoerter = {
+    von: katalogIndex,
+    teile,
+    namen,
+    satz: new Set(SPRACHE.satz),
+    leer: new Set([...SPRACHE.fuell, ...SPRACHE.vorwort, ...SPRACHE.satz]),
+    fuell: new Set([...SPRACHE.fuell, ...SPRACHE.satz]),
+    marken: new Set(SPRACHE.marken),
+    sorten: new Set(SPRACHE.sortennamen),
+    vorsilben: new Set(SPRACHE.vorsilben),
+    paare: new Set(SPRACHE.paare),
+    eigenschaft: new RegExp(`^(?:${SPRACHE.eigenschaften.join("|")})(?:e[nrsm]?)?$`, "i"),
+  });
+}
+const ansageWort = w => w.toLowerCase().replace(/['’]/g, ""),
+  ANSAGE_EINHEIT =
+    /^(?:kilo|kg|liter|l|pfund|packung|päckchen|dose|flasche|glas|gläschen|becher|beutel|tüte|kiste|kasten|bund|netz|tafel|rolle|tube|schale|karton|sack|stange|scheibe|stück)$/i,
+  ANSAGE_ARTIKEL = /^(?:'?ne[nrm]?|'?n|eine?[nmrs]?|ein)$/i;
+/* Wörter vor dem Produkt: Mengen und Beschreibungen bleiben. „eine 2 Kilo“ wird „2 Kilo“, „Kilo“ allein „1 Kilo“. */
+function ansageVorn(w) {
+  const { leer } = ansageWissen();
+  return (
+    w
+      /* „Kinder Zahnpasta“, aber nicht „die Kinder wollen Eis“ */
+      .filter(
+        (x, i) =>
+          !leer.has(ansageWort(x)) || (x === "Kinder" && i === w.length - 1 && !leer.has(ansageWort(w[i - 1] || ""))),
+      )
+      .filter((x, i, l) => !(ANSAGE_ARTIKEL.test(x) && /^\d/.test(l[i + 1] || "")))
+      .flatMap((x, i, l) =>
+        ANSAGE_EINHEIT.test(x) && !/^[\d½¼¾]|^halbe/.test(l[i - 1] || "") && !ANSAGE_ARTIKEL.test(l[i - 1] || "")
+          ? ["1", x]
+          : [ANSAGE_ARTIKEL.test(x) && ANSAGE_EINHEIT.test(l[i + 1] || "") ? "1" : x],
+      )
+  );
+}
+/* Wörter ohne bekanntes Produkt: vorn und hinten weg, was nichts bedeutet. "" = es war gar kein Produkt gemeint */
+function ansageRest(w, hinten) {
+  const { leer, fuell, satz } = ansageWissen(),
+    s = w.findIndex(x => satz.has(ansageWort(x)));
+  /* „Brot das wir neulich hatten“: ab dem Satz ist es keine Beschreibung mehr */
+  if (hinten && s >= 0) w = w.slice(0, s);
+  let a = 0,
+    b = w.length;
+  while (a < b && (hinten ? fuell : leer).has(ansageWort(w[a]))) a++;
+  while (b > a && leer.has(ansageWort(w[b - 1]))) b--;
+  return w.slice(a, b);
+}
+/* Passt das Wort vor ein Produkt? „rote“, „Bio“, „Barilla“, „Nürnberger“ ja, „Rhodel“ nein */
+function ansagePasst(w) {
+  const { teile, marken, sorten, eigenschaft } = ansageWissen(),
+    k = ansageWort(w).replace(/[^\p{L}\p{N}%-]/gu, "");
+  return (
+    !k ||
+    /[\d%½¼¾]/.test(k) ||
+    marken.has(k) ||
+    sorten.has(k) ||
+    /* „unbehandelte“, „essreife“ */
+    /^\p{Ll}{4,}e[nrsm]?$/u.test(w) ||
+    marken.has(w.toLowerCase()) ||
+    eigenschaft.test(k) ||
+    /(?:frei|arm|reich|ig|isch|lich|bar|iert|haltig)(?:e[nrsm]?)?$/.test(k) ||
+    /^ge.+(?:t|en)(?:e[nrsm]?)?$/.test(k) ||
+    /^\p{Lu}\p{L}{3,}er$/u.test(w) ||
+    teile.has(k) ||
+    (k.length > 4 && [...teile].some(t => t.startsWith(k))) ||
+    (k.length > 3 && teile.has(k.replace(/e?[nrsm]?$/, "")))
+  );
+}
+/* So klingt ein Wort, ganz grob: „Rhodel“ und „rote“ fangen gleich an. Selbstlaute zählen nicht. */
+const ansageKlang = w =>
+  buchstaben(w)
+    .replace(/sch/g, "8")
+    .replace(/ph|[fvw]/g, "3")
+    .replace(/[aeiouyjh]/g, "")
+    .replace(/[bp]/g, "1")
+    .replace(/[dt]/g, "2")
+    .replace(/[gkqxc]/g, "4")
+    .replace(/[mn]/g, "6")
+    .replace(/[szß]/g, "8")
+    .replace(/(.)\1+/g, "$1");
+/* Wie ähnlich zwei Wörter anfangen, ab 2 ist es kein Zufall mehr */
+function ansageNah(a, b) {
+  const x = ansageKlang(a),
+    y = ansageKlang(b);
+  let i = 0;
+  while (i < x.length && x[i] === y[i]) i++;
+  return i ? 2 * i - Math.abs(x.length - y.length) / 2 : -1;
+}
+/* Sorten eines Produkts, die ähnlich klingenden zuerst: Linsen und „Rhodel“ → Rote Linsen, Grüne Linsen, Gelbe Linsen */
+function ansageSorten(kern, wort) {
+  const k = kern.toLowerCase(),
+    g = grundform(kern),
+    gang = katalogGang(kern);
+  return [
+    ...new Map(
+      ansageWissen()
+        .namen.map(n => {
+          const l = n.split(" "),
+            vorn =
+              l.length === 2 && grundform(l[1]) === g
+                ? l[0]
+                : l.length === 1 && n.length > k.length + 2 && n.toLowerCase().endsWith(k)
+                  ? n.slice(0, -k.length)
+                  : "";
+          const x = vorn && ansageNah(vorn, wort);
+          return vorn && (x > 2 || katalogGang(n) === gang) && [schluessel(n), [x, n]];
+        })
+        .filter(Boolean)
+        .reverse(),
+    ).values(),
+  ]
+    .reverse()
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 3)
+    .map(x => x[1]);
+}
+/* Name mit Wörtern davor prüfen: { n, frage }. frage = { w: das unklare Wort, l: Vorschläge, roh: so gesagt } */
+function ansagePruefen(n, kern) {
+  const roh = n;
+  /* „Rodel-Linsen“ */
+  if (!kern) {
+    /* „Rhodellinsen“ */
+    if (/^\p{L}{8,}$/u.test(n) && !ansageWissen().teile.has(n.toLowerCase())) {
+      const ende = [...katalogIndex.ex.keys()]
+          .filter(x => x.length > 3 && n.toLowerCase().endsWith(x))
+          .sort((a, b) => b.length - a.length)[0],
+        wort = ende && n.slice(0, -ende.length),
+        k = ende && ende.charAt(0).toUpperCase() + ende.slice(1),
+        l = wort && wort.length > 2 && !ansagePasst(wort) ? ansageSorten(k, wort) : [];
+      return l.length && ansageNah(l[0], wort) > 2 ? { n: k, frage: { w: wort, l, roh } } : { n };
+    }
+    const m = /^(\p{L}{3,})-(\p{L}{3,})$/u.exec(n);
+    if (!m || kennt(n) || !kennt(m[2]) || ansagePasst(m[1])) return { n };
+    n = m[1] + " " + m[2];
+    kern = m[2];
+  }
+  if (n.length <= kern.length || !n.toLowerCase().endsWith(kern.toLowerCase())) return { n };
+  const davor = n.slice(0, -kern.length).trim().split(" "),
+    fremd = davor.filter(w => !ansagePasst(w)),
+    rest = [...davor.filter(w => ansagePasst(w)), kern].join(" ");
+  if (!fremd.length) return { n };
+  /* Ein, zwei Wörter können falsch verstanden sein. Mehr gehörten zu einem Satz. */
+  return fremd.length > 2
+    ? { n: rest }
+    : { n: rest, frage: { w: fremd.join(" "), l: ansageSorten(kern, fremd.join(" ")), roh } };
+}
+/* Ein Stück ohne Satzzeichen an bekannten Produkten trennen: „mehl milch 5 äpfel gurken“. [{t, k}], k = Produkt ohne das davor,
+   unklar = vielleicht gar kein Produkt */
 function ansageStuecke(s) {
-  if (ansageKennt(parse(s).n)) return [s];
-  const w = s.replace(/\([^)]*\)/g, m => m.replace(/ /g, "\u0001")).split(" "),
+  if (ansageKennt(parse(s).n)) return [{ t: s, k: "" }];
+  const { marken, satz } = ansageWissen(),
+    { ex } = katalogIndex,
+    w = s.replace(/\([^)]*\)/g, m => m.replace(/ /g, "\u0001")).split(" "),
+    istMarke = x => marken.has(x.toLowerCase()) || marken.has(ansageWort(x)),
+    laenge = i => {
+      let n = Math.min(4, w.length - i);
+      while (n && !ansageKennt(w.slice(i, i + n).join(" "))) n--;
+      /* „butter milch“ sind zwei, „Kinder Riegel“ ist eins */
+      if (
+        n === 2 &&
+        !ex.has(
+          w
+            .slice(i, i + 2)
+            .join(" ")
+            .toLowerCase(),
+        ) &&
+        [w[i], w[i + 1]].every(x => ex.has(x.toLowerCase()))
+      )
+        return 1;
+      /* „der“, „gut“ und Ähnliches ist nie ein Produkt */
+      return n === 1 && ansageWissen().leer.has(ansageWort(w[i])) ? 0 : n;
+    },
+    /* „Berg Linsen“, „Brat Kartoffeln“: ein Wort, das die Tastatur getrennt hat. „Butter Milch“ sind zwei Produkte. */
+    getrennt = i => {
+      if (!w[i + 1] || ex.has(w[i].toLowerCase())) return "";
+      const passt = x => ansageWissen().teile.has(x.toLowerCase());
+      return [w[i], stem(w[i])].map(x => x + w[i + 1].toLowerCase()).find(passt) || "";
+    },
+    /* „Kirsch Marmelade“, „Dinkel Brötchen“, „Penne Nudeln“ */
+    gehoertZu = i => {
+      const [a, b] = [w[i], w[i + 1]].map(x => ansageWort(x || "")),
+        { leer, vorsilben, sorten, paare } = ansageWissen();
+      if (!b || leer.has(a) || !ansageKennt(b)) return false;
+      return (
+        paare.has(a + " " + b) ||
+        vorsilben.has(a) ||
+        (sorten.has(a) && katalogGang(a) === katalogGang(b)) ||
+        (GRUNDWORT.test(b) &&
+          (!ex.has(a) || /^(?:saft|eis|tee|joghurt|marmelade|sirup|suppe|kuchen|quark|pudding|mark|püree)$/.test(b)) &&
+          einProdukt(w[i], w[i + 1]))
+      );
+    },
+    /* „mittelalter Gouda“: Das erste Wort beschreibt nur, auch wenn der Katalog etwas Ähnliches kennt */
+    beschreibt = i => {
+      const { sorten, eigenschaft } = ansageWissen(),
+        a = w[i];
+      return (
+        !!w[i + 1] &&
+        !ex.has(a.toLowerCase()) &&
+        (sorten.has(ansageWort(a)) ||
+          eigenschaft.test(a) ||
+          (!kennt(a) && /^(?:\p{Ll}{4,}e[nrsm]?|\p{Lu}\p{L}{3,}er)$/u.test(a))) &&
+        ansageKennt(w[i + 1])
+      );
+    },
     l = [];
   let vor = [];
   for (let i = 0; i < w.length;) {
-    let n = Math.min(4, w.length - i);
-    while (n && !ansageKennt(w.slice(i, i + n).join(" "))) n--;
+    const ganz = getrennt(i);
+    if (ganz) {
+      l.push({ t: [...ansageVorn(vor), ganz].join(" "), k: ganz });
+      vor = [];
+      i += 2;
+      continue;
+    }
+    if (gehoertZu(i)) {
+      l.push({ t: [...ansageVorn(vor), w[i], w[i + 1]].join(" "), k: w[i] + " " + w[i + 1] });
+      vor = [];
+      i += 2;
+      continue;
+    }
+    /* „2 Barilla Tomatensoße“: Hersteller und Produkt gehören zusammen */
+    const n = beschreibt(i) || (istMarke(w[i]) && laenge(i + 1) && !istMarke(w[i + 1])) ? 0 : laenge(i);
     if (n) {
-      l.push([...vor, ...w.slice(i, i + n)].join(" "));
+      const k = w.slice(i, i + n).join(" "),
+        /* „Bananen für Oma Pralinen“ */
+        fuer = /^(?:für|fürs)$/i.test(vor[0]) && vor.length < 4;
+      l.push({ t: [...(fuer ? vor : ansageVorn(vor)), k].join(" "), k });
       vor = [];
       i += n;
-    } else if (w[i][0] === "(" && l.length && !vor.length) l[l.length - 1] += " " + w[i++];
+    } else if (w[i][0] === "(" && l.length && !vor.length) l[l.length - 1].t += " " + w[i++];
     else vor.push(w[i++]);
   }
-  const rest = vor.join(" ");
-  if (rest && (!l.length || ANSAGE_NUR_MENGE.test(rest))) l.push(rest);
-  else if (rest) l[l.length - 1] += " " + rest;
-  return l.map(x => x.replace(/\u0001/g, " "));
+  const menge = vor.length && !/^(?:am|in|im|zum)$/i.test(vor[0]) && ansageVorn(vor).join(" ");
+  if (menge && ANSAGE_NUR_MENGE.test(menge)) l.push({ t: menge, k: "" });
+  else if (vor.length && l.length) {
+    const rest = ansageRest(vor, true).join(" ");
+    if (rest) l[l.length - 1].t += " " + rest;
+  } else if (vor.length) {
+    const rest = ansageRest(vor),
+      bis = rest.findIndex(x => /^(?:für|fürs|zum|zur|mit|ohne|gegen|aus|von|vom)$/i.test(x)),
+      name = rest.slice(0, bis < 0 ? rest.length : bis);
+    /* „der Kühlschrank ist kaputt“ ist ein Satz, „Geburtstagskarte für Oma“ ein Produkt */
+    if (name.length && !vor.slice(0, bis < 0 ? vor.length : vor.indexOf(rest[bis])).some(x => satz.has(ansageWort(x))))
+      l.push({ t: ansageVorn(name).concat(rest.slice(name.length)).join(" "), k: "", unklar: name.length > 3 });
+  }
+  return l.map(x => ({ ...x, t: x.t.replace(/\u0001/g, " "), k: x.k.replace(/\u0001/g, " ") }));
 }
 /* Alle Muster aus den Wortlisten. Erst beim ersten Ansagen gebaut: Sehr alte Browser kennen (?<!…) nicht, der Rest der App läuft dort
    trotzdem. */
@@ -77,6 +323,8 @@ function ansageMuster() {
   /* Wortliste als Muster, Längeres zuerst */
   const L = {};
   Object.keys(SPRACHE).forEach(k => {
+    if (["satz", "vorwort", "marken", "eigenschaften", "sortennamen", "vorsilben", "paare", "arten"].includes(k))
+      return;
     L[k] =
       "(?:" +
       [...SPRACHE[k]]
@@ -115,12 +363,30 @@ function ansageMuster() {
     ),
     mal: wort("(\\d+) ?(?:mal|x)"),
     einmal: wort("einmal"),
+    /* „kurz nach ne Packung“ */
+    neEinheit:
+      /(^|[\s,.;])'?(ne|nen|n|en) (?=(?:kilo|liter|pfund|packung|päckchen|dose|flasche|glas|becher|beutel|tüte|kiste|kasten|bund|netz|tafel|rolle|halbe[ns]?|große[ns]?|kleine[ns]?)(?![a-zäöüß]))/gi,
     ne: /(^|[,.;]| und| noch| dann| brauchen?| auch) (?:'?ne|'?nen|'?n) (?=\S+ \S|[^\s,.;]{4,})(?!lieber|besser|doch|kein|ich mein|\d)/gi,
     nicht: wort(`(?:doch )?(?:ja )?${L.nicht}(?: genug| mehr)?`),
     phrasen: wort(`(?!${korrektur}${WORT_ENDE})${L.phrasen}${klein}(?! +(?:nicht|doch|schon|keine?n?)${WORT_ENDE})`),
-    /* „aber keine Milch“, „Milch ist alle“: wird gebraucht */
+    still: wort(L.still),
+    /* „ich schaue mal kurz nach“, „lass mich mal gucken“ */
+    einVorZahl: new RegExp(WORT_VORN + "ein(?:e[nmrs]?)? (?=\\d)", "gi"),
+    zahlBisZahl: new RegExp("(?<![\\d,.])(\\d) (?:(?:oder|bis) )?(\\d)(?= [^\\s\\d])", "g"),
+    schauen: wort(
+      `(?:(?:ich|wir|lass(?: mich| uns)?|muss|müssen|geh|gehe)${NEBENBEI} )?(?:schaue?n?|gucke?n?|kucke?n?|sehe?n?)${NEBENBEI}(?: nach)?|(?:ich|wir) (?:muss|müssen|gehe?n?)${NEBENBEI} (?:nachschauen|nachgucken|nachsehen|nach)`,
+    ),
+    /* „Milch haben wir nicht mehr“, „Milch fehlt“, „aber keine Milch“, „wir haben jetzt keine Milch“, „Milch ist alle“: wird gebraucht */
+    fehlt: wort(
+      `hab(?:en|e)? (?:wir|ich)${NEBENBEI} (?:keine?[nrs]?|nichts?) mehr|(?:fehlt|fehlen)(?: uns| mir| noch| auch)*|(?:ist|sind)${NEBENBEI} (?:ausgegangen|nicht mehr da|keine?[nrs]? mehr da)|(?<!(?:wir|ich) )auch (?:nicht|keine?[nrs]?) mehr`,
+    ),
     alle: wort(
-      `(?:aber|(?:wir|ich) hab(?:en|e)?)(?: gar| fast| auch)? keine?n?(?= )|(?:ist|sind|wird|werden)(?: auch| fast| bald| schon| leider)* ${L.alle}`,
+      `(?:aber|(?:(?:wir|ich) )?hab(?:en|e)?(?: wir| ich)?)${NEBENBEI} keine?n?(?= )|(?:ist|sind|wird|werden)${NEBENBEI} ${L.alle}`,
+    ),
+    /* „keinen Joghurt mehr“ wird gebraucht, „brauchen keinen Joghurt mehr“ nicht */
+    keinMehr: new RegExp(
+      "(?<![a-zäöüß])(?<!(?:brauch\\w*|woll\\w*|kauf\\w*|hol\\w*|nimm|nehm\\w*|nein|nee|ne|doch|lieber|möcht\\w*|will)(?: ich| wir| aber| doch| auch)*,? )keine?n? ((?:[^\\s,.;]+ ){0,2}?[^\\s,.;]+) mehr(?: da)?(?![a-zäöüß])",
+      "gi",
     ),
     haben: wort("(?:wir|ich) hab(?:en|e)? (?:noch|schon|ja noch)(?= [^\\s,.;])"),
     sorten: new RegExp(`([a-zäöüß]{3,}) (${sorte} (?:und|oder) ${sorte})${dahinter}`, "gi"),
@@ -141,13 +407,22 @@ function ansageZerlegen(text, M) {
       .replace(M.zahlen, m => String(ZAHLWOERTER[m.toLowerCase().replace(/ ?mal$/, "")]))
       .replace(M.mal, "$1")
       .replace(M.einmal, "")
+      .replace(M.still, " ")
+      .replace(/ +/g, " ")
+      .replace(M.neEinheit, "$1eine ")
       .replace(M.ne, "$1 eine ")
+      .replace(M.einVorZahl, "")
+      /* „2 oder 3 Zitronen“, „zwei drei Zitronen“: lieber eine mehr */
+      .replace(M.zahlBisZahl, (m, a, b) => (b - a > 0 && b - a < 3 ? b : m))
       /* „Schwarzbrot nicht Weißbrot“ */
       .replace(/(^ |[,.;] ?)(?!doch |aber |ja |bitte )(\S+) nicht (\S+)(?=\s*(?:[,.;]|$))/gi, "$1$2, kein $3")
       /* „Eier haben wir noch“, „Eier brauchen wir nicht“: vor den Wendungen, weil sie sich überschneiden */
+      .replace(M.fehlt, ",")
+      .replace(M.schauen, ",")
+      .replace(M.alle, ",")
+      .replace(M.keinMehr, ", $1,")
       .replace(M.nicht, "\u0003,")
       .replace(M.phrasen, ",")
-      .replace(M.alle, ",")
       .replace(M.haben, ", \u0005")
       .replace(M.sorten, "$1 ($2)")
       .replace(M.sorteEine, "$1 ($2)")
@@ -215,16 +490,22 @@ function gesprochenLesen(text) {
     if (zuletzt.q) mengeSetzen(zuletzt, neu);
     else zuletzt.q = neu;
   };
-  const eintragen = (t, wofuer, ort, dazu, erstes) => {
+  const eintragen = ({ t, k, unklar }, wofuer, ort, dazu, erstes) => {
     const m = M.wofuerHinter.exec(t) || (wofuer && [0, t, wofuer]),
       roh = (m ? m[1] : t).replace(/ (\d+) stück$/i, " $1"),
       ohneEin = roh.replace(/^(?:eine[nr]?|ein) (?!paar)(?=\S+$)/i, ""),
       p = parse(ohneEin),
-      n = ansageSchreiben(p.n),
+      geprueft = ansagePruefen(p.n, k),
+      n = ansageSchreiben(geprueft.n),
       o = notizen(p.o, m && m[2]),
       x = l[suche(n)];
     /* „eine Gurke“ steht als „Gurken“ da, dann muss die Eins dazu */
-    if (ohneEin !== roh && !p.q && n.toLowerCase() !== p.n.toLowerCase()) p.q = "1";
+    if (ohneEin !== roh && !p.q && n.toLowerCase() !== geprueft.n.toLowerCase()) p.q = "1";
+    if (!n) return;
+    if (unklar) {
+      weg.push({ n, g: "wohl kein Produkt" });
+      return;
+    }
     if (x) {
       if (dazu && !nein && !lieber && !doch) x.q = ansageDazu(x.q, p.q);
       else if (p.q) mengeSetzen(x, p.q);
@@ -232,7 +513,28 @@ function gesprochenLesen(text) {
       zuletzt = x;
       return;
     }
-    const neu = { n, q: p.q, o, s: ort || laden, neu: !ansageKennt(p.n) && !katalogGang(p.n) };
+    const neu = {
+      n,
+      q: p.q,
+      o,
+      s: ort || laden,
+      neu: !ansageKennt(geprueft.n) && !katalogGang(geprueft.n),
+    };
+    if (geprueft.frage) neu.frage = geprueft.frage;
+    /* „Zwibeln“: nicht einfach ändern, sondern fragen */
+    const aehnlich = neu.neu && tippfehler(n);
+    if (aehnlich) neu.frage = { w: n, l: [aehnlich], roh: n };
+    /* Erst nur „Tomatensoße“, dann „2 Barilla Tomatensoße“, oder erst „Rhodel Linsen“, dann „rote Linsen“: Das Genauere gilt */
+    const vorher = l.findIndex(
+      y =>
+        (y.frage && y.frage.l.some(z => same(z, n))) ||
+        (k && !y.q && same(y.n, k) && ansageWissen().marken.has(ansageWort(geprueft.n.split(" ")[0]))),
+    );
+    if (vorher >= 0 && (l[vorher].frage || (!nein && !lieber))) {
+      neu.q = neu.q || l[vorher].q;
+      l[vorher] = zuletzt = neu;
+      return;
+    }
     if ((nein || lieber) && zuletzt && erstes) {
       neu.statt = zuletzt.n;
       weg.push({ n: zuletzt.n, g: "ersetzt durch " + n });
@@ -297,12 +599,18 @@ function gesprochenLesen(text) {
       zuletzt.o = notizen(zuletzt.o, s.replace(/^(?:aber |und zwar )?(?:(?:de[nr]|die|das) (?=ohne|mit|am))?/i, ""));
       continue;
     }
-    ansageStuecke(s).forEach((t, nr, alle) => {
-      const menge = ANSAGE_NUR_MENGE.exec(t);
+    ansageStuecke(s).forEach((x, nr, alle) => {
+      const { t } = x,
+        menge = ANSAGE_NUR_MENGE.exec(t),
+        fuer = nr && M.wofuerVor.exec(t);
+      if (fuer && fuer[2] === x.k) {
+        eintragen({ ...x, t: x.k }, fuer[1], ort.nur, dazu, false);
+        return fertig();
+      }
       if (kein ? nr === 0 : letztesWeg && nr === alle.length - 1)
         streichen(parse(t).n, kein ? "doch nicht" : "haben wir noch");
       else if (menge) nurMenge(menge[1]);
-      else eintragen(t, nr ? "" : wofuer, ort.nur, dazu, nr === 0);
+      else eintragen(x, nr ? "" : wofuer, ort.nur, dazu, nr === 0);
       fertig();
     });
   }

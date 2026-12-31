@@ -166,5 +166,55 @@
   { "satz": "Brot, das reicht nicht", "soll": "Brot" },
   { "satz": "6 Eier, 2 Liter Milch, insgesamt 8 Eier", "soll": "8 Eier · 2 l Milch" },
   { "satz": "Nudeln, streiche die Nudeln, Reis", "soll": "Reis" },
-  { "satz": "Butter. Käse. Zwei Paprika.", "soll": "Butter · Käse · 2 Paprika" }
+  { "satz": "Butter. Käse. Zwei Paprika.", "soll": "Butter · Käse · 2 Paprika" },
+  {
+    "satz": "Also wir haben keinen Joghurt mehr, dann brauchen wir einen Liter Milch, wir brauchen eine 2 Kilo Kartoffeln, Bananen, Äpfel, ich schaue mal kurz nach, eine Packung auf jeden Fall rote Linsen, Tomatenmark, 2 Haferflocken, Gurken",
+    "soll": "Joghurt · 1 l Milch · 2 kg Kartoffeln · Bananen · Äpfel · 1 Pck. Rote Linsen · Tomatenmark · 2 Haferflocken · Gurken"
+  },
+  {
+    "satz": "wir haben keinen joghurt mehr ein liter milch brauchen eine 2 kilo kartoffeln bananen äpfel ich schaue mal kurz nach ne packung auf jeden fall rote linsen tomatenmark 2 haferflocken gurken",
+    "soll": "Joghurt · 1 l Milch · 2 kg Kartoffeln · Bananen · Äpfel · 1 Pck. Rote Linsen · Tomatenmark · 2 Haferflocken · Gurken"
+  },
+  {
+    "satz": "2 Eier auf jeden Fall Zitronen Bananen Äpfel Kilo Kartoffeln 2 Kilo Kartoffeln danach Kaki Blaubeeren 3 Packungen Haferflocken 2 Liter Hafermilch in Essig kurz nach tomatensoßen 2 Barilla Tomatensoße Pesto Rhodel Linsen",
+    "soll": "2 Eier · Zitronen · Bananen · Äpfel · 2 kg Kartoffeln · Kaki · Blaubeeren · 3 Pck. Haferflocken · 2 l Hafermilch · Essig · 2 Barilla Tomatensoße · Pesto · Linsen"
+  },
+  { "satz": "Liter Milch und Kilo Kartoffeln", "soll": "1 l Milch · 1 kg Kartoffeln" },
+  { "satz": "Wir haben jetzt keinen Joghurt mehr", "soll": "Joghurt" },
+  { "satz": "Joghurt haben wir keinen mehr", "soll": "Joghurt" },
+  { "satz": "Brot, Milch, nein wir brauchen keine Milch mehr", "soll": "Brot" },
+  {
+    "satz": "also ich geh mal kurz in die küche und schau nach ja wir brauchen noch butter und eier sind auch alle und dann noch nudeln",
+    "soll": "Butter · Eier · Nudeln"
+  },
+  { "satz": "Warte mal kurz ich guck mal im Kühlschrank Milch ist noch da aber Butter fehlt", "soll": "Butter" },
+  {
+    "satz": "Moment ich muss mal eben nachgucken, okay, Käse haben wir keinen mehr, Wurst auch nicht mehr",
+    "soll": "Käse · Wurst"
+  },
+  { "satz": "Vielleicht noch 2 oder 3 Zitronen und eine Handvoll Nüsse", "soll": "3 Zitronen · 1 Handvoll Nüsse" },
+  { "satz": "Klopapier ist fast leer, Spüli ist noch genug da", "soll": "Klopapier" },
+  { "satz": "Mein Freund kommt morgen, also Bier und Chips", "soll": "Bier · Chips" },
+  { "satz": "der Kühlschrank ist leider auch kaputt, Milch", "soll": "Milch" },
+  {
+    "satz": "Bio Bananen, fettarme Milch, Allgäuer Bergkäse, scharfer Senf",
+    "soll": "Bio Bananen · Fettarme Milch · Allgäuer Bergkäse · Scharfer Senf"
+  },
+  {
+    "satz": "Dallmayr Kaffee, Müller Milch, Weihenstephan Butter",
+    "soll": "Dallmayr Kaffee · Müller Milch · Weihenstephan Butter"
+  },
+  {
+    "satz": "Berg Linsen, Hacke Fleisch, Dinkel Brötchen, Kirsch Marmelade, Schoko Eis",
+    "soll": "Berglinsen · Hackfleisch · Dinkel Brötchen · Kirsch Marmelade · Schoko Eis"
+  },
+  { "satz": "brot butter milch käse", "soll": "Brot · Butter · Milch · Käse" },
+  {
+    "satz": "mittelalter Gouda, Boskop Äpfel, unbehandelte Zitronen",
+    "soll": "Mittelalter Gouda · Boskop Äpfel · Unbehandelte Zitronen"
+  },
+  {
+    "satz": "drei Kisten Bier zwei Kisten Wasser und Flasche Sekt",
+    "soll": "3 Kisten Bier · 2 Kisten Wasser · 1 Flasche Sekt"
+  }
 ]

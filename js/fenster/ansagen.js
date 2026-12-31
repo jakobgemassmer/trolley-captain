@@ -36,11 +36,47 @@ function ansageAuswerten() {
   const eintrag = p => {
     const s = p.s && inhalt.stores.find(z => z.name === p.s);
     /* Ein Geschäft, das es in der Liste nicht gibt, bleibt als Notiz stehen */
+    if (p.frage) p.frage.nur = p.n;
     return { ...p, s: s ? s.id : inhalt.sel, o: notizen(p.o, p.s && !s ? "von " + p.s : ""), on: true };
   };
   ansage = [...x.l.map(eintrag), ...x.weg.map(p => ({ ...eintrag({ n: p.n, q: "", o: "" }), g: p.g, on: false }))];
-  if (x.l.length === 1 && !x.weg.length) return ansageEintragen();
+  /* Wo die App nachfragt, steht oben */
+  ansage.sort((a, b) => !!b.frage - !!a.frage);
+  if (x.l.length === 1 && !x.weg.length && !x.l[0].frage) return ansageEintragen();
   weiter(ansageSheet, ansagenSheet);
+}
+/* „Rhodel“ passt nicht zu Linsen: Vorschläge, nur Linsen, doch so wie gesagt, oder selbst schreiben */
+function ansageFrage(p, x) {
+  const { w, l, roh, nur, eigen } = p.frage,
+    wahl = [...new Set([...l, ...(eigen ? [eigen] : []), nur, ansageSchreiben(roh)])],
+    text = w === roh ? `„${roh}“ kennt die App nicht. Was meinst du?` : `„${w}“ passt nicht zu ${nur}. Was meinst du?`;
+  return `<div class="asf" role="radiogroup" aria-label="${esc(text)}"><p>${esc(text)}</p><div class="chips">${wahl
+    .map(
+      n =>
+        `<button class="chip${n === p.n ? " on" : ""}" role="radio" aria-checked="${n === p.n}" data-asw="${x}" data-n="${esc(n)}">${esc(n === nur && w !== roh ? "Nur " + n : n)}</button>`,
+    )
+    .join("")}<button class="chip" data-asn="${x}">Etwas anderes</button></div></div>`;
+}
+/* Neu zeichnen, ohne dass die Liste springt */
+function ansageAuffrischen(ziel) {
+  const o = $("sh").scrollTop;
+  ansageSheet();
+  $("sh").scrollTop = o;
+  const b = ziel && $("sh").querySelector(ziel);
+  if (b) b.focus({ preventScroll: true });
+}
+function ansageEigenes() {
+  const f = $("asi"),
+    x = Number(f.dataset.x),
+    p = ansage[x],
+    e = eingabeLesen(f.value)[0];
+  if (e && e.n) {
+    p.n = p.frage.eigen = e.n;
+    if (e.q) p.q = e.q;
+    p.neu = false;
+    p.on = true;
+  }
+  ansageAuffrischen(`[data-asg="${x}"]`);
 }
 /* Prüfen, was die App verstanden hat. Gestrichenes steht abgewählt am Ende. */
 function ansageSheet() {
@@ -55,7 +91,7 @@ function ansageSheet() {
         !p.g && stehtDa(p.n, p.s) && "steht schon auf der Liste",
         p.neu && "neu",
       ].filter(Boolean);
-      return `<button class="lr sel${p.on ? " on" : ""}" data-asg="${x}" role="checkbox" aria-checked="${p.on}"><span class="ck"></span><span class="lt"><b>${p.g ? `<s>${esc(p.n)}</s>` : esc(p.n)}</b>${info.length ? `<small>${esc(info.join(" · "))}</small>` : ""}</span>${p.q ? `<span class="pq">${esc(p.q)}</span>` : ""}</button>`;
+      return `<button class="lr sel${p.on ? " on" : ""}" data-asg="${x}" role="checkbox" aria-checked="${p.on}"><span class="ck"></span><span class="lt"><b>${p.g ? `<s>${esc(p.n)}</s>` : esc(p.n)}</b>${info.length ? `<small>${esc(info.join(" · "))}</small>` : ""}</span>${p.q ? `<span class="pq">${esc(p.q)}</span>` : ""}</button>${p.frage ? ansageFrage(p, x) : ""}`;
     };
   sheet(`<h2>Stimmt das so?</h2>${ansage.map(zeile).join("")}<button class="fin" id="ang"></button>`);
   ansageZaehlen();
@@ -85,5 +121,18 @@ Object.assign(TIPP, {
     b.setAttribute("aria-checked", p.on);
     ansageZaehlen();
   },
+  ".asw"(x, b) {
+    const p = ansage[x];
+    p.n = b.dataset.n;
+    p.neu = false;
+    p.on = true;
+    ansageAuffrischen(`[data-asw="${x}"].on`);
+  },
+  ".asn"(x, b) {
+    b.outerHTML = `<input class="fi" id="asi" data-x="${x}" aria-label="Was meinst du?" placeholder="Zum Beispiel ${esc(ansage[x].frage.l[0] || ansage[x].n)}" maxlength="${GRENZEN.name}" autocomplete="off" enterkeyhint="done">`;
+    $("asi").onblur = () => $("asi") && ansageEigenes();
+    $("asi").focus();
+  },
   ang: ansageEintragen,
 });
+EINGABE.asi = () => $("asi").blur();

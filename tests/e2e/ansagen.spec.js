@@ -40,8 +40,7 @@ test("Einkauf ansagen: prüfen, abwählen, in die Geschäfte eintragen, rückgä
 
 test("Ein einzelnes Produkt kommt gleich auf die Liste, der Hinweis nur einmal", async ({ phone }) => {
   await phone.start();
-  await phone.verlauf();
-  await phone.page.goto("./?start=ansagen");
+  await phone.gehe("./?start=ansagen");
   await expect(phone.$("#anh")).toBeVisible();
   await phone.$("#ant").fill("Ich brauche noch zwei Packungen Reis");
   await phone.$("#anl").click();
@@ -54,4 +53,43 @@ test("Ein einzelnes Produkt kommt gleich auf die Liste, der Hinweis nur einmal",
   await phone.$("#ant").fill("Butter bei Aldi, nein doch nicht");
   await phone.$("#anl").click();
   await expect(phone.$("#ang")).toBeDisabled();
+});
+
+test("Passt ein Wort nicht zum Produkt, fragt die App nach", async ({ phone }) => {
+  await phone.start();
+  await phone.$("#mic").click();
+  await phone.$("#ant").fill("Milch, ich schaue mal kurz nach, Rhodel Linsen und Fahrrad Butter");
+  await phone.$("#anl").click();
+  const frage = phone.$("#sh .asf");
+  await expect(frage).toHaveCount(2);
+  await expect(frage.first()).toContainText("„Rhodel“ passt nicht zu Linsen");
+  await expect(frage.first().locator(".on")).toHaveText("Nur Linsen");
+  await frage.first().getByRole("radio", { name: "Rote Linsen" }).click();
+  await expect(frage.first().locator(".on")).toHaveText("Rote Linsen");
+  /* Selbst schreiben */
+  await frage.last().getByText("Etwas anderes").click();
+  await phone.$("#asi").fill("2 Kräuterbutter");
+  await phone.$("#asi").press("Enter");
+  await expect(frage.last().locator(".on")).toHaveText("Kräuterbutter");
+  await expect(phone.$("#ang")).toHaveText("3 Produkte auf die Liste");
+  /* Die Überschrift klebt beim Scrollen ganz oben */
+  const oben = await phone.page.evaluate(() => {
+    $("sh").style.maxHeight = "300px";
+    $("sh").scrollTop = 120;
+    return document.querySelector(".ko").getBoundingClientRect().top - $("sh").getBoundingClientRect().top;
+  });
+  expect(Math.abs(oben)).toBeLessThan(1);
+  await phone.$("#ang").click();
+  await phone.closed();
+  await phone.has("Milch", "Rote Linsen", "Kräuterbutter|2");
+});
+test("Eine einzelne Ansage mit Nachfrage kommt nicht ungefragt auf die Liste", async ({ phone }) => {
+  await phone.start();
+  await phone.$("#mic").click();
+  await phone.$("#ant").fill("Rhodel Linsen");
+  await phone.$("#anl").click();
+  await expect(phone.$("#sh .asf")).toBeVisible();
+  await phone.$("#ang").click();
+  await phone.closed();
+  await phone.has("Linsen");
 });

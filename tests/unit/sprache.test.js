@@ -44,6 +44,35 @@ test("Was sich geändert hat, steht für die Prüfliste dabei", () => {
     { n: "Brot", g: "doch nicht" },
   ]);
 });
+test("Was nicht zum Produkt passt, wird nachgefragt", () => {
+  const frage = t =>
+    lesen(t).l.map(p => [p.n, p.q, p.frage && p.frage.w, p.frage && p.frage.l[0], p.frage && p.frage.roh]);
+  assert.deepEqual(frage("2 Packungen Rhodel Linsen"), [
+    ["Linsen", "2 Pck.", "Rhodel", "Rote Linsen", "Rhodel Linsen"],
+  ]);
+  assert.deepEqual(frage("Rodel-Linsen"), [["Linsen", "", "Rodel", "Rote Linsen", "Rodel-Linsen"]]);
+  assert.deepEqual(frage("rhodellinsen")[0].slice(0, 4), ["Linsen", "", "rhodel", "Rote Linsen"]);
+  assert.deepEqual(frage("Kokus Milch")[0].slice(0, 4), ["Milch", "", "Kokus", "Kokosmilch"]);
+  assert.deepEqual(frage("Zwibeln")[0].slice(0, 4), ["Zwibeln", "", "Zwibeln", "Zwiebeln"]);
+  /* Sagt man es danach richtig, erledigt sich die Frage */
+  assert.deepEqual(
+    frage("Rhodel Linsen, Milch, nein rote Linsen").map(x => [x[0], !!x[2]]),
+    [
+      ["Rote Linsen", false],
+      ["Milch", false],
+    ],
+  );
+});
+test("Jedes Produkt aus dem Katalog kommt ohne Nachfrage durch", () => {
+  const falsch = ctx.K.produkte
+    .map(p => p[0])
+    .filter(n => !/\d|\./.test(n))
+    .filter(n => {
+      const x = lesen(n);
+      return x.l.length !== 1 || x.l[0].frage || x.weg.length;
+    });
+  assert.deepEqual(falsch, []);
+});
 test("Lange und unsinnige Texte bringen die App nicht aus dem Tritt", () => {
   for (const t of [
     "",
