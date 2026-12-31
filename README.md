@@ -10,7 +10,7 @@ Gemeinsame Einkaufslisten fürs Handy, sortiert nach Kategorien, ohne Konto. Än
 - **Mehrere Listen und Geschäfte:** Jede Liste lässt sich einzeln teilen, jedes Geschäft hat passende Kategorien.
 - **Einkaufsmodus:** Große Schrift, und der Bildschirm bleibt an.
 - **Mitdenken:** Die App schlägt vor, was bald wieder fehlt, und sortiert die Kategorien nach deinem Laufweg.
-- **Teilen per QR-Code oder Link**
+- **Teilen per QR-Code oder Link:** Als Mitglied mit allen Rechten oder als Gast, etwa für die Urlaubsgruppe. Gäste tragen ein und haken ab, können aber niemanden einladen und keine eigenen Listen anlegen.
 - **Umzug und Sicherung:** Alle Listen auf ein neues Handy mitnehmen oder verschlüsselt als Datei sichern.
 
 ## Technik
