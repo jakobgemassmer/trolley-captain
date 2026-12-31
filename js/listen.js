@@ -426,7 +426,7 @@ async function renew() {
     d = await derive(sec),
     k = uid() + uid(),
     c = {
-      liste: { sec, k, id: d.id, key: d.key, beleg: l.id },
+      liste: { sec, k, id: d.id, key: d.key },
       inhalt: copyStores(inhalt, inhalt.items),
       gedaechtnis: newSY(),
     };

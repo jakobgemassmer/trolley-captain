@@ -117,7 +117,7 @@ async function restUebernehmen() {
   if (!r) return closeSheet();
   if (!ziel && verzeichnis.l.length >= GRENZEN.lists)
     return toast("Höchstens " + GRENZEN.lists + " Listen. Verlasse erst eine andere.", LANG);
-  if (!ziel && !DEMO && !zugangscode()) return codeSheet(restUebernehmen);
+  if (!ziel && !darfAnlegen()) return codeSheet(restUebernehmen);
   const alt = restInhalt(r);
   closeSheet();
   if (!ziel) {

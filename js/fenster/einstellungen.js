@@ -93,7 +93,7 @@ function privacySheet() {
       ) +
       t(
         "Zugangscode",
-        "Neue Listen lassen sich nur mit einem Zugangscode anlegen. Er bleibt auf deinem Gerät gespeichert. Beim Eingeben und beim Hochladen schickt die App ihn mit, und die Datenbank prüft ihn. Mit welchem Code eine Liste angelegt wurde, speichert sie nicht.",
+        "Neue Listen kann anlegen, wer schon bei einer Liste dabei ist oder einen Zugangscode hat. Der Code bleibt auf deinem Gerät gespeichert. Beim Eingeben und beim Hochladen schickt die App ihn mit, und die Datenbank prüft ihn. Ohne Code nennt die App beim Anlegen die technische Kennung einer deiner anderen Listen. Mit welchem Code oder welcher Liste eine neue angelegt wurde, speichert die Datenbank nicht.",
       ) +
       t(
         "Ansagen",

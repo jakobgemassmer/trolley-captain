@@ -39,7 +39,11 @@ test("Link mit Zugangscode schaltet frei, ein falscher nicht", async ({ phone, n
   await expect(b.$("#ts")).toContainText("gilt nicht");
   expect(await b.page.evaluate(() => location.hash)).toBe("");
 });
-test("Eingeladene brauchen keinen Code: mitmachen, Zugang erneuern und umziehen", async ({ phone, newPhone }) => {
+test("Eingeladene brauchen keinen Code: mitmachen, erneuern, umziehen und eigene Listen anlegen", async ({
+  phone,
+  newPhone,
+  server,
+}) => {
   await phone.start();
   await phone.add("Milch");
   await phone.synced();
@@ -56,13 +60,43 @@ test("Eingeladene brauchen keinen Code: mitmachen, Zugang erneuern und umziehen"
   await expect.poll(() => gast.secret()).not.toBe(alt);
   await gast.synced();
   await gast.has("Milch", "Brot");
-  /* Eine eigene Liste geht nur mit Code */
+  /* Eigene Liste, die wirklich auf dem Server ankommt und sich wieder teilen lässt */
+  const vorher = server.lists.size;
   await gast.$("#ln").click();
   await gast.$("#nl").click();
+  await gast.$("#nln").fill("WG");
+  await gast.$("#nlk").click();
+  await expect(gast.$("#lnt")).toContainText("WG");
+  await gast.closed();
+  await gast.add("Salz");
+  await gast.synced();
+  expect(server.lists.size).toBe(vorher + 1);
+  const cleo = await newPhone();
+  cleo.ohneCode = true;
+  await cleo.open("#secret=" + (await gast.secret()));
+  await cleo.name("Cleo");
+  await cleo.has("Salz");
+});
+test("Ohne jede Liste braucht es wieder einen Code, und eine erfundene Liste zählt nicht", async ({
+  phone,
+  newPhone,
+}) => {
+  await phone.start();
+  await phone.synced();
+  const gast = await newPhone();
+  gast.ohneCode = true;
+  await gast.open("#secret=" + (await phone.secret()));
+  await gast.name("Ben");
+  await gast.synced();
+  await gast.page.evaluate(() => leaveList());
+  await gast.$("#mk").click();
   await expect(gast.$("#zc")).toBeVisible();
-  await gast.$("#zc").fill(CODE);
-  await gast.$("#zck").click();
-  await expect(gast.$("#nln")).toBeVisible();
+  const fremd = await newPhone();
+  fremd.ohneCode = true;
+  await fremd.open("#secret=" + "Q".repeat(43));
+  await fremd.name("Eve");
+  await expect(fremd.$("#sb2")).toContainText("Zugangscode fehlt");
+  expect(await fremd.page.evaluate(() => darfAnlegen())).toBe(false);
 });
 test("Der Umzug nimmt den Zugangscode mit", async ({ phone, newPhone }) => {
   await phone.start();

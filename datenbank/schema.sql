@@ -51,7 +51,7 @@ alter table public.neue_listen enable row level security;
 revoke all on public.neue_listen from anon,authenticated;
 
 /* ---- Zugangscodes ----
-   Eine neue Liste anlegen darf nur, wer einen Zugangscode hat. Bestehende Listen brauchen keinen: Wer eingeladen ist, macht einfach mit.
+   Eine neue Liste anlegen darf nur, wer schon bei einer Liste dabei ist oder einen Zugangscode hat. Zum Mitmachen genügt die Einladung.
    Hier liegt nur der Hash eines Codes, der Code selbst steht nirgends. Codes gelten, bis man ihre Zeile löscht.
    Die Funktionen code_anlegen() und demo_link() ruft man im SQL-Editor auf, die App kann es nicht. */
 create table if not exists public.zugangscodes(hash text primary key,notiz text not null default '',angelegt timestamptz not null default now());
@@ -69,8 +69,8 @@ $$;
 create or replace function public.code_gueltig(code text) returns boolean language sql stable security definer set search_path='' as $$
   select exists(select 1 from public.zugangscodes z where z.hash=public.code_hash(code))
 $$;
-/* Kopf x-code = Zugangscode. Oder x-beleg = Kennung einer bestehenden Liste: „Zugang erneuern“ und der Umzug auf ein neues Gerät legen
-   auch eine neue an, und das sollen Eingeladene ohne Code können. Kennungen sind geheim, raten lassen sie sich nicht. */
+/* Kopf x-code = Zugangscode. Oder x-beleg = Kennung einer bestehenden Liste: Wer schon dabei ist, braucht keinen Code, auch nicht für
+   „Zugang erneuern“ und den Umzug auf ein neues Gerät, die ebenfalls eine neue anlegen. Kennungen sind geheim, raten lassen sie sich nicht. */
 create or replace function public.darf_anlegen() returns boolean language plpgsql stable security definer set search_path='' as $$
 declare kopf json:=nullif(current_setting('request.headers',true),'')::json;
 begin

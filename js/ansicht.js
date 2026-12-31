@@ -27,7 +27,7 @@ function toastOff() {
 /* Stand des Abgleichs: Wolke = alles angekommen, Wolke mit rotem X = nicht. Tippen erklärt es. */
 const NETZ_TEXT = {
   neu: "Gerade lassen sich keine neuen Listen speichern. Die App versucht es weiter, bis dahin liegt alles auf diesem Gerät.",
-  code: "Neue Listen speichert der Server nur mit einem Zugangscode. Bis dahin liegt alles auf diesem Gerät.",
+  code: "Für deine erste Liste brauchst du einen Zugangscode oder eine Einladung. Bis dahin liegt alles auf diesem Gerät.",
   full: "Die Liste ist voll. Leere erledigte Produkte, dann geht es weiter.",
   ok: "Alles gespeichert und für alle aktuell",
   off: "Keine Verbindung. Deine Änderungen werden automatisch nachgereicht.",

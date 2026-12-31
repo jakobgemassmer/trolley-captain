@@ -1,5 +1,5 @@
-/* Fenster: Zugangscode. Ohne ihn lassen sich keine neuen Listen anlegen, siehe Zugangscodes in datenbank/schema.sql. Wer eingeladen ist,
-   braucht keinen. Der Code kommt mit einem Link (#code=…) oder wird eingetippt und gilt danach auf diesem Gerät dauerhaft. */
+/* Fenster: Zugangscode. Neue Listen darf anlegen, wer schon bei einer Liste dabei ist. Wer noch keine hat, braucht eine Einladung oder
+   einen Zugangscode, siehe Zugangscodes in datenbank/schema.sql. Der Code kommt mit einem Link (#code=…) oder wird eingetippt und gilt danach auf diesem Gerät dauerhaft. */
 /* Groß und klein, Striche und Leerzeichen zählen nicht, wie code_hash() in der Datenbank */
 const codeForm = t =>
   String(t || "")
@@ -40,13 +40,14 @@ async function codeAusLink(code) {
   else if (ok === false) toast("Dieser Zugangscode gilt nicht", LANG);
   else toast("Keine Verbindung. Öffne den Link gleich noch einmal.", LANG);
 }
-/* f erst ausführen, wenn ein Code da ist. f schließt das Fenster selbst oder zeichnet das nächste. */
-const mitCode = f => (DEMO || zugangscode() ? f() : codeSheet(f));
+const darfAnlegen = () => DEMO || !!zugangscode() || bekannteListen().length > 0;
+/* f erst ausführen, wenn neue Listen erlaubt sind. f schließt das Fenster selbst oder zeichnet das nächste. */
+const mitCode = f => (darfAnlegen() ? f() : codeSheet(f));
 let nachDemCode = null;
 function codeSheet(f) {
   nachDemCode = f;
   sheet(
-    `<h2>Zugangscode</h2><p class="hint">Neue Listen kann nur anlegen, wer einen Zugangscode hat. Du gibst ihn nur einmal ein.</p><input class="fi" id="zc" placeholder="Zugangscode" maxlength="80" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Zugangscode"><button class="fin" id="zck">Weiter</button><p class="hint sm">Für eine Liste, die jemand mit dir teilt, brauchst du keinen: Öffne einfach den Link oder QR-Code.</p>`,
+    `<h2>Zugangscode</h2><p class="hint">Für deine erste Liste brauchst du einen Zugangscode. Du gibst ihn nur einmal ein, danach legst du so viele Listen an, wie du willst.</p><input class="fi" id="zc" placeholder="Zugangscode" maxlength="80" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Zugangscode"><button class="fin" id="zck">Weiter</button><p class="hint sm">Für eine Liste, die jemand mit dir teilt, brauchst du keinen: Öffne einfach den Link oder QR-Code.</p>`,
   );
   $("zc").focus();
 }

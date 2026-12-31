@@ -34,7 +34,7 @@ async function umzugSenden() {
       const t = now();
       return ["u" + x, { n, t, s: text.slice(x * SERVER.umzugTeil, (x + 1) * SERVER.umzugTeil) }, t, true];
     });
-    await hochladen({ ...(await derive(sec)), beleg: liste.id }, zeilen);
+    await hochladen(await derive(sec), zeilen);
     return sec;
   } catch (e) {
     return "";

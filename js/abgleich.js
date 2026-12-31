@@ -64,13 +64,8 @@ function zeitenVerschieben(inhalt, y, um) {
 const kopfzeilen = (j, l = liste) => ({
   apikey: SERVER.key,
   "x-list-id": l.id,
-  ...(j ? { "Content-Type": "application/json", ...nachweis(l) } : {}),
+  ...(j ? { "Content-Type": "application/json", ...(zugangscode() ? { "x-code": zugangscode() } : {}) } : {}),
 });
-/* Eine neue Liste nimmt der Server nur mit Zugangscode an. Ohne Code genügt beim Erneuern und beim Umzug eine bestehende Liste (beleg). */
-const nachweis = l => {
-  const c = zugangscode();
-  return c ? { "x-code": c } : l.beleg ? { "x-beleg": l.beleg } : {};
-};
 /* Alle Zeilen einer Abfrage laden, seitenweise */
 async function zeilenLaden(l, q) {
   const all = [],
@@ -396,13 +391,30 @@ async function hochladen(l, ch) {
   const body = [];
   for (const [rid, o, t, del] of ch)
     body.push({ list_id: l.id, id: rid, data: await seal(rid, o, l), deleted: del, t });
-  const r = await anfrage(l, "on_conflict=list_id,id", {
-    method: "POST",
-    headers: { ...kopfzeilen(true, l), Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) throw { status: r.status, ...warum(await r.text().catch(() => "")) };
+  const versuch = async beleg => {
+    const r = await anfrage(l, "on_conflict=list_id,id", {
+      method: "POST",
+      headers: {
+        ...kopfzeilen(true, l),
+        ...(beleg ? { "x-beleg": beleg } : {}),
+        Prefer: "resolution=merge-duplicates,return=minimal",
+      },
+      body: JSON.stringify(body),
+    });
+    return r.ok ? null : { status: r.status, ...warum(await r.text().catch(() => "")) };
+  };
+  let fehler = await versuch();
+  /* Neue Liste ohne Zugangscode: Es genügt, schon bei einer Liste dabei zu sein. Welche, erfährt der Server nur in diesem Moment.
+     Die erste kann dort inzwischen fehlen, deshalb notfalls noch zwei andere. */
+  if (fehler && fehler.code)
+    for (const e of bekannteListen(l).slice(0, 3)) {
+      fehler = await versuch((await derive(e.sec)).id);
+      if (!fehler || !fehler.code) break;
+    }
+  if (fehler) throw fehler;
 }
+/* Listen dieses Geräts, die der Server schon kennt, außer l */
+const bekannteListen = l => verzeichnis.l.filter(e => !(l && e.sec === l.sec) && Object.keys(loadSY(e.k).k).length > 0);
 async function senden(c, w = outbox(c)) {
   for (let x = 0; x < w.length; x += SERVER.paket) {
     const ch = w.slice(x, x + SERVER.paket);
